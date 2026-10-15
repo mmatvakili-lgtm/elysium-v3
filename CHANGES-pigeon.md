@@ -40,3 +40,10 @@
 ## Merged from elysium-v3_1.zip (2026-10-15)
 Copied as-is: elysium/api_auth.py (`_audio`, `audio` in `_config`), bot.py (`/invite`), config.py (`ASYNC_NOTIFY`), notify.py, manage.py, static/js/sfx.js, static/js/v_sky.js, README*.md, tools/*, static/audio/.
 3-way merged (no overlap with pigeon blocks): elysium/api_social.py (sky `one_side`, line ~167), elysium/texts.py (`b_invite`, `invite_*`), static/js/main.js (`setAssets` import + call), static/js/strings.js (`sky_unavailable`), tests/test_api.py.
+
+---
+## Netlify front door (2026-10-15)
+NEW: netlify.toml, tools/build_front.py (builds dist/ + _redirects proxy to backend).
+elysium/config.py: `ALLOWED_ORIGINS` (env ELYSIUM_ALLOWED_ORIGINS) above `ASYNC_NOTIFY`.
+elysium/security.py `check_csrf_and_origin`: origin also accepted if listed in `Config.ALLOWED_ORIGINS`.
+.env.example: ELYSIUM_ALLOWED_ORIGINS line. .gitignore: dist/.

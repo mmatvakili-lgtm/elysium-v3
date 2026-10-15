@@ -144,7 +144,7 @@ def check_csrf_and_origin():
     if request.method in ("GET", "HEAD", "OPTIONS"):
         return None
     origin = request.headers.get("Origin")
-    if origin and urlparse(origin).netloc != request.host:
+    if origin and urlparse(origin).netloc != request.host and origin.rstrip("/") not in Config.ALLOWED_ORIGINS:
         return err("bad_origin", 403)
     if g.session is not None:
         sent = request.headers.get("X-CSRF-Token", "")

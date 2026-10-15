@@ -1,0 +1,4 @@
+# Netlify: static front door. The Python server stays on PythonAnywhere (see tools/build_front.py).
+[build]
+  command = "python tools/build_front.py"
+  publish = "dist"

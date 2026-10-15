@@ -40,6 +40,7 @@ class Config:
     GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-lite-latest")
 
     COOKIE_SECURE = _bool("ELYSIUM_COOKIE_SECURE", BASE_URL.startswith("https"))
+    ALLOWED_ORIGINS = [x.strip().rstrip("/") for x in os.environ.get("ELYSIUM_ALLOWED_ORIGINS", "").split(",") if x.strip()]   # مثلاً https://my-site.netlify.app وقتی Netlify جلوی سرور است
     ASYNC_NOTIFY = _bool("ELYSIUM_ASYNC_NOTIFY", False)     # پیش‌فرض: ارسال هم‌زمان (روی هاست اشتراکی نخ‌های پس‌زمینه ممکن است کشته شوند)
     TRUST_PROXY = _bool("ELYSIUM_TRUST_PROXY", BASE_URL.startswith("https"))   # پشت nginx/PythonAnywhere: روشن
     OPEN_REGISTRATION = _bool("ELYSIUM_OPEN_REGISTRATION", True)
