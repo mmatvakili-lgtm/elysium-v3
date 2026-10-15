@@ -1,0 +1,44 @@
+import { h, icon, iconBtn, empty, sheet, toast, confirmBox } from "./ui.js";
+import { t, errMsg } from "./i18n.js";
+import { api, S } from "./api.js";
+
+export async function render(el, arg) {
+  let tab = arg === "reasons" ? "reasons" : "keep";
+  const seg = h("div", { class: "seg", role: "tablist" }), body = h("div");
+  const draw = () => {
+    seg.replaceChildren(...["keep", "reasons"].map((k) => h("button", { role: "tab", "aria-selected": String(tab === k), onclick: () => { location.hash = k === "reasons" ? "#/keepsakes/reasons" : "#/keepsakes"; } }, t("tab_" + k))));
+    (tab === "keep" ? keepsakes : reasons)(body);
+  };
+  el.replaceChildren(seg, h("div", { style: { "margin-block-start": "16px" } }, body)); draw();
+}
+
+async function keepsakes(box) {
+  const load = async () => {
+    const { keepsakes: ks } = await api.get("/api/keepsakes");
+    box.replaceChildren(h("div", { class: "row spread" }, h("p", { class: "muted small" }, t("keep_intro")), h("button", { class: "btn small", onclick: () => editor(null) }, icon("plus"), t("add"))),
+      ks.length ? h("div", { class: "keepsakes", style: { "margin-block-start": "14px" } }, ks.map((k) => h("button", { class: "keep", onclick: () => show(k) }, h("span", { class: "e" }, k.emoji), h("span", null, k.title)))) : empty(t("keep_empty")));
+  };
+  const show = (k) => { const s = sheet(null, h("div", { class: "stack center" }, h("div", { style: { "font-size": "64px" } }, k.emoji), h("h2", null, k.title), h("p", { style: { "white-space": "pre-wrap" } }, k.story || ""),
+    k.mine ? h("div", { class: "actions" }, h("button", { class: "btn ghost small", onclick: () => { s.close(); editor(k); } }, icon("edit"), t("edit")),
+      h("button", { class: "btn danger small", onclick: async () => { if (await confirmBox(t("delete_q"))) { await api.del("/api/keepsakes/" + k.id); s.close(); load(); } } }, icon("trash"), t("delete"))) : null)); };
+  function editor(k) {
+    const em = h("input", { type: "text", maxlength: 4, value: k?.emoji || "", required: true, placeholder: "🎟️" }), ti = h("input", { type: "text", maxlength: 60, value: k?.title || "", required: true }), st = h("textarea", { maxlength: 3000, style: { "min-block-size": "120px" } }); st.value = k?.story || "";
+    const s = sheet(k ? t("edit") : t("add"), h("form", { class: "stack", onsubmit: async (e) => { e.preventDefault(); const b = { emoji: em.value, title: ti.value, story: st.value }; k ? await api.put("/api/keepsakes/" + k.id, b) : await api.post("/api/keepsakes", b); s.close(); load(); } },
+      h("div", { class: "field" }, h("label", null, t("emoji")), em), h("div", { class: "field" }, h("label", null, t("title")), ti), h("div", { class: "field" }, h("label", null, t("story")), st), h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, t("save")))));
+  }
+  await load();
+}
+
+async function reasons(box) {
+  const load = async () => {
+    const d = await api.get("/api/reasons");
+    const em = h("input", { type: "text", maxlength: 4, value: "💗", style: { "max-inline-size": "70px" } }), ti = h("input", { type: "text", maxlength: 120, placeholder: t("reason_ph"), required: true }), bo = h("input", { type: "text", maxlength: 1500, placeholder: t("reason_more_ph") });
+    box.replaceChildren(h("p", { class: "muted small" }, t("reasons_intro", { name: S.partner?.display_name || "" })),
+      h("form", { class: "row wrap", style: { margin: "14px 0" }, onsubmit: async (e) => { e.preventDefault(); await api.post("/api/reasons", { emoji: em.value, title: ti.value, body: bo.value }); load(); } }, em, h("div", { class: "grow" }, ti), h("button", { class: "btn small", type: "submit" }, icon("plus"), t("add"))), h("div", { class: "row" }, bo),
+      h("div", { class: "section-title" }, h("h3", null, t("reasons_mine", { n: d.mine.length }))),
+      d.mine.length ? h("div", { class: "list" }, d.mine.map((r) => h("div", { class: "item" }, h("span", null, r.emoji), h("div", { class: "grow" }, h("div", { class: "t" }, r.title), h("div", { class: "s" }, r.revealed ? t("revealed") : t("not_revealed"))),
+        iconBtn("trash", t("delete"), async () => { await api.del("/api/reasons/" + r.id); load(); })))) : empty(t("reasons_empty")),
+      d.received.length ? h("div", null, h("div", { class: "section-title" }, h("h3", null, t("reasons_received"))), h("div", { class: "list" }, d.received.map((r) => h("div", { class: "item" }, h("span", null, r.emoji), h("div", { class: "grow" }, h("div", { class: "t" }, r.title), r.body ? h("div", { class: "s" }, r.body) : null))))) : null);
+  };
+  await load();
+}

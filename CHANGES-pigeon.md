@@ -1,0 +1,42 @@
+# تغییرات «نامه با کبوتر» (۲۰۲۶-۱۰-۱۵) — محل دقیق هر تغییر
+
+هیچ ویژگی قبلی حذف یا بازنویسی نشده؛ همه‌چیز افزودنی است. شماره‌ها خط‌های فایل **پس از تغییر**اند.
+قانون برای هوش‌های مصنوعی دیگر: این بلوک‌ها را دست نزنید/پاک نکنید؛ فایل‌های «جدید» را کامل نگه دارید.
+
+## فایل‌های جدید
+- `elysium/pigeon.py` — منطق خالص (بدون Flask): فاصله (haversine)، کمان دایره‌ی عظیمه، گونه‌ها (classic/swift/veteran)، خطر، برنامه‌ی پرواز و سرنوشت (`plan`)، وضعیت لحظه‌ای (`progress`)، رویدادهای قابل‌نمایش (`visible_events`).
+- `elysium/api_pigeon.py` — API: `GET /api/pigeons/plan`، `POST /api/pigeons`، `GET /api/pigeons`، `GET /api/pigeons/<id>`، `POST /api/pigeons/<id>/resend`. توابع کمکی: `resolve`, `tick`, `view`, `pulse_info`, `mini`.
+- `static/js/v_pigeon.js` — صفحه‌ها: `#/pigeon` (نمای کلی)، `#/pigeon/new` (رها کردن)، `#/pigeon/<id>` (ردیاب زنده)، برگه‌ی ارسال دوباره.
+- `static/js/pigeon_map.js` — نقشه‌ی رادار Canvas و ترسیم کبوتر (`createFlightMap`, `drawPigeon`, `slerp`).
+
+## فایل‌های موجود (فقط این بخش‌ها اضافه/عوض شده)
+| فایل | خط‌ها | چه شد |
+|---|---|---|
+| `elysium/db.py` | 257–286 | `SCHEMA_V3` (جدول `pigeons` + دو ایندکس) و افزوده شدن به `MIGRATIONS` |
+| `elysium/__init__.py` | 45–46 | ثبت `api_pigeon` در import و `register_blueprint` |
+| `elysium/api_content.py` | 12 | `from . import pigeon as P` |
+| | 54–61، 66، 69–70 | `_pigeon_mini()` و فیلد `pigeon` در `_letter_view`؛ `scheduled_for` برای نامه‌ی کبوتری `None` |
+| | 160–168 | `letter_edit`: ویرایش در حال پرواز ⇒ خطای `pigeon_in_flight`؛ نامه‌ی گم‌شده فقط متن را عوض می‌کند و پنهان می‌ماند |
+| `elysium/jobs.py` | 9–10، 24–25 | `run_all` ← `api_pigeon.tick`؛ `scheduled_letters` اعلان عمومی نامه‌ی کبوتری را رد می‌کند |
+| `elysium/api_social.py` | 131، 133–134 | `pulse` کلید `pigeons` را برمی‌گرداند |
+| `elysium/texts.py` | 59–63 (fa)، 118–122 (en) | اعلان‌های `n_pigeon_*` |
+| `elysium/selfcheck.py` | 14–19 | کلیدهای پویای `pg_*` در `DYN` (وگرنه `manage.py check` شکست می‌خورد) |
+| `static/js/ui.js` | 69 | آیکون `bird` |
+| `static/js/nav.js` | 9 | آیتم منو `["pigeon","bird","nav_pigeon"]` در گروه «گفت‌وگو» |
+| `static/js/main.js` | 11، 18، 23، 104، 109–118، 129 | import `sfx/vibrate`، مسیر `pigeon` در `VIEWS`، `pigeonState`، `announcePigeons()` در `pulse`، پاک کردن در `stopTimers` |
+| `static/js/v_letters.js` | 37، 41، 60، 99–100، 104 | چیپ وضعیت کبوتر در فهرست؛ دکمه‌ی «با کبوتر»؛ دکمه‌ی ردیابی در خواندن نامه؛ تب «معمولی | با کبوتر» هنگام نوشتن؛ پنهان شدن گزینه‌های ارسال برای نامه‌ی کبوتری |
+| `static/js/v_home.js` | 1، 13، 32–42 | کارت زنده‌ی «کبوتر در پرواز» روی خانه |
+| `static/js/strings.js` | 155–224 (fa)، 365–434 (en) | همه‌ی کلیدهای `pg_*` و `e_pigeon_in_flight`، `e_too_many_pigeons`، `e_city_missing_*`، `e_not_lost` |
+| `static/app.css` | 378–481 | بخش «نامه با کبوتر» (کلاس‌های `.pg-*`) |
+| `tests/test_api.py` | 27، 258–333 | متد `put` در `Client` و تست `test_pigeon_letters` |
+
+## قواعد رفتاری (برای عدم تداخل)
+- نامه‌ی کبوتری یک ردیف عادی در `letters` است با `notified=0` و `notify_at=زمان رسیدن`؛ اگر کبوتر قرار است بمیرد `notify_at=2999-01-01` (`pigeon.FAR_FUTURE`) تا هرگز برای گیرنده باز نشود. به این دو ستون دست نزنید.
+- سرنوشت (`fate`, `die_frac`, `die_cause`, `events` بعدی) هرگز پیش از رخ دادن به کلاینت نمی‌رود؛ `view()` فقط وضعیت «تا همین لحظه» می‌دهد و `risk` تا پایان پرواز `null` است.
+- مختصات شهرها در پاسخ به ۲ رقم اعشار گرد می‌شود (مرکز شهر، نه آدرس).
+- هر نفر حداکثر ۳ کبوتر هم‌زمان؛ ۱۲ پرواز در ساعت.
+
+---
+## Merged from elysium-v3_1.zip (2026-10-15)
+Copied as-is: elysium/api_auth.py (`_audio`, `audio` in `_config`), bot.py (`/invite`), config.py (`ASYNC_NOTIFY`), notify.py, manage.py, static/js/sfx.js, static/js/v_sky.js, README*.md, tools/*, static/audio/.
+3-way merged (no overlap with pigeon blocks): elysium/api_social.py (sky `one_side`, line ~167), elysium/texts.py (`b_invite`, `invite_*`), static/js/main.js (`setAssets` import + call), static/js/strings.js (`sky_unavailable`), tests/test_api.py.

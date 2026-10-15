@@ -1,0 +1,42 @@
+// لایه‌ی ارتباط با سرور: کوکی HttpOnly + هدر CSRF
+export const S = { csrf: "", user: null, partner: null, space: null, invite: null, config: {} };
+
+export class ApiError extends Error {
+  constructor(status, data) { super(data?.error || "error"); this.status = status; this.code = data?.error || "error"; this.data = data || {}; }
+}
+let onUnauth = () => {};
+export const setUnauthHandler = (fn) => { onUnauth = fn; };
+
+async function call(method, url, body, isForm = false) {
+  const opt = { method, credentials: "same-origin", headers: {} };
+  if (S.csrf) opt.headers["X-CSRF-Token"] = S.csrf;
+  if (body !== undefined) {
+    if (isForm) opt.body = body;
+    else { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+  }
+  let res;
+  try { res = await fetch(url, opt); } catch { throw new ApiError(0, { error: "network" }); }
+  let data = {};
+  try { data = await res.json(); } catch {
+    if (res.ok && url.startsWith("/api/") && !(res.headers.get("content-type") || "").includes("json")) throw new ApiError(res.status, { error: "bad_response" });   // مثلاً هاست استاتیک
+  }
+  if (!res.ok) {
+    if (res.status === 401 && !url.includes("/login") && !url.includes("/register") && !url.includes("/reset")) onUnauth();
+    throw new ApiError(res.status, data);
+  }
+  return data;
+}
+export const api = {
+  get: (u) => call("GET", u), post: (u, b = {}) => call("POST", u, b), put: (u, b = {}) => call("PUT", u, b),
+  patch: (u, b = {}) => call("PATCH", u, b), del: (u) => call("DELETE", u), form: (u, fd) => call("POST", u, fd, true),
+  async blobPost(u, b) {            // برای دانلود خروجی (zip)
+    const r = await fetch(u, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRF-Token": S.csrf }, body: JSON.stringify(b) });
+    if (!r.ok) throw new ApiError(r.status, await r.json().catch(() => ({})));
+    return r.blob();
+  },
+};
+export async function refreshMe() {
+  const d = await api.get("/api/me");
+  Object.assign(S, { csrf: d.csrf, user: d.user, partner: d.partner, space: d.space, invite: d.invite, config: d.config });
+  return d;
+}

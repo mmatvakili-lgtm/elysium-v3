@@ -1,0 +1,75 @@
+// افکت‌های صوتی ساخته‌شده با WebAudio (بدون فایل صوتی). نیاز به تعامل کاربر دارد؛ با دکمه‌ی صدا قابل خاموش‌کردن است.
+let ctx = null, master = null, pad = null, assets = {}, relaxEl = null;
+export const setAssets = (a) => { assets = a || {}; };          // فایل‌های صوتی اختیاری static/audio/*.mp3
+function file(name, vol = 0.7) {
+  if (!assets[name]) return false;
+  const a = new Audio(`static/audio/${name}.mp3`); a.volume = vol; a.play().catch(() => {}); return true;
+}
+let enabled = true;
+try { enabled = localStorage.getItem("elysium_sfx") !== "0"; } catch {}
+
+function ac() {
+  if (!ctx) {
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return null;
+    ctx = new C(); master = ctx.createGain(); master.gain.value = 0.55; master.connect(ctx.destination);
+  }
+  if (ctx.state === "suspended") ctx.resume();
+  return ctx;
+}
+function tone(freq, t0, dur, { type = "sine", gain = 0.18, attack = 0.01, to = null } = {}) {
+  const c = ac(); if (!c) return;
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, c.currentTime + t0);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, c.currentTime + t0 + dur);
+  g.gain.setValueAtTime(0.0001, c.currentTime + t0);
+  g.gain.exponentialRampToValueAtTime(gain, c.currentTime + t0 + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + t0 + dur);
+  o.connect(g); g.connect(master); o.start(c.currentTime + t0); o.stop(c.currentTime + t0 + dur + 0.05);
+}
+function noise(dur, { freq = 1800, q = 0.8, gain = 0.12, sweepTo = null } = {}) {
+  const c = ac(); if (!c) return;
+  const buf = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+  const s = c.createBufferSource(); s.buffer = buf;
+  const f = c.createBiquadFilter(); f.type = "bandpass"; f.frequency.setValueAtTime(freq, c.currentTime); f.Q.value = q;
+  if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, c.currentTime + dur);
+  const g = c.createGain(); g.gain.value = gain;
+  s.connect(f); f.connect(g); g.connect(master); s.start();
+}
+const play = (fn) => { if (enabled) { try { fn(); } catch { /* مرورگر بدون WebAudio */ } } };
+
+export const sfx = {
+  get enabled() { return enabled; },
+  toggle() {
+    enabled = !enabled;
+    try { localStorage.setItem("elysium_sfx", enabled ? "1" : "0"); } catch {}
+    if (!enabled) this.ambient(false); else play(() => tone(660, 0, 0.25, { gain: 0.12 }));
+    return enabled;
+  },
+  chime() { if (enabled && file("magic")) return; play(() => [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => { tone(f, i * 0.09, 1.4, { type: "triangle", gain: 0.12 }); tone(f * 2, i * 0.09, 0.9, { gain: 0.04 }); })); },
+  pop() { play(() => tone(420, 0, 0.14, { gain: 0.14, to: 880 })); },
+  tick() { play(() => tone(1400, 0, 0.05, { gain: 0.05 })); },
+  page() { play(() => noise(0.22, { freq: 2200, q: 0.7, gain: 0.1, sweepTo: 700 })); },
+  open() { play(() => noise(0.7, { freq: 300, q: 0.6, gain: 0.1, sweepTo: 2600 })); },
+  key() { if (enabled && file("magic")) return; play(() => { [392, 523.25, 659.25, 783.99, 1046.5, 1568].forEach((f, i) => tone(f, i * 0.11, 1.8, { type: "triangle", gain: 0.13 })); tone(130.8, 0, 2.4, { gain: 0.1 }); }); },
+  shrine() { if (enabled && file("shrine")) return; play(() => { tone(196, 0, 3, { gain: 0.16 }); tone(392.7, 0, 2.4, { gain: 0.07 }); tone(588, 0.02, 1.8, { gain: 0.04 }); }); },
+  success() { play(() => [659.25, 880, 1174.7].forEach((f, i) => tone(f, i * 0.12, 0.6, { type: "triangle", gain: 0.12 }))); },
+  ambient(on) {                                  // پدِ گرم و آرام برای خواندن نامه (یا relax.mp3 اگر گذاشته باشی)
+    if (assets.relax) {
+      if (on && enabled && !relaxEl) { relaxEl = new Audio("static/audio/relax.mp3"); relaxEl.loop = true; relaxEl.volume = 0.3; relaxEl.play().catch(() => {}); }
+      if (!on && relaxEl) { const r = relaxEl; relaxEl = null; let v = r.volume; const f = setInterval(() => { v -= 0.03; if (v <= 0) { clearInterval(f); r.pause(); } else r.volume = v; }, 60); }
+      return;
+    }
+    const c = on && enabled ? ac() : ctx;
+    if (!c) return;
+    if (!on) { if (pad) { const p = pad; pad = null; p.g.gain.cancelScheduledValues(c.currentTime); p.g.gain.linearRampToValueAtTime(0.0001, c.currentTime + 1.2); setTimeout(() => p.os.forEach((o) => o.stop()), 1400); } return; }
+    if (pad) return;
+    const g = c.createGain(); g.gain.value = 0.0001; g.gain.linearRampToValueAtTime(0.045, c.currentTime + 2);
+    const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 520; f.connect(g); g.connect(master);
+    const os = [110, 164.81, 220.5].map((fr, i) => { const o = c.createOscillator(); o.type = i === 2 ? "sine" : "sawtooth"; o.frequency.value = fr; o.detune.value = (i - 1) * 7; o.connect(f); o.start(); return o; });
+    const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 0.12; lg.gain.value = 180; lfo.connect(lg); lg.connect(f.frequency); lfo.start(); os.push(lfo);
+    pad = { g, os };
+  },
+};
+export function vibrate(p) { try { navigator.vibrate?.(p); } catch {} }

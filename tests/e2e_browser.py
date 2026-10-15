@@ -1,0 +1,236 @@
+"""End-to-end browser test (real Chromium).   Run:  python tests/e2e_browser.py
+Needs:  pip install playwright && playwright install chromium
+Uses a temporary server + temporary database; never touches real data. Output is ASCII-only."""
+import http.server
+import logging
+import pathlib
+import socket
+import socketserver
+import sys
+import tempfile
+import threading
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    print("playwright is not installed; skipping (pip install playwright && playwright install chromium)")
+    sys.exit(0)
+
+from werkzeug.serving import make_server
+from elysium import create_app, sky
+
+
+def free_port():
+    with socket.socket() as sk:
+        sk.bind(("127.0.0.1", 0))
+        return sk.getsockname()[1]
+
+
+PORT, PORT2 = free_port(), free_port()
+socketserver.TCPServer.allow_reuse_address = True
+BASE = f"http://127.0.0.1:{PORT}"
+PW = "a-very-long-passphrase-42"
+errors, passed = [], []
+# مرورگر headless رندر نرم‌افزاری دارد؛ حالت سبک + بدون بازی خودکار صورت فلکی تا تست پایدار بماند
+INIT = "localStorage.setItem('elysium_perf','lite'); localStorage.setItem('elysium_constellation_at', String(Date.now()));"
+
+
+def check(name, cond):
+    (passed if cond else errors).append(name)
+    print(("  [OK]   " if cond else "  [FAIL] ") + name)
+
+
+def watch(page, who):
+    page.on("console", lambda m: errors.append(f"{who} console: {m.text}") if m.type == "error" and "Failed to load resource" not in m.text and "ERR_NAME_NOT_RESOLVED" not in m.text else None)
+    page.on("pageerror", lambda e: errors.append(f"{who} pageerror: {e}"))
+    page.on("response", lambda r: errors.append(f"{who} HTTP {r.status} {r.url}") if (r.status >= 500 or (r.status == 404 and "/api/" in r.url)) else None)
+
+
+def register(page, user, name, invite=None):
+    page.goto(BASE); page.wait_for_selector(".auth")
+    page.get_by_role("tab", name="ثبت‌نام").click()
+    i = page.locator("form input")
+    i.nth(0).fill(name); i.nth(1).fill(user); i.nth(2).fill(PW)
+    page.locator("form button[type=submit]").click(); page.wait_for_selector(".recovery")
+    codes = page.locator(".recovery span").all_inner_texts()
+    page.locator("input[type=checkbox]").check(); page.get_by_role("button", name="ادامه").click()
+    return codes
+
+
+def main():
+    logging.getLogger("werkzeug").setLevel(logging.ERROR)
+    data = pathlib.Path(tempfile.mkdtemp())
+    app = create_app({"SECRET": "e2e-" + "x" * 40, "DATA_DIR": data, "COOKIE_SECURE": False, "TRUST_PROXY": False, "BASE_URL": BASE})
+    sky.geocode = lambda q: [{"name": "Tehran", "admin": "Tehran", "country": "Iran", "lat": 35.69, "lon": 51.39}]
+    sky.weather = lambda lat, lon: {"temp": 21, "code": 61, "kind": "rain", "is_day": True, "wind": 3}
+    srv = make_server("127.0.0.1", PORT, app, threaded=True)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    handler = lambda *a, **k: http.server.SimpleHTTPRequestHandler(*a, directory=str(ROOT), **k)
+    handler.log_message = lambda *a, **k: None
+    static = socketserver.TCPServer(("127.0.0.1", PORT2), handler)
+    threading.Thread(target=static.serve_forever, daemon=True).start()
+
+    from PIL import Image
+    img = data / "m.png"; Image.new("RGB", (900, 600), (90, 140, 220)).save(img)
+
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"])
+
+        def mk(w, h, mobile=False):
+            ctx = b.new_context(viewport={"width": w, "height": h}, locale="fa-IR", timezone_id="Asia/Tehran", permissions=["microphone"], has_touch=mobile, is_mobile=mobile)
+            ctx.add_init_script(INIT)
+            return ctx.new_page()
+
+        print("1) opening index.html as a local file (no server)")
+        f = mk(900, 700); f.goto((ROOT / "index.html").as_uri()); f.wait_for_selector(".panel")
+        check("file:// shows the help panel instead of a blank page", "start.bat" in f.inner_text("body"))
+        print("2) static host without API")
+        s = mk(900, 700); s.goto(f"http://127.0.0.1:{PORT2}/index.html"); s.wait_for_selector(".panel", timeout=10000)
+        check("no server -> 'server unreachable' message", "python manage.py run" in s.inner_text("body"))
+
+        print("3) sign-up, space, pairing")
+        A, B = mk(1280, 860), mk(390, 844, mobile=True)
+        watch(A, "A"); watch(B, "B")
+        codes = register(A, "amir_t", "امیر")
+        check("10 recovery codes shown", len(codes) == 10)
+        A.wait_for_selector("text=فضای خودتان را بسازید")
+        A.locator("form input[type=text]").first.fill("خانه"); A.locator("form button[type=submit]").click(); A.wait_for_selector(".codebox")
+        code = A.locator(".codebox").first.inner_text()
+        register(B, "sara_t", "سارا"); B.get_by_role("tab", name="پیوستن با کد").click()
+        B.locator("form input").first.fill(code); B.locator("form button[type=submit]").click(); B.wait_for_selector(".sky canvas")
+        A.reload(); A.wait_for_selector(".sky canvas"); time.sleep(1.2)
+        check("home hero (3D orbit canvas) renders for both", A.locator(".sky canvas").count() == 1 and B.locator(".sky canvas").count() == 1)
+        colors = {A.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--me').trim()").lower(), A.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--them').trim()").lower()}
+        check("the two stars have different colours", len(colors) == 2)
+
+        print("4) animated menus and sub-menus")
+        A.locator(".nav-head").nth(0).click(); time.sleep(.9)
+        check("desktop sub-menu expands", A.locator(".nav-group[data-open='true'] .nav-sub").first.is_visible())
+        B.locator(".dock button").last.click(); time.sleep(1.0)
+        check("mobile drawer opens", B.locator(".side.open").count() == 1)
+        B.locator(".nav-head").nth(1).click(); time.sleep(.8)
+        B.locator(".nav-group[data-open='true'] .nav-sub").first.click(); time.sleep(.9)
+        check("mobile navigation via sub-menu closes drawer", B.locator(".side.open").count() == 0)
+
+        print("5) letter as a cinematic book + reaction")
+        A.goto(BASE + "/#/letters/new"); A.wait_for_selector("form.reader")
+        A.locator("form.reader input[type=text]").first.fill("سلام ستاره"); A.locator("form.reader textarea").fill("متن نامه. " * 90)
+        A.locator("form.reader button[type=submit]").click(); A.wait_for_selector(".book-leaf")
+        check("book reader paginates a long letter", A.locator(".dots i").count() >= 2)
+        A.locator(".book-foot .icon-btn").last.click(); time.sleep(1.0)
+        check("page turn works", "on" in (A.locator(".dots i").nth(1).get_attribute("class") or ""))
+        A.keyboard.press("Escape"); time.sleep(.8)
+        B.goto(BASE + "/#/letters"); B.reload(); B.wait_for_selector(".letter-row"); B.locator(".letter-row").first.click(); B.wait_for_selector(".book-leaf")
+        for _ in range(8):
+            if B.locator(".react").count(): break
+            B.locator(".book-foot .icon-btn").last.click(); time.sleep(.8)
+        B.get_by_role("button", name="heart").click(); time.sleep(.6)
+        check("reaction recorded on the last page", B.get_by_role("button", name="heart").get_attribute("aria-pressed") == "true")
+
+        print("6) gallery, 3D galaxy")
+        A.goto(BASE + "/#/gallery"); A.wait_for_selector(".filters"); A.get_by_role("button", name="خاطره‌ی تازه").click()
+        with A.expect_file_chooser() as fc:
+            A.locator(".drop").click()
+        fc.value.set_files(str(img)); A.locator(".sheet textarea").fill("اولین عکس"); A.locator(".sheet .btn", has_text="ذخیره").click()
+        A.wait_for_selector(".tile img"); A.locator(".tile").first.click(); A.wait_for_selector(".viewer img")
+        check("photo uploaded and opened in viewer", A.locator(".viewer img").evaluate("i => i.naturalWidth") > 0)
+        A.keyboard.press("Escape"); A.goto(BASE + "/#/gallery/galaxy"); A.wait_for_selector(".galaxy .card")
+        check("3D memory galaxy shows the photo", A.locator(".galaxy .card").count() >= 1)
+
+        print("7) events + confirm dialog")
+        A.goto(BASE + "/#/time"); A.wait_for_selector(".ev"); n0 = A.locator(".ev").count()
+        A.get_by_role("button", name="رویداد تازه").click(); A.locator(".sheet input[type=text]").first.fill("اولین قرار")
+        A.locator(".sheet .btn", has_text="ذخیره").click(); time.sleep(.8)
+        check("event added", A.locator(".ev").count() == n0 + 1)
+        A.locator(".ev").first.locator("button[aria-label='حذف']").click(); A.locator(".sheet .btn.danger").click(); time.sleep(.8)
+        check("delete after confirm works", A.locator(".ev").count() == n0)
+
+        print("8) echoes (text + voice) and canvas (drawing + photo)")
+        A.goto(BASE + "/#/moments/echo"); A.wait_for_selector(".composer textarea"); A.locator(".composer textarea").fill("سلام از امیر"); A.keyboard.press("Enter"); A.wait_for_selector(".bubble")
+        B.goto(BASE + "/#/moments/echo"); B.wait_for_selector(".bubble")
+        check("echo reached the partner", "سلام از امیر" in B.inner_text(".chat"))
+        mic = A.locator(".composer button[aria-label='ضبط صدا']"); mic.click(); time.sleep(2); mic.click(); time.sleep(1.5)
+        check("voice message created", A.locator(".bubble audio").count() == 1)
+        A.get_by_role("tab", name="بوم").click(); A.wait_for_selector(".canvas-wrap canvas"); bx = A.locator(".canvas-wrap canvas").bounding_box()
+        A.mouse.move(bx["x"] + 100, bx["y"] + 100); A.mouse.down(); A.mouse.move(bx["x"] + 300, bx["y"] + 250, steps=8); A.mouse.up()
+        A.locator(".btn", has_text="ارسال").last.click()
+        A.wait_for_selector(".grid .tile", timeout=10000)                 # ارسال کامل شد و تاریخچه‌ی فرستنده تازه شد
+        for _ in range(3):                                                  # همراه با نبض بعدی (یا همین‌جا با رویداد) آن را می‌بیند
+            B.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            if B.locator(".live-doodle").count(): break
+            time.sleep(2)
+        B.wait_for_selector(".live-doodle", timeout=10000)
+        check("live drawing reached the partner", True)
+        A.get_by_role("tab", name="عکس").click()
+        with A.expect_file_chooser() as fc2:
+            A.locator(".drop").click()
+        fc2.value.set_files(str(img)); A.locator(".btn", has_text="ارسال").last.click(); time.sleep(1.2)
+        check("photo doodle sent (history has 2 items)", A.locator(".grid .tile").count() == 2)
+
+        print("9) vault")
+        A.goto(BASE + "/#/vault"); A.wait_for_selector(".empty"); A.get_by_role("button", name="راز تازه").click()
+        fi = A.locator(".sheet form input[type=text]"); fi.nth(0).fill("اولین شهر؟"); fi.nth(1).fill("شیراز"); A.locator(".sheet textarea").fill("گنج!")
+        A.locator(".sheet .btn", has_text="ذخیره").click(); time.sleep(1)
+        B.goto(BASE + "/#/vault"); B.wait_for_selector(".item"); B.locator(".item .btn").click()
+        B.locator(".sheet input[type=text]").fill(" شیراز "); B.locator(".sheet .btn", has_text="باز کردن").click(); B.wait_for_selector(".secret")
+        check("correct answer opens the secret", "گنج" in B.inner_text(".secret"))
+
+        print("10) magic jar (reason of the day)")
+        A.goto(BASE + "/#/keepsakes/reasons"); A.wait_for_selector("form input[type=text]"); A.locator("form input[type=text]").nth(1).fill("خنده‌هات"); A.locator("form .btn").first.click(); time.sleep(.8)
+        B.goto(BASE + "/#/home"); B.wait_for_selector(".jar-card"); B.locator(".jar-card").click(); B.wait_for_selector(".ritual .btn"); B.locator(".ritual .btn.lg").click()
+        B.wait_for_selector(".magic-reason-card .r", timeout=8000)
+        check("jar reveals the partner's reason", "خنده‌هات" in B.inner_text(".magic-reason-card"))
+        B.keyboard.press("Escape")
+
+        print("11) sky mirror (weather) and rain overlay")
+        A.goto(BASE + "/#/settings/profile"); A.wait_for_selector("input[type=search]"); A.locator("input[type=search]").fill("Tehran"); A.keyboard.press("Enter")
+        A.wait_for_selector(".geo-results button"); A.locator(".geo-results button").first.click(); time.sleep(1.2)
+        A.goto(BASE + "/#/sky"); A.wait_for_selector(".scene canvas"); time.sleep(.8)
+        check("weather scene drawn for my city", "21" in A.inner_text(".scene"))
+        check("rain overlay appears when it rains", A.locator("canvas.rain-overlay").count() == 1)
+
+        print("12) themes, constellation game, easter egg, golden key")
+        A.goto(BASE + "/#/settings/look"); A.wait_for_selector(".theme-card"); A.locator(".theme-card").nth(1).click(); time.sleep(.6)
+        check("gold theme applied", A.evaluate("document.documentElement.dataset.theme") == "gold")
+        A.locator(".theme-card").nth(0).click(); time.sleep(.4)
+        A.goto(BASE + "/#/constellation"); A.wait_for_selector(".arena .cstar.show", timeout=8000); time.sleep(2.2)
+        for st in A.locator(".arena .cstar").all():
+            st.click(); time.sleep(.15)
+        A.wait_for_selector(".sheet .ritual", timeout=8000)
+        check("constellation completed -> reward dialog", "صورت فلکی" in A.inner_text(".sheet"))
+        A.keyboard.press("Escape"); A.locator(".sheet .btn").first.click() if A.locator(".sheet").count() else None
+        A.goto(BASE + "/#/home"); A.wait_for_selector(".sky canvas")
+        for _ in range(7):
+            A.locator(".brand").click(); time.sleep(.15)
+        A.wait_for_selector(".sheet .ritual"); check("7 clicks on the logo -> easter egg", "هفت بار" in A.inner_text(".sheet"))
+        A.locator(".sheet .btn").click(); time.sleep(.8)
+        from elysium.db import connect
+        c = connect(); c.execute("UPDATE spaces SET keys=keys+1"); c.close()
+        A.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); A.wait_for_selector(".sheet .ritual", timeout=8000)
+        check("new golden key -> reward dialog", "کلید طلایی" in A.inner_text(".sheet"))
+        A.locator(".sheet .btn.ghost").click(); time.sleep(.5)
+
+        print("13) 2FA, logout/login, English")
+        A.goto(BASE + "/#/settings/security"); A.wait_for_selector(".panel"); A.get_by_role("button", name="فعال‌سازی").click()
+        A.locator(".sheet input[type=password]").fill(PW); A.locator(".sheet .btn", has_text="تأیید").click(); A.wait_for_selector(".codebox")
+        check("2FA key shown", len(A.locator(".codebox").first.inner_text()) >= 16)
+        A.keyboard.press("Escape")
+        A.locator(".side-foot .icon-btn").click(); A.locator(".sheet .btn", has_text="تأیید").click(); A.wait_for_selector(".auth")
+        inp = A.locator("form input"); inp.nth(0).fill("amir_t"); inp.nth(1).fill(PW); A.locator("form button[type=submit]").click()
+        A.wait_for_selector(".sky canvas"); check("logout and login again", True)
+        A.locator(".top-bar .menu-wrap .icon-btn").click(); time.sleep(.6); A.locator(".menu-pop button", has_text="English").click(); A.wait_for_selector("html[dir=ltr]", timeout=8000)
+        check("English switches to LTR", A.evaluate("document.documentElement.dir") == "ltr")
+        b.close()
+
+    srv.shutdown(); static.shutdown()
+    print(f"\n{len(passed)} checks passed" + (f", {len(errors)} problem(s):" if errors else " - no errors"))
+    for e in errors:
+        print("  [FAIL]", e)
+    sys.exit(1 if errors else 0)
+
+
+if __name__ == "__main__":
+    main()

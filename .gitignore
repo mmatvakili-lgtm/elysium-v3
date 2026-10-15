@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+data/
+.venv/
+venv/
+wheels/
+__pycache__/
+*.pyc
+*.db
+*.db-*
+*.zip
+node_modules/
+.DS_Store

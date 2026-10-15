@@ -1,0 +1,86 @@
+import { h, icon, iconBtn, empty, sheet, toast, confirmBox, fmtDate, pick, shrinkImage } from "./ui.js";
+import { t, errMsg } from "./i18n.js";
+import { api, S } from "./api.js";
+import { dateField } from "./cal.js";
+import { galaxy } from "./v_galaxy.js";
+import { reveal } from "./fx.js";
+
+const CATS = ["love", "funny", "miss", "daily"];
+const CAT_EM = { love: "❤️", funny: "😂", miss: "🥺", daily: "🌟" };
+
+export async function render(el, arg) {
+  let filter = "all", mems = [], gx = null;
+  const mode = arg === "galaxy" ? "galaxy" : "grid";
+  const bar = h("div", { class: "filters", role: "toolbar" }), grid = h("div", { class: "grid" }), stage = h("div");
+  const modeSeg = h("div", { class: "seg", role: "tablist" }, ["grid", "galaxy"].map((k) => h("button", { role: "tab", "aria-selected": String(mode === k), onclick: () => { location.hash = k === "galaxy" ? "#/gallery/galaxy" : "#/gallery"; } }, t("view_" + k))));
+  const load = async () => { mems = (await api.get("/api/memories")).memories; draw(); };
+  const draw = () => {
+    bar.replaceChildren(...["all", "favorite", ...CATS].map((k) => h("button", { "aria-pressed": String(filter === k), onclick: () => { filter = k; draw(); } }, t("cat_" + k))));
+    const rows = mems.filter((m) => filter === "all" || (filter === "favorite" ? m.favorite : m.category === filter));
+    gx?.stop(); gx = null;
+    if (mode === "galaxy" && rows.length) { gx = galaxy(rows, (idx) => viewer(rows, idx, load)); stage.replaceChildren(gx.el); }
+    else stage.replaceChildren(grid);
+    grid.replaceChildren(...rows.map((m, i) => h("button", { class: "tile reveal", "aria-label": m.story || t("memory"), onclick: () => viewer(rows, i, load) },
+      m.kind === "audio" ? h("div", { class: "empty" }, icon("mic")) : h("img", { src: m.thumb || m.url, alt: "", loading: "lazy" }),
+      m.favorite ? h("span", { class: "fav" }, icon("heart")) : null, m.kind === "video" ? h("span", { class: "kind" }, icon("video")) : null)));
+    empt.hidden = rows.length > 0; if (mode === "grid") reveal(grid);
+  };
+  const empt = h("div", null, empty(t("gallery_empty")));
+  el.replaceChildren(h("div", { class: "row spread wrap" }, modeSeg, h("button", { class: "btn small", onclick: () => upload(load) }, icon("plus"), t("add_memory"))), bar, stage, empt);
+  await load();
+  return () => gx?.stop();
+}
+
+function upload(done) {
+  let files = [];
+  const fl = h("p", { class: "muted small" }), cat = h("select", null, CATS.map((c) => h("option", { value: c }, CAT_EM[c] + " " + t("cat_" + c))));
+  const story = h("textarea", { maxlength: 2000, placeholder: t("story_ph"), style: { "min-block-size": "80px" } });
+  const df = dateField(S.space.calendar, null), useDate = h("input", { type: "checkbox" }); df.el.hidden = true;
+  useDate.addEventListener("change", () => { df.el.hidden = !useDate.checked; });
+  const err = h("p", { class: "error" });
+  const go = h("button", { class: "btn", disabled: true, onclick: async () => {
+    go.disabled = true; err.textContent = ""; go.textContent = t("uploading");
+    const fd = new FormData();
+    for (const f of files) fd.append("files", await shrinkImage(f));
+    fd.append("category", cat.value); fd.append("story", story.value); if (useDate.checked && df.value) fd.append("memory_date", df.value);
+    try { const r = await api.form("/api/memories", fd); s.close(); toast(t("saved") + (r.skipped ? ` (${r.skipped} ✗)` : "")); done(); }
+    catch (e) { err.textContent = errMsg(e.code); go.disabled = false; go.textContent = t("save"); }
+  } }, t("save"));
+  const drop = h("div", { class: "drop", tabindex: "0", role: "button", onclick: choose, onkeydown: (e) => e.key === "Enter" && choose(),
+    ondragover: (e) => { e.preventDefault(); drop.classList.add("over"); }, ondragleave: () => drop.classList.remove("over"),
+    ondrop: (e) => { e.preventDefault(); drop.classList.remove("over"); set([...e.dataTransfer.files]); } }, icon("image"), h("p", null, t("drop_files")));
+  async function choose() { set(await pick("image/*,video/*", true)); }
+  function set(f) { files = f.slice(0, 20); fl.textContent = files.length ? t("n_files", { n: files.length }) : ""; go.disabled = !files.length; }
+  const s = sheet(t("add_memory"), h("div", { class: "stack" }, drop, fl, h("div", { class: "field" }, h("label", null, t("category")), cat), h("div", { class: "field" }, h("label", null, t("story")), story),
+    h("label", { class: "switch" }, h("span", null, t("set_date")), useDate), df.el, err, h("div", { class: "actions" }, go)));
+}
+
+function viewer(rows, i, reload) {
+  let idx = i;
+  const media = h("div", { class: "media" }), info = h("div", { class: "info" });
+  const close = () => { v.remove(); document.removeEventListener("keydown", key); };
+  const key = (e) => { if (e.key === "Escape") close(); if (e.key === (document.dir === "rtl" ? "ArrowLeft" : "ArrowRight")) go(1); if (e.key === (document.dir === "rtl" ? "ArrowRight" : "ArrowLeft")) go(-1); };
+  const go = (d) => { idx = (idx + d + rows.length) % rows.length; draw(); };
+  const draw = () => {
+    const m = rows[idx];
+    media.replaceChildren(m.kind === "video" ? h("video", { src: m.url, controls: true, playsinline: true, autoplay: true }) : m.kind === "audio" ? h("audio", { src: m.url, controls: true }) : h("img", { src: m.url, alt: m.story || "" }));
+    info.replaceChildren(h("p", null, m.story || ""), h("p", { class: "muted small" }, [m.memory_date ? fmtDate(m.memory_date) : "", CAT_EM[m.category] + " " + t("cat_" + m.category)].filter(Boolean).join(" · ")),
+      h("div", { class: "row wrap", style: { "margin-block-start": "10px" } },
+        h("button", { class: "btn ghost small", onclick: async () => { const r = await api.patch("/api/memories/" + m.id, { favorite: !m.favorite }); rows[idx] = r.memory; Object.assign(m, r.memory); draw(); } }, icon("heart"), t(m.favorite ? "unfavorite" : "favorite")),
+        h("button", { class: "btn ghost small", onclick: () => editMem(m, async () => { close(); reload(); }) }, icon("edit"), t("edit")),
+        m.mine ? h("button", { class: "btn danger small", onclick: async () => { if (await confirmBox(t("delete_memory_q"))) { await api.del("/api/memories/" + m.id); close(); reload(); } } }, icon("trash"), t("delete")) : null));
+  };
+  const v = h("div", { class: "viewer", role: "dialog", "aria-modal": "true" },
+    h("div", { class: "row spread", style: { padding: "10px 12px" } }, iconBtn("x", t("close"), close), h("span", { class: "muted small" }, `${idx + 1} / ${rows.length}`),
+      h("div", { class: "row" }, iconBtn("prev", t("prev"), () => go(document.dir === "rtl" ? 1 : -1)), iconBtn("next", t("next"), () => go(document.dir === "rtl" ? -1 : 1)))), media, info);
+  document.addEventListener("keydown", key); document.getElementById("layer").append(v); draw();
+}
+
+function editMem(m, done) {
+  const cat = h("select", null, CATS.map((c) => h("option", { value: c, selected: c === m.category }, CAT_EM[c] + " " + t("cat_" + c))));
+  const story = h("textarea", { maxlength: 2000, style: { "min-block-size": "90px" } }); story.value = m.story;
+  const df = dateField(S.space.calendar, m.memory_date);
+  const s = sheet(t("edit"), h("div", { class: "stack" }, h("div", { class: "field" }, h("label", null, t("category")), cat), h("div", { class: "field" }, h("label", null, t("story")), story),
+    h("div", { class: "field" }, h("label", null, t("date")), df.el),
+    h("div", { class: "actions" }, h("button", { class: "btn", onclick: async () => { await api.patch("/api/memories/" + m.id, { category: cat.value, story: story.value, memory_date: df.value }); s.close(); done(); } }, t("save")))));
+}

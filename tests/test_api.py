@@ -1,0 +1,394 @@
+import io, sys, tempfile, pathlib, time, unittest, zipfile
+from datetime import timedelta
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from elysium import create_app, security as sec, util, notify as nt, jobs, sky, db as dbmod
+from elysium.config import Config
+from elysium.db import connect, get_db
+
+PW = "correct-horse-battery"
+
+
+def png_bytes():
+    from PIL import Image
+    b = io.BytesIO(); Image.new("RGB", (40, 30), (200, 50, 90)).save(b, "PNG"); return b.getvalue()
+
+
+class Client:
+    def __init__(self, app):
+        self.c = app.test_client(); self.csrf = ""
+    def req(self, m, url, **kw):
+        h = kw.pop("headers", {}); h["X-CSRF-Token"] = self.csrf
+        return getattr(self.c, m)(url, headers=h, **kw)
+    def get(self, u, **k): return self.req("get", u, **k)
+    def post(self, u, j=None, **k):
+        if "data" in k: return self.req("post", u, **k)
+        return self.req("post", u, json=j if j is not None else {})
+    def patch(self, u, j=None): return self.req("patch", u, json=j or {})
+    def put(self, u, j=None): return self.req("put", u, json=j or {})
+    def delete(self, u): return self.req("delete", u)
+    def register(self, name, pw=PW, **extra):
+        r = self.post("/api/register", {"username": name, "password": pw, "display_name": name.title(), **extra})
+        if r.status_code == 200: self.csrf = r.json["csrf"]
+        return r
+    def login(self, name, pw=PW, **extra):
+        r = self.post("/api/login", {"username": name, "password": pw, **extra})
+        if r.status_code == 200 and r.json.get("csrf"): self.csrf = r.json["csrf"]
+        return r
+
+
+def sql(q, *a):
+    c = connect(); c.execute(q, a); c.close()
+
+
+class T(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = create_app({"SECRET": "s" * 48, "DATA_DIR": pathlib.Path(tempfile.mkdtemp()), "COOKIE_SECURE": False,
+                              "TELEGRAM_TOKEN": "", "TELEGRAM_WEBHOOK_SECRET": "whs", "CRON_SECRET": "cr0n"})
+
+    def setUp(self):
+        nt.OUTBOX.clear()
+        sql("DELETE FROM rate_limits")
+
+    def pair(self, a, b):
+        a, b = a + "_u", b + "_u"
+        A, B = Client(self.app), Client(self.app)
+        self.assertEqual(A.register(a).status_code, 200); self.assertEqual(B.register(b).status_code, 200)
+        r = A.post("/api/space", {"name": "Our place", "started_on": "2023-08-07"}); self.assertEqual(r.status_code, 200)
+        self.assertEqual(B.post("/api/space/join", {"code": r.json["invite"]["code"].lower()}).status_code, 200)
+        return A, B
+
+    def test_auth_basics(self):
+        c = Client(self.app)
+        self.assertEqual(c.register("ab").status_code, 400)
+        self.assertEqual(c.register("weakling", pw="short").json["error"], "weak_password")
+        self.assertEqual(c.register("weakling", pw="password123").json["error"], "weak_password")
+        r = c.register("alice1"); self.assertEqual(len(r.json["recovery_codes"]), 10)
+        self.assertEqual(Client(self.app).register("ALICE1").json["error"], "username_taken")
+        self.assertEqual(c.get("/api/me").json["user"]["username"], "alice1")
+        d = Client(self.app)
+        self.assertEqual(d.get("/api/me").status_code, 401)
+        self.assertEqual(d.login("alice1", "wrong-password-xx").status_code, 401)
+        self.assertEqual(d.login("nobody", "wrong-password-xx").json["error"], "invalid_credentials")
+        self.assertEqual(d.login("alice1").status_code, 200)
+
+    def test_csrf_and_headers(self):
+        c = Client(self.app); c.register("csrfguy")
+        c.csrf = "nope"
+        self.assertEqual(c.post("/api/space", {"name": "x"}).status_code, 403)
+        good = c.get("/api/me").json["csrf"]
+        r = c.c.post("/api/space", json={"name": "x"}, headers={"X-CSRF-Token": good, "Origin": "https://evil.example"})
+        self.assertEqual(r.status_code, 403)
+        r = Client(self.app).post("/api/login", {"username": "csrfguy", "password": PW})
+        self.assertIn("HttpOnly", r.headers["Set-Cookie"]); self.assertIn("SameSite=Lax", r.headers["Set-Cookie"])
+        self.assertIn("frame-ancestors 'none'", r.headers["Content-Security-Policy"])
+
+    def test_lockout(self):
+        Client(self.app).register("lockme")
+        c = Client(self.app)
+        for _ in range(5): c.login("lockme", "bad-password-123")
+        r = c.login("lockme")
+        self.assertEqual(r.status_code, 429); self.assertEqual(r.json["error"], "locked")
+
+    def test_2fa_and_recovery(self):
+        c = Client(self.app); codes = c.register("twofa").json["recovery_codes"]
+        self.assertEqual(c.post("/api/2fa/setup", {"password": "bad"}).status_code, 403)
+        secret = c.post("/api/2fa/setup", {"password": PW}).json["secret"]
+        self.assertEqual(c.post("/api/2fa/enable", {"code": "000000"}).status_code, 400)
+        step = int(time.time() // 30)
+        en = c.post("/api/2fa/enable", {"code": sec._hotp(secret, step)}); self.assertEqual(en.status_code, 200)
+        self.assertEqual(Client(self.app).login("twofa", code=codes[0]).status_code, 401)      # old codes revoked on enable
+        codes = en.json["recovery_codes"]
+        d = Client(self.app)
+        self.assertTrue(d.login("twofa").json.get("need_2fa"))
+        self.assertEqual(d.login("twofa", code=sec._hotp(secret, step)).status_code, 401)      # replay
+        self.assertEqual(d.login("twofa", code=sec._hotp(secret, step + 1)).status_code, 200)
+        sql("UPDATE users SET failed_logins=0, locked_until=NULL WHERE username='twofa'")
+        self.assertEqual(Client(self.app).login("twofa", code=codes[0]).status_code, 200)
+        self.assertEqual(Client(self.app).login("twofa", code=codes[0]).status_code, 401)      # single use
+
+    def test_password_reset_and_sessions(self):
+        c = Client(self.app); codes = c.register("resetme").json["recovery_codes"]
+        c2 = Client(self.app); c2.login("resetme")
+        self.assertEqual(len(c.get("/api/sessions").json["sessions"]), 2)
+        c.post("/api/sessions/revoke_others"); self.assertEqual(c2.get("/api/me").status_code, 401)
+        d = Client(self.app)
+        bad = {"username": "resetme", "recovery_code": "AAAA-BBBB-CCCC", "new_password": "brand-new-passphrase"}
+        self.assertEqual(d.post("/api/password/reset", bad).status_code, 401)
+        good = {**bad, "recovery_code": codes[1]}
+        self.assertEqual(d.post("/api/password/reset", good).status_code, 200)
+        self.assertEqual(c.get("/api/me").status_code, 401)
+        self.assertEqual(Client(self.app).login("resetme", "brand-new-passphrase").status_code, 200)
+
+    def test_pairing_rules(self):
+        A, B = self.pair("pa", "pb")
+        C = Client(self.app); C.register("pc_u")
+        self.assertIsNone(A.get("/api/me").json["invite"])
+        self.assertEqual(A.post("/api/space/invite").status_code, 409)
+        self.assertEqual(C.post("/api/space/join", {"code": "ZZZZZ-ZZZZZ"}).status_code, 404)
+        self.assertEqual(A.get("/api/me").json["partner"]["display_name"], "Pb_U")
+        # سومین نفر نمی‌تواند با کد استفاده‌شده بپیوندد
+        D = Client(self.app); D.register("pd_u")
+        self.assertEqual(D.post("/api/space/join", {"code": "ABCDE-FGHJK"}).status_code, 404)
+
+    def test_tenant_isolation(self):
+        A1, B1 = self.pair("iso_a1", "iso_b1"); A2, B2 = self.pair("iso_a2", "iso_b2")
+        lid = A1.post("/api/letters", {"title": "secret", "body": "mine"}).json["letter"]["id"]
+        mem = A1.post("/api/memories", data={"files": (io.BytesIO(png_bytes()), "a.png")}, content_type="multipart/form-data")
+        self.assertEqual(mem.status_code, 200); url = mem.json["memories"][0]["url"]; mid = mem.json["memories"][0]["id"]
+        self.assertEqual(B1.get(url).status_code, 200)
+        self.assertEqual(A2.get(f"/api/letters/{lid}").status_code, 404)
+        self.assertEqual(A2.get(url).status_code, 404)
+        sid2 = A2.get("/api/me").json["space"]["id"]
+        self.assertEqual(A2.get(f"/api/f/{sid2}/{url.rsplit('/', 1)[1]}").status_code, 404)
+        self.assertEqual(A2.delete(f"/api/memories/{mid}").status_code, 404)
+        self.assertEqual(A2.get("/api/letters").json["letters"], [])
+        self.assertEqual(A2.get("/api/memories").json["memories"], [])
+        self.assertEqual(A2.post(f"/api/letters/{lid}/react", {"kind": "heart"}).status_code, 404)
+        self.assertEqual(Client(self.app).get(url).status_code, 401)
+
+    def test_letters_capsule_schedule_key(self):
+        A, B = self.pair("la", "lb")
+        future = util.iso(util.now() + timedelta(days=2))
+        lid = A.post("/api/letters", {"title": "Capsule", "body": "open later", "unlock_at": future}).json["letter"]["id"]
+        view = B.get("/api/letters").json["letters"][0]
+        self.assertTrue(view["locked"]); self.assertNotIn("preview", view)
+        g = B.get(f"/api/letters/{lid}"); self.assertEqual((g.status_code, g.json["error"]), (403, "locked"))
+        self.assertEqual(A.get(f"/api/letters/{lid}").status_code, 200)
+        self.assertEqual(B.post(f"/api/letters/{lid}/use_key").json["error"], "no_keys")
+        sql("UPDATE spaces SET keys=1")
+        self.assertEqual(B.post(f"/api/letters/{lid}/use_key").status_code, 200)
+        self.assertEqual(B.get(f"/api/letters/{lid}").json["letter"]["body"], "open later")
+        self.assertEqual(A.post(f"/api/letters/{lid}/react", {"kind": "heart"}).status_code, 404)
+        self.assertEqual(B.post(f"/api/letters/{lid}/react", {"kind": "hug"}).status_code, 200)
+        self.assertEqual(B.delete(f"/api/letters/{lid}").status_code, 404)
+        self.assertEqual(A.post("/api/letters", {"title": "x", "body": "y", "unlock_at": "2000-01-01T00:00:00Z"}).json["error"], "bad_unlock_time")
+        sch = A.post("/api/letters", {"title": "later", "body": "z", "delivery": "scheduled",
+                                      "notify_at": util.iso(util.now() + timedelta(hours=1))}).json["letter"]
+        self.assertNotIn(sch["id"], [l["id"] for l in B.get("/api/letters").json["letters"]])
+        self.assertEqual(B.get(f"/api/letters/{sch['id']}").status_code, 404)
+        sql("UPDATE letters SET notify_at=? WHERE id=?", util.iso(util.now() - timedelta(minutes=1)), sch["id"])
+        with self.app.app_context():
+            self.assertGreaterEqual(jobs.scheduled_letters(get_db()), 1)
+        self.assertIn(sch["id"], [l["id"] for l in B.get("/api/letters").json["letters"]])
+
+    def test_events_calendar(self):
+        A, B = self.pair("ea", "eb")
+        A.patch("/api/space", {"calendar": "jalali"})
+        ev = A.get("/api/events").json["events"]
+        self.assertTrue(ev[0]["elapsed"]["total_days"] > 0)
+        self.assertEqual(A.post("/api/events", {"title": "Birthday", "date": "2000-03-20", "recurring": 2}).status_code, 200)
+        self.assertEqual(A.post("/api/events", {"title": "", "date": "bad"}).json["error"], "bad_event")
+        evs = {e["title"]: e for e in A.get("/api/events").json["events"]}
+        self.assertIsNone(evs["Birthday"]["elapsed"]); self.assertIsNotNone(evs["Birthday"]["next"])
+
+    def test_vault(self):
+        A, B = self.pair("va", "vb")
+        A.post("/api/vault", {"question": "Where?", "answer": "  پاییزِ ۱۴ ", "secret": "the treasure"})
+        item = B.get("/api/vault").json["items"][0]; self.assertNotIn("secret", item)
+        self.assertEqual(A.post(f"/api/vault/{item['id']}/open", {"answer": "x"}).status_code, 404)
+        for _ in range(3):
+            self.assertEqual(B.post(f"/api/vault/{item['id']}/open", {"answer": "no"}).json["error"], "wrong_answer")
+        B.post(f"/api/vault/{item['id']}/open", {"answer": "no"})
+        self.assertEqual(B.post(f"/api/vault/{item['id']}/open", {"answer": "پاییز14"}).status_code, 429)
+        sql("UPDATE vault_items SET locked_until=NULL")
+        self.assertEqual(B.post(f"/api/vault/{item['id']}/open", {"answer": "پاییز14"}).json["secret"], "the treasure")
+
+    def test_reasons_and_streak(self):
+        A, B = self.pair("ra", "rb")
+        self.assertIsNone(B.get("/api/reasons/today").json["reason"])
+        A.post("/api/reasons", {"title": "Your laugh", "emoji": "😂"})
+        r = B.get("/api/reasons/today").json; self.assertEqual(r["reason"]["title"], "Your laugh")
+        self.assertFalse(B.get("/api/reasons/today").json["new"])
+        A.post("/api/pulse"); self.assertEqual(B.post("/api/pulse").json["streak"], 1)
+
+    def test_upload_validation(self):
+        A, B = self.pair("ua", "ub")
+        mp = dict(content_type="multipart/form-data")
+        self.assertEqual(A.post("/api/memories", data={"files": (io.BytesIO(b"<svg onload=alert(1)>"), "x.png")}, **mp).status_code, 400)
+        self.assertEqual(A.post("/api/songs", data={"file": (io.BytesIO(png_bytes()), "x.mp3")}, **mp).status_code, 400)
+        ok = A.post("/api/songs", data={"file": (io.BytesIO(b"ID3\x03\x00\x00\x00\x00\x00\x00" + b"\x00" * 200), "s.mp3"), "title": "T"}, **mp)
+        self.assertEqual(ok.status_code, 200)
+        r = B.get(ok.json["song"]["url"]); self.assertEqual((r.status_code, r.mimetype), (200, "audio/mpeg"))
+        self.assertEqual(B.get(ok.json["song"]["url"], headers={"Range": "bytes=0-9"}).status_code, 206)
+        self.assertEqual(B.get("/api/f/1/..%2f..%2fetc%2fpasswd").status_code, 404)
+
+
+    # ---------------- نسخه‌ی ۲: مهاجرت دیتابیس، تم، شهر/آب‌وهوا، بوم، کلید
+    def test_schema_upgrade_from_v1(self):
+        import sqlite3
+        path = pathlib.Path(tempfile.mkdtemp()) / "old.db"
+        c = sqlite3.connect(path, isolation_level=None)
+        c.executescript("BEGIN;" + dbmod.SCHEMA_V1 + "PRAGMA user_version=1;COMMIT;")
+        c.execute("INSERT INTO users(username,display_name,password_hash,theme,created_at) VALUES('u1','U','x','dark','2026-01-01T00:00:00Z')")
+        c.execute("INSERT INTO users(username,display_name,password_hash,theme,created_at) VALUES('u2','U','x','light','2026-01-01T00:00:00Z')")
+        c.row_factory = sqlite3.Row
+        dbmod.migrate(c)
+        self.assertEqual(c.execute("PRAGMA user_version").fetchone()[0], len(dbmod.MIGRATIONS))
+        self.assertEqual([r["theme"] for r in c.execute("SELECT theme FROM users ORDER BY id")], ["ember", "dawn"])
+        self.assertIn("kind", [r["name"] for r in c.execute("PRAGMA table_info(doodles)")])
+        self.assertIn("lat", [r["name"] for r in c.execute("PRAGMA table_info(users)")])
+
+    def test_themes_location_and_sky(self):
+        A, B = self.pair("sk_a", "sk_b")
+        sky.geocode = lambda q: [{"name": "Tehran", "admin": "", "country": "Iran", "lat": 35.69, "lon": 51.39}]
+        sky.weather = lambda lat, lon: {"temp": 7, "code": 73, "kind": "snow", "is_day": False, "wind": 4}
+        self.assertEqual(A.patch("/api/profile", {"theme": "gold"}).json["user"]["theme"], "gold")
+        self.assertEqual(A.patch("/api/profile", {"theme": "neon"}).json["user"]["theme"], "gold")        # نامعتبر نادیده گرفته می‌شود
+        self.assertEqual(A.get("/api/geo/search?q=teh").json["results"][0]["name"], "Tehran")
+        self.assertEqual(A.patch("/api/profile", {"city": "Tehran", "lat": 999, "lon": 0}).json["error"], "bad_location")
+        self.assertEqual(A.patch("/api/profile", {"city": "Tehran", "lat": 35.69, "lon": 51.39}).status_code, 200)
+        mine = A.get("/api/sky").json
+        self.assertEqual(mine["me"]["weather"]["kind"], "snow"); self.assertIsNone(mine["partner"])
+        seen = B.get("/api/sky").json["partner"]                        # همراه فقط نام شهر و هوا را می‌بیند
+        self.assertEqual(seen["city"], "Tehran"); self.assertNotIn("lat", seen); self.assertNotIn("lat", B.get("/api/me").json["partner"])
+        A.patch("/api/profile", {"city": ""}); self.assertIsNone(A.get("/api/sky").json["me"])
+
+    def test_doodle_kinds_and_distinct_colours(self):
+        A, B = self.pair("dd_a", "dd_b")
+        self.assertNotEqual(A.get("/api/me").json["user"].get("color") or A.get("/api/me").json["partner"]["color"], B.get("/api/me").json["user"]["color"])
+        mp = dict(content_type="multipart/form-data")
+        r = A.post("/api/doodles", data={"file": (io.BytesIO(png_bytes()), "d.png"), "kind": "drawing"}, **mp); self.assertEqual(r.json["doodle"]["kind"], "drawing")
+        r = A.post("/api/doodles", data={"file": (io.BytesIO(png_bytes()), "p.png")}, **mp); self.assertEqual(r.json["doodle"]["kind"], "image")
+        mp4 = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 200
+        r = A.post("/api/doodles", data={"file": (io.BytesIO(mp4), "v.mp4")}, **mp); self.assertEqual(r.json["doodle"]["kind"], "video")
+        self.assertEqual(A.post("/api/doodles", data={"file": (io.BytesIO(b"hello"), "x.png")}, **mp).status_code, 400)
+        self.assertEqual(A.post("/api/doodles", data={"file": (io.BytesIO(mp4), "v.mp4"), "kind": "drawing"}, **mp).status_code, 400)   # ویدیو به‌عنوان نقاشی مجاز نیست
+        self.assertEqual(len(B.get("/api/doodles").json["doodles"]), 3)
+
+    def test_pigeon_letters(self):
+        """نامه با کبوتر: پنهان تا رسیدن، سرنوشت لو نمی‌رود، مرگ ⇒ هرگز نمی‌رسد و می‌شود دوباره فرستاد"""
+        A, B = self.pair("pga", "pgb")
+        sql("UPDATE users SET tg_chat_id=7001 WHERE username='pga_u'"); sql("UPDATE users SET tg_chat_id=7002 WHERE username='pgb_u'")   # تا اعلان‌ها در OUTBOX بنشینند
+        letter = {"title": "از دور", "body": "به تو می‌رسد؟", "breed": "classic"}
+        r = A.post("/api/pigeons", letter)
+        self.assertEqual((r.status_code, r.json["error"]), (409, "city_missing_me"))
+        self.assertEqual(A.patch("/api/profile", {"city": "Tehran", "lat": 35.69, "lon": 51.39}).status_code, 200)
+        r = A.post("/api/pigeons", letter)
+        self.assertEqual((r.status_code, r.json["error"]), (409, "city_missing_partner"))
+        self.assertEqual(B.patch("/api/profile", {"city": "Kashan", "lat": 33.98, "lon": 51.41}).status_code, 200)
+        plan = A.get("/api/pigeons/plan").json
+        self.assertTrue(180 < plan["distance_km"] < 200)
+        self.assertEqual({b["id"] for b in plan["breeds"]}, {"classic", "swift", "veteran"})
+        fast = next(b for b in plan["breeds"] if b["id"] == "swift"); slow = next(b for b in plan["breeds"] if b["id"] == "veteran")
+        self.assertLess(fast["seconds"], slow["seconds"]); self.assertGreater(fast["risk"], slow["risk"])
+        self.assertEqual(A.post("/api/pigeons", {**letter, "title": ""}).json["error"], "empty_letter")
+
+        # ارسال: برای فرستنده دیده می‌شود، برای گیرنده نه (نه در فهرست، نه با شناسه)؛ سرنوشت و خطر لو نمی‌رود
+        nt.OUTBOX.clear()
+        r = A.post("/api/pigeons", letter); self.assertEqual(r.status_code, 200)
+        self.assertIn("n_pigeon_sent", [m[1]["key"] for m in nt.OUTBOX if m[0] == "notify" and m[1]["chat_id"] == 7002])      # گیرنده خبردار می‌شود
+        pid, lid = r.json["pigeon"]["id"], r.json["letter_id"]
+        pv = r.json["pigeon"]
+        self.assertEqual((pv["status"], pv["dir"], pv["title"]), ("flying", "out", "از دور"))
+        self.assertIsNone(pv["risk"]); self.assertNotIn("die", pv)
+        self.assertEqual(B.get("/api/letters").json["letters"], [])
+        self.assertEqual(B.get(f"/api/letters/{lid}").status_code, 404)
+        bv = B.get(f"/api/pigeons/{pid}").json["pigeon"]
+        self.assertEqual((bv["dir"], bv["status"]), ("in", "flying")); self.assertNotIn("letter_id", bv); self.assertNotIn("title", bv)
+        mine = [l for l in A.get("/api/letters").json["letters"] if l["id"] == lid][0]
+        self.assertEqual(mine["pigeon"]["status"], "flying"); self.assertIsNone(mine["scheduled_for"])
+        self.assertEqual(A.put(f"/api/letters/{lid}", {"title": "x", "body": "y"}).json["error"], "pigeon_in_flight")
+        self.assertIn("pigeons", A.post("/api/pulse").json)
+
+        # رسیدن: سرنوشت را «رسیدن» و پرواز را تمام‌شده می‌کنیم
+        past = util.iso(util.now() - timedelta(hours=5)); soon = util.iso(util.now() - timedelta(minutes=1))
+        sql("UPDATE pigeons SET fate='deliver', die_frac=NULL, depart_at=?, arrive_at=? WHERE id=?", past, soon, pid)
+        sql("UPDATE letters SET notify_at=? WHERE id=?", soon, lid)
+        nt.OUTBOX.clear()
+        bv = B.get(f"/api/pigeons/{pid}").json["pigeon"]
+        self.assertEqual((bv["status"], bv["frac"], bv["letter_id"]), ("delivered", 1.0, lid))
+        self.assertEqual([l["title"] for l in B.get("/api/letters").json["letters"]], ["از دور"])
+        self.assertEqual(B.get(f"/api/letters/{lid}").status_code, 200)
+        B.get(f"/api/pigeons/{pid}"); A.get(f"/api/pigeons/{pid}")                 # دوباره خواندن اعلان تکراری نمی‌سازد
+        keys = [m[1]["key"] for m in nt.OUTBOX if m[0] == "notify"]
+        self.assertEqual((keys.count("n_pigeon_arrived"), keys.count("n_pigeon_arrived_sender")), (1, 1))
+
+        # مرگ: نامه برای گیرنده هرگز باز نمی‌شود؛ فرستنده نسخه را دارد و می‌تواند اصلاح و دوباره بفرستد
+        r = A.post("/api/pigeons", {**letter, "title": "دومی"}); pid2, lid2 = r.json["pigeon"]["id"], r.json["letter_id"]
+        sql("UPDATE pigeons SET fate='die', die_frac=0.5, die_cause='hawk', depart_at=?, arrive_at=? WHERE id=?",
+            util.iso(util.now() - timedelta(minutes=10)), util.iso(util.now() + timedelta(minutes=10)), pid2)
+        nt.OUTBOX.clear()
+        av = A.get(f"/api/pigeons/{pid2}").json["pigeon"]
+        self.assertEqual((av["status"], av["die"]["cause"], av["frac"]), ("lost", "hawk", 0.5))
+        self.assertTrue(av["risk"] > 0)
+        self.assertEqual(B.get(f"/api/pigeons/{pid2}").json["pigeon"]["status"], "lost")
+        self.assertNotIn("letter_id", B.get(f"/api/pigeons/{pid2}").json["pigeon"])
+        self.assertNotIn("دومی", [l["title"] for l in B.get("/api/letters").json["letters"]])
+        self.assertEqual(B.get(f"/api/letters/{lid2}").status_code, 404)
+        keys = [m[1]["key"] for m in nt.OUTBOX if m[0] == "notify"]
+        self.assertEqual((keys.count("n_pigeon_lost"), keys.count("n_pigeon_lost_to")), (1, 1))
+        self.assertEqual(A.post(f"/api/pigeons/{pid}/resend", {}).json["error"], "not_lost")          # فقط پرواز مرده
+        self.assertEqual(B.post(f"/api/pigeons/{pid2}/resend", {}).status_code, 404)                  # فقط فرستنده
+        self.assertEqual(A.put(f"/api/letters/{lid2}", {"title": "دومی (اصلاح)", "body": "متن تازه"}).status_code, 200)
+        self.assertNotIn("دومی (اصلاح)", [l["title"] for l in B.get("/api/letters").json["letters"]])  # اصلاح، نامه را فاش نمی‌کند
+        r = A.post(f"/api/pigeons/{pid2}/resend", {"breed": "veteran"}); self.assertEqual(r.status_code, 200)
+        self.assertEqual((r.json["pigeon"]["status"], r.json["pigeon"]["breed"]), ("flying", "veteran"))
+        self.assertEqual(A.post(f"/api/pigeons/{pid2}/resend", {}).json["error"], "not_lost")          # دیگر مرده نیست؛ پرواز تازه در راه است
+
+        # سقف هم‌زمان
+        sql("UPDATE pigeons SET status='delivered' WHERE sender_id=(SELECT id FROM users WHERE username='pga_u')")
+        for _ in range(3): self.assertEqual(A.post("/api/pigeons", letter).status_code, 200)
+        self.assertEqual(A.post("/api/pigeons", letter).json["error"], "too_many_pigeons")
+        self.assertEqual(jobs.run_all(connect())["pigeons"], 0)
+
+    def test_golden_key_every_three_days(self):
+        A, B = self.pair("gk_a", "gk_b")
+        yesterday = (util.local_today("Asia/Tehran") - timedelta(days=1)).isoformat()
+        sql("UPDATE spaces SET streak=2, best_streak=2, last_streak_day=?, keys=0", yesterday)
+        A.post("/api/pulse"); self.assertEqual(B.post("/api/pulse").json["keys"], 1)       # روز سوم پیاپی ← یک کلید
+        self.assertEqual(B.post("/api/pulse").json["streak"], 3)
+        self.assertEqual(B.post("/api/pulse").json["keys"], 1)                             # همان روز دوباره کلید نمی‌دهد
+
+    def _tg(self, payload, secret="whs"):
+        return self.app.test_client().post("/hooks/telegram", json=payload, headers={"X-Telegram-Bot-Api-Secret-Token": secret})
+
+    _uid = [1000]
+
+    def _msg(self, chat, text):
+        self._uid[0] += 1
+        return {"update_id": self._uid[0], "message": {"chat": {"id": chat, "type": "private"}, "from": {"id": chat}, "text": text}}
+
+    def test_bot_link_and_flows(self):
+        self.assertEqual(self._tg({}, secret="wrong").status_code, 403)
+        self.assertEqual(self.app.test_client().post("/hooks/telegram", json={}).status_code, 403)
+        Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
+        A, B = self.pair("ta", "tb")
+        code = A.post("/api/telegram/link").json["code"]
+        self._tg(self._msg(777, "hello"))
+        self.assertTrue(any(o[0] == "sendMessage" and "Elysium" in o[1]["text"] for o in nt.OUTBOX))
+        self.assertFalse(A.get("/api/me").json["user"]["tg_linked"])
+        self._tg(self._msg(777, f"/start link_{code}"))
+        self.assertTrue(A.get("/api/me").json["user"]["tg_linked"])
+        code_b = B.post("/api/telegram/link").json["code"]; self._tg(self._msg(888, f"/start link_{code_b}"))
+        A.post("/api/events", {"title": "Trip", "date": (util.now() + timedelta(days=5)).date().isoformat(), "recurring": 0})
+        nt.OUTBOX.clear(); self._tg(self._msg(777, "⏳ روزشمار"))
+        self.assertTrue(any("Trip" in str(o) for o in nt.OUTBOX))
+        nt.OUTBOX.clear()
+        for t in ("💌 نامه جدید", "Hi title", "Body text"): self._tg(self._msg(777, t))
+        cb = {"update_id": 5000, "callback_query": {"id": "1", "data": "ld:now", "message": {"chat": {"id": 777}, "message_id": 1}}}
+        self._tg(cb)
+        self.assertTrue(any(o[0] == "notify" and o[1]["chat_id"] == 888 and o[1]["key"] == "n_letter" for o in nt.OUTBOX))
+        self.assertEqual(B.get("/api/letters").json["letters"][0]["title"], "Hi title")
+        n = len(nt.OUTBOX); self._tg(cb); self.assertEqual(len(nt.OUTBOX), n)
+        # افزودن تاریخ ژالالی با ربات
+        self._tg(self._msg(777, "➕ افزودن تاریخ")); self._tg(self._msg(777, "1402/05/16 اولین قرار"))
+        self.assertIn("اولین قرار", [e["title"] for e in A.get("/api/events").json["events"]])
+
+    def test_cron_auth(self):
+        c = self.app.test_client()
+        self.assertEqual(c.get("/hooks/cron").status_code, 403)
+        self.assertEqual(c.get("/hooks/cron?key=cr0n").status_code, 200)
+
+    def test_leave_and_export(self):
+        A, B = self.pair("xa", "xb")
+        A.post("/api/letters", {"title": "t", "body": "b"})
+        self.assertEqual(A.post("/api/export", {"password": "bad"}).status_code, 403)
+        r = A.post("/api/export", {"password": PW}); self.assertEqual(r.status_code, 200)
+        self.assertIn("data.json", zipfile.ZipFile(io.BytesIO(r.data)).namelist())
+        self.assertFalse(A.post("/api/space/leave", {"password": PW}).json["space_deleted"])
+        self.assertTrue(B.post("/api/space/leave", {"password": PW}).json["space_deleted"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

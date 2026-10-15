@@ -1,0 +1,7 @@
+# Core (the app cannot run without these)
+Flask>=3.0
+requests>=2.31
+# Strongly recommended
+Pillow>=10.0
+cryptography>=42.0
+tzdata>=2024.1
