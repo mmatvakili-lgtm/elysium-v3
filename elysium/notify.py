@@ -1,5 +1,6 @@
 import logging
 import threading
+import time
 
 import requests
 
@@ -20,15 +21,24 @@ def tg(method, json=None, files=None, data=None, timeout=12):
     if not enabled():
         OUTBOX.append((method, json or data))
         return {"ok": True, "result": {}}
-    try:
-        r = requests.post(f"{_API}/bot{Config.TELEGRAM_TOKEN}/{method}", json=json, files=files, data=data, timeout=timeout)
-        out = r.json()
-        if not out.get("ok"):
-            log.warning("telegram %s failed: %s", method, out.get("description"))
-        return out
-    except (requests.RequestException, ValueError) as e:
-        log.warning("telegram %s error: %s", method, type(e).__name__)   # بدون چاپ URL (توکن)
-        return {"ok": False, "description": "network"}
+    for attempt in range(4):
+        try:
+            if files:
+                for f in files.values():            # بدنه‌ی فایل برای تلاش دوباره از اول خوانده شود
+                    getattr(f, "seek", lambda *_: None)(0)
+            r = requests.post(f"{_API}/bot{Config.TELEGRAM_TOKEN}/{method}", json=json, files=files, data=data, timeout=timeout)
+            out = r.json()
+            if not out.get("ok"):
+                log.warning("telegram %s failed: %s", method, out.get("description"))
+            return out
+        except requests.exceptions.ConnectionError as e:     # شامل ProxyError (پراکسی PythonAnywhere گاهی 503 می‌دهد)
+            if attempt < 3:
+                time.sleep(0.7 * (attempt + 1)); continue
+            log.warning("telegram %s error: %s", method, type(e).__name__)
+        except (requests.RequestException, ValueError) as e:
+            log.warning("telegram %s error: %s", method, type(e).__name__)   # بدون چاپ URL (توکن)
+        break
+    return {"ok": False, "description": "network"}
 
 
 def site_markup(label, path=""):
@@ -98,16 +108,22 @@ def download_file(file_id, max_bytes):
     res = info["result"]
     if res.get("file_size", 0) > max_bytes:
         return b"TOOBIG"
-    try:
-        r = requests.get(f"{_API}/file/bot{Config.TELEGRAM_TOKEN}/{res['file_path']}", timeout=40, stream=True)
-        buf = bytearray()
-        for chunk in r.iter_content(65536):
-            buf += chunk
-            if len(buf) > max_bytes:
-                return b"TOOBIG"
-        return bytes(buf)
-    except requests.RequestException:
-        return None
+    for attempt in range(4):
+        try:
+            r = requests.get(f"{_API}/file/bot{Config.TELEGRAM_TOKEN}/{res['file_path']}", timeout=40, stream=True)
+            buf = bytearray()
+            for chunk in r.iter_content(65536):
+                buf += chunk
+                if len(buf) > max_bytes:
+                    return b"TOOBIG"
+            return bytes(buf)
+        except requests.exceptions.ConnectionError:
+            if attempt < 3:
+                time.sleep(0.7 * (attempt + 1)); continue
+            return None
+        except requests.RequestException:
+            return None
+    return None
 
 
 def send_file(chat_id, kind, path, caption=""):
