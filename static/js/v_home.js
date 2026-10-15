@@ -40,6 +40,12 @@ export async function render(el) {
       h("span", { class: "grow" }, h("span", { class: "t" }, x.dir === "in" ? t("pg_home_in", { city: x.from.city }) : t("pg_home_out", { city: x.to.city })), h("div", { class: "pg-rail sm" }, bar, dot)),
       cd));
   }
+  if (d.cycle) {                                   // فقط وقتی همراه صریحاً اشتراک را روشن کرده
+    const ph = { period: "var(--ph-menstrual)", bright: "var(--ph-follicular)", calm: "var(--ph-luteal)", pms: "var(--ph-luteal)" }[d.cycle.state];
+    const em = { period: "🌸", bright: "✨", calm: "🌿", pms: "🫧" }[d.cycle.state];
+    parts.push(h("a", { class: "cy-mini glass reveal", href: "#/cycle/partner", style: { "--ph": ph } }, h("span", { class: "cy-miniemoji", "aria-hidden": "true" }, em),
+      h("span", { class: "grow" }, h("span", { class: "t" }, t("cyst_" + d.cycle.state, { name: d.cycle.name })), h("span", { class: "muted small", style: { display: "block" } }, t("cy_mini_sub")))));
+  }
   if (sky.me || sky.partner) parts.push(h("div", { class: "sky-mini reveal" }, sceneCard(sky.me, S.user.display_name, false, stops), sceneCard(sky.partner, p?.display_name || "—", false, stops)));
   const inbox = [];
   if (d.unread.letters) inbox.push(h("a", { class: "item", href: "#/letters" }, icon("mail"), h("span", { class: "grow" }, t("unread_letters", { n: num(d.unread.letters) }))));

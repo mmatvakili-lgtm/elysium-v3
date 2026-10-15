@@ -47,3 +47,16 @@ NEW: netlify.toml, tools/build_front.py (builds dist/ + _redirects proxy to back
 elysium/config.py: `ALLOWED_ORIGINS` (env ELYSIUM_ALLOWED_ORIGINS) above `ASYNC_NOTIFY`.
 elysium/security.py `check_csrf_and_origin`: origin also accepted if listed in `Config.ALLOWED_ORIGINS`.
 .env.example: ELYSIUM_ALLOWED_ORIGINS line. .gitignore: dist/.
+
+## tools/migrate_legacy.py (2026-10-15)
+New flag `--only-media`: runs only the memories/songs download block (the rest wrapped in `if not a.only_media:`), so media can be imported later without duplicating letters/reasons.
+
+## elysium/notify.py (2026-10-15)
+`tg()` and `download_file()` retry up to 4 times on `requests.exceptions.ConnectionError` (incl. ProxyError; PythonAnywhere's proxy sometimes answers 503). `import time` added at top.
+
+---
+## Cycle merged in (2026-10-15) — details in CHANGES-cycle.md
+NEW: elysium/cycle.py, elysium/api_cycle.py, static/js/v_cycle.js.
+db.py: `SCHEMA_V4` = cycle tables (V3 stays pigeons); `MIGRATIONS = [V1..V4]`. An existing DB at user_version 3 upgrades automatically.
+__init__.py registers both `api_pigeon` and `api_cycle`; jobs.py `run_all` has both "pigeons" and "cycle"; selfcheck.py DYN has both sets of prefixes; main.js VIEWS has `pigeon` and `cycle`; v_home.js has both cards.
+tests/e2e_browser.py step 12b: `B.reload()` instead of a second `B.goto` to the same hash (goto to the same hash doesn't reload the page).

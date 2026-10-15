@@ -1,14 +1,14 @@
 """کارهای زمان‌بندی‌شده؛ هر ۵ دقیقه یک بار اجرا شود (manage.py jobs یا /hooks/cron)."""
 from datetime import timedelta
 
-from . import services, util
+from . import cycle, services, util
 from .notify import notify, fmt_dt
 
 
 def run_all(db):
     from . import api_pigeon
     out = {"pigeons": api_pigeon.tick(db), "letters": scheduled_letters(db), "unlocked": unlocked_capsules(db), "reasons": morning_reasons(db),
-           "events": event_reminders(db)}
+           "events": event_reminders(db), "cycle": cycle_reminders(db)}
     cleanup(db)
     return out
 
@@ -81,6 +81,47 @@ def event_reminders(db):
     return n
 
 
+def _once(db, uid, kind, ref):
+    """یک اعلان را برای هر (کاربر، نوع، مرجع) فقط یک بار مجاز می‌کند"""
+    cur = db.execute("INSERT OR IGNORE INTO cycle_notified(user_id,kind,ref_day,created_at) VALUES(?,?,?,?)", (uid, kind, ref, util.iso()))
+    return cur.rowcount == 1
+
+
+def cycle_reminders(db):
+    """یادآور شروع پریود (برای خودش و، فقط با اجازه‌ی صریح، برای همراه) + یادآور ثبت روزانه"""
+    n = 0
+    rows = db.execute("""SELECT u.*, s.avg_cycle, s.avg_period, s.show_fertile, s.remind_self, s.remind_partner, s.remind_days,
+                                s.share_level, s.remind_log
+                         FROM users u JOIN cycle_settings s ON s.user_id=u.id
+                         WHERE s.enabled=1 AND u.tg_chat_id IS NOT NULL""").fetchall()
+    for u in rows:
+        now = util.local_now(u["tz"])
+        if not 9 <= now.hour < 21:
+            continue
+        today = now.date()
+        state = cycle.compute(cycle.load_periods(db, u["id"]), today, u)
+        if not state["has_data"] or state["stale"]:
+            continue
+        d, ref = state["days_to_next"], state["next_start"]
+        if u["remind_self"]:
+            if 1 <= d <= u["remind_days"] and _once(db, u["id"], "soon", ref):
+                n += notify(u, "n_cycle_soon", days=d)
+            elif d == 0 and _once(db, u["id"], "today", ref):
+                n += notify(u, "n_cycle_today")
+            elif 3 <= state["late"] <= 6 and _once(db, u["id"], "late", ref):
+                n += notify(u, "n_cycle_late")
+        if u["remind_log"] and now.hour >= 20 and not db.execute("SELECT 1 FROM cycle_logs WHERE user_id=? AND day=?", (u["id"], today.isoformat())).fetchone() \
+                and _once(db, u["id"], "log", today.isoformat()):
+            n += notify(u, "n_cycle_log")
+        partner = db.execute("SELECT * FROM users WHERE space_id=? AND id!=?", (u["space_id"], u["id"])).fetchone() if u["space_id"] else None
+        if partner and u["share_level"] >= 1 and u["remind_partner"]:
+            if 1 <= d <= u["remind_days"] and _once(db, u["id"], "p_soon", ref):
+                n += notify(partner, "n_cycle_soon_partner", name=u["display_name"], days=d)
+            if state["pms"] and u["remind_days"] < d <= 5 and _once(db, u["id"], "p_pms", ref):      # قبل از پیام «پریود نزدیک است»، نه هم‌زمان با آن
+                n += notify(partner, "n_cycle_pms_partner", name=u["display_name"])
+    return n
+
+
 def cleanup(db):
     from .config import Config
     cutoff = util.now().timestamp() - 3600
@@ -99,3 +140,4 @@ def cleanup(db):
     db.execute("DELETE FROM processed_updates WHERE created_at<?", (old,))
     db.execute("DELETE FROM ai_history WHERE created_at<?", (util.iso(util.now() - timedelta(days=1)),))
     db.execute("DELETE FROM audit WHERE created_at<?", (util.iso(util.now() - timedelta(days=180)),))
+    db.execute("DELETE FROM cycle_notified WHERE created_at<?", (util.iso(util.now() - timedelta(days=150)),))

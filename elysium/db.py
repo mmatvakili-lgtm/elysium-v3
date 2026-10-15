@@ -283,7 +283,54 @@ CREATE INDEX idx_pigeons_space ON pigeons(space_id, id DESC);
 CREATE INDEX idx_pigeons_letter ON pigeons(letter_id, id DESC);
 """
 
-MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3]
+# --- چرخه (v_cycle.js): داده بر پایه‌ی user_id. شماره‌ی ۴ چون ۳ قبلاً برای کبوتر مصرف شده
+SCHEMA_V4 = """
+CREATE TABLE cycle_settings(
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  avg_cycle INTEGER NOT NULL DEFAULT 28,
+  avg_period INTEGER NOT NULL DEFAULT 5,
+  share_level INTEGER NOT NULL DEFAULT 0,
+  remind_self INTEGER NOT NULL DEFAULT 1,
+  remind_partner INTEGER NOT NULL DEFAULT 0,
+  remind_days INTEGER NOT NULL DEFAULT 2,
+  show_fertile INTEGER NOT NULL DEFAULT 0,
+  remind_log INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT
+);
+
+CREATE TABLE cycle_periods(
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  start_day TEXT NOT NULL,
+  end_day TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE(user_id, start_day)
+);
+
+CREATE TABLE cycle_logs(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  flow INTEGER,
+  mood INTEGER,
+  energy INTEGER,
+  pain INTEGER,
+  symptoms TEXT,
+  note TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(user_id, day)
+);
+
+CREATE TABLE cycle_notified(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  ref_day TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY(user_id, kind, ref_day)
+);
+"""
+
+MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4]
 
 
 def connect(path=None):

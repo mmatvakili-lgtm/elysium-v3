@@ -213,6 +213,20 @@ def main():
         check("new golden key -> reward dialog", "کلید طلایی" in A.inner_text(".sheet"))
         A.locator(".sheet .btn.ghost").click(); time.sleep(.5)
 
+        print("12b) cycle: live ring, quick log, private by default, shared only after consent")
+        A.goto(BASE + "/#/cycle"); A.wait_for_selector(".cy-intro", timeout=8000)
+        A.locator(".cy-intro .btn").click(); A.wait_for_selector(".cy-ring", timeout=8000)
+        check("cycle ring drawn after starting to track", A.locator(".cy-arc").count() == 4)
+        A.locator(".cy-mood").nth(3).click(); time.sleep(.7)
+        check("quick mood saved", A.locator(".cy-mood[aria-pressed=true]").count() == 1)
+        B.goto(BASE + "/#/cycle/partner"); B.wait_for_selector(".panel", timeout=8000)
+        check("partner sees nothing by default", B.locator(".cy-carebtn").count() == 0)
+        A.goto(BASE + "/#/cycle/settings"); A.wait_for_selector(".cy-sharebtn", timeout=8000)
+        A.locator(".cy-sharebtn").nth(1).click(); A.wait_for_selector(".sheet .actions .btn:not(.ghost)", timeout=5000)
+        A.locator(".sheet .actions .btn:not(.ghost)").click(); time.sleep(1)
+        B.reload(); B.wait_for_selector(".cy-partner", timeout=8000)      # همان هشِ قبلی؛ goto صفحه را دوباره نمی‌گیرد
+        check("partner sees the shared state only after consent", B.locator(".cy-carebtn").count() >= 2)
+
         print("13) 2FA, logout/login, English")
         A.goto(BASE + "/#/settings/security"); A.wait_for_selector(".panel"); A.get_by_role("button", name="فعال‌سازی").click()
         A.locator(".sheet input[type=password]").fill(PW); A.locator(".sheet .btn", has_text="تأیید").click(); A.wait_for_selector(".codebox")

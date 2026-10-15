@@ -2,7 +2,7 @@ from flask import Blueprint, g, jsonify, request
 
 from .api_common import body, ok
 from .db import get_db, one, q, run
-from . import files, security as sec, services, sky, util
+from . import cycle, files, security as sec, services, sky, util
 from .notify import notify
 from .services import file_url
 
@@ -144,9 +144,11 @@ def home():
     upcoming = [e for e in evs if e["next"] and not e["today"]][:3]
     milestone = next((e for e in evs if e["elapsed"] and e["recurring"]), None)
     reason, new = services.reveal_today(db, g.user)
+    card = cycle.partner_card(db, g.user)
     locked = db.execute("SELECT COUNT(*) c FROM letters WHERE space_id=? AND author_id!=? AND unlock_at>? AND key_opened=0 AND (notified=1 OR notify_at<=?)",
                         (sp["id"], g.user["id"], util.iso(), util.iso())).fetchone()["c"]
     return jsonify({"today": today_ev, "upcoming": upcoming, "milestone": milestone,
+                    "cycle": card if card["shared"] and card.get("state") else None,
                     "reason": services.reason_view(reason) if reason else None,
                     "unread": services.counts_unread(db, g.user), "locked_capsules": locked,
                     "counts": {"memories": db.execute("SELECT COUNT(*) c FROM memories WHERE space_id=?", (sp["id"],)).fetchone()["c"],

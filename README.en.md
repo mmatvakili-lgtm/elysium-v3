@@ -18,6 +18,7 @@ A private space for two people. Any two people can sign up, link with an invite 
 10. Look, fonts and performance
 11. Troubleshooting
 12. Security and limits
+13. Monthly cycle
 
 ---
 
@@ -331,3 +332,17 @@ python tools/fetch_fonts.py
 - Each user belongs to one space and each space has two members.
 - The database is SQLite, enough for dozens to hundreds of spaces.
 - The interface is automatically tested on Chromium. Please also try Safari, Firefox and voice recording on a real phone.
+
+## 13. Monthly cycle
+
+Menu "Us" → **Cycle**. Every member can track their own cycle: a live ring for today's phase, a countdown to the next period, a calendar (Jalali or Gregorian), quick mood logging and a full daily log (mood, energy, pain, flow, symptoms, private note), insights (how mood and energy move across the cycle) and Telegram reminders.
+
+**Privacy (important):**
+- Cycle data belongs only to its owner (`user_id`) and is **fully private by default**; the partner can't even tell tracking is on.
+- The owner has three sharing levels: private, general mood, with today's feelings. Private notes and fertility estimates are **never** shared.
+- Leaving the space or a new member joining automatically resets sharing to "private".
+- The full data export includes only the requester's own cycle data. Deleting everything needs a password confirmation (cycle settings).
+
+**Reminders** run from the same 5-minute scheduled job (section 8) and need the Telegram bot connected: a few days before, on the day, a few days late, and (optionally) an evening log reminder. Messages to the partner are sent only with explicit permission and only between 09:00 and 21:00.
+
+**Limits:** everything is a calendar-based estimate (a weighted average of recent cycles; the ± uncertainty is shown) and is neither medical advice nor contraception. The tables are created automatically on first start (migration 3); back up the `data/` folder before updating a server.

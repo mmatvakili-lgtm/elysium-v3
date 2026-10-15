@@ -375,6 +375,63 @@ class T(unittest.TestCase):
         self._tg(self._msg(777, "➕ افزودن تاریخ")); self._tg(self._msg(777, "1402/05/16 اولین قرار"))
         self.assertIn("اولین قرار", [e["title"] for e in A.get("/api/events").json["events"]])
 
+
+    def test_bot_for_everyone_invite_and_onboarding(self):
+        Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
+        # آدم ناشناس: راهنما + دکمه‌ی باز کردن سایت (بدون لیست ثابت chat_id، بدون دسترسی به داده)
+        nt.OUTBOX.clear(); self._tg(self._msg(4242, "/start"))
+        sent = [o[1] for o in nt.OUTBOX if o[0] == "sendMessage"][0]
+        self.assertIn("reply_markup", sent); self.assertEqual(sent["chat_id"], 4242)
+        self.assertTrue(sent["reply_markup"]["inline_keyboard"][0][0]["url"].startswith(Config.BASE_URL))
+        # هر کاربر تازه‌ای می‌تواند وصل شود و /invite بگیرد
+        A = Client(self.app); self.assertEqual(A.register("inv_solo").status_code, 200)
+        A.post("/api/space", {"name": "solo"})
+        code = A.post("/api/telegram/link").json["code"]; self._tg(self._msg(4242, f"/start link_{code}"))
+        nt.OUTBOX.clear(); self._tg(self._msg(4242, "/invite"))
+        text = [o[1]["text"] for o in nt.OUTBOX if o[0] == "sendMessage"][-1]
+        self.assertIn("#/join/", text)
+        B = Client(self.app); B.register("inv_two")
+        invite = A.get("/api/me").json["invite"]["code"]
+        self.assertEqual(B.post("/api/space/join", {"code": invite}).status_code, 200)
+        nt.OUTBOX.clear(); self._tg(self._msg(4242, "/invite"))
+        self.assertTrue(any("invite_full" in str(o) or "کامل" in str(o) for o in nt.OUTBOX))        # فضا کامل شد
+
+    def test_sky_unavailable_when_service_down(self):
+        A, B = self.pair("su_a", "su_b")
+        sky.weather = lambda lat, lon: None
+        A.patch("/api/profile", {"city": "Tehran", "lat": 35.6, "lon": 51.3})
+        me = A.get("/api/sky").json["me"]
+        self.assertEqual(me["city"], "Tehran"); self.assertIsNone(me["weather"])
+
+    def test_legacy_import_reasons_and_bot_links(self):
+        import json, os, sqlite3, subprocess
+        d = pathlib.Path(tempfile.mkdtemp()); old = d / "old.db"
+        c = sqlite3.connect(old)
+        c.executescript("""CREATE TABLE web_users(id INTEGER PRIMARY KEY, username TEXT, password TEXT, role TEXT, display_name TEXT, avatar TEXT);
+            INSERT INTO web_users(username,password,role,display_name) VALUES('o_admin','x','admin','Old Admin'),('o_user','y','user','Old User');
+            CREATE TABLE events(id INTEGER PRIMARY KEY, title TEXT, date_str TEXT);
+            CREATE TABLE letters(id INTEGER PRIMARY KEY, title TEXT, content TEXT, created_by TEXT, timestamp TEXT);
+            CREATE TABLE vault(id INTEGER PRIMARY KEY, question TEXT, answer TEXT, secret_content TEXT);
+            CREATE TABLE echoes(id INTEGER PRIMARY KEY, type TEXT, content TEXT, created_at TEXT, is_read INTEGER);""")
+        c.commit(); c.close()
+        (d / "data.json").write_text(json.dumps({"current_reason_index": 2, "partner_chat_id": 1, "reasons": [
+            {"id": i, "title": f"reason {i}", "emoji": "💗", "text": f"body {i}"} for i in range(1, 6)]}), encoding="utf-8")
+        A, B = self.pair("lg_a", "lg_b")
+        env = dict(os.environ, ELYSIUM_SECRET="s" * 48, ELYSIUM_DATA_DIR=str(Config.DATA_DIR), ELYSIUM_COOKIE_SECURE="0")
+        r = subprocess.run([sys.executable, str(pathlib.Path(__file__).resolve().parent.parent / "tools" / "migrate_legacy.py"), "--old", str(old), "--admin", "lg_a_u", "--partner", "lg_b_u",
+                            "--old-data", str(d / "data.json"), "--admin-chat-id", "90001", "--partner-chat-id", "90002"], env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-400:]); self.assertIn("'reasons': 5", r.stdout); self.assertIn("'bot_links': 2", r.stdout)
+        self.assertEqual(len(A.get("/api/reasons").json["mine"]), 5)
+        self.assertEqual(sum(1 for x in A.get("/api/reasons").json["mine"] if x["revealed"]), 2)        # ۲ تای اول قبلاً فرستاده شده بودند
+        today = B.get("/api/reasons/today").json["reason"]; self.assertIn(today["title"], ("reason 3", "reason 4", "reason 5"))   # تکراری نمی‌دهد
+        self.assertTrue(A.get("/api/me").json["user"]["tg_linked"]); self.assertTrue(B.get("/api/me").json["user"]["tg_linked"])
+        nt.OUTBOX.clear(); self._tg(self._msg(90001, "⏳ روزشمار"))                                           # ربات بدون اتصال دوباره کار می‌کند
+        self.assertTrue(any(o[0] == "sendMessage" and o[1]["chat_id"] == 90001 for o in nt.OUTBOX))
+
+    def test_audio_assets_in_config(self):
+        cfg = Client(self.app).get("/api/config").json
+        self.assertEqual(set(cfg["audio"]), {"magic", "relax", "shrine"})
+
     def test_cron_auth(self):
         c = self.app.test_client()
         self.assertEqual(c.get("/hooks/cron").status_code, 403)
@@ -388,6 +445,172 @@ class T(unittest.TestCase):
         self.assertIn("data.json", zipfile.ZipFile(io.BytesIO(r.data)).namelist())
         self.assertFalse(A.post("/api/space/leave", {"password": PW}).json["space_deleted"])
         self.assertTrue(B.post("/api/space/leave", {"password": PW}).json["space_deleted"])
+
+    # ====================================================================== چرخه
+    def test_cycle_logic(self):
+        from datetime import date
+        from elysium import cycle
+        st = {"avg_cycle": 28, "avg_period": 5, "show_fertile": True}
+        P = lambda s, e=None: {"id": 1, "start": date.fromisoformat(s), "end": date.fromisoformat(e) if e else None}
+        ps = [P("2026-06-01", "2026-06-05"), P("2026-06-29", "2026-07-03"), P("2026-07-28", "2026-08-01"), P("2026-08-26")]
+        self.assertEqual(cycle.compute([], date(2026, 9, 1), st), {"has_data": False})
+        self.assertEqual(cycle.lengths(ps), [28, 29, 29])
+        self.assertEqual(cycle.predicted_length(ps, 28)[0], 29)                  # میانگین وزنی: تازه‌ترها سنگین‌ترند
+        s = cycle.compute(ps, date(2026, 8, 30), st)
+        self.assertEqual((s["day"], s["phase"], s["ongoing"], s["cycle_len"]), (5, "menstrual", True, 29))
+        self.assertEqual(cycle.partner_state(s), "period")
+        s = cycle.compute(ps, date(2026, 9, 10), st)
+        self.assertEqual((s["phase"], cycle.partner_state(s)), ("ovulation", "bright"))
+        self.assertIsNotNone(s["fertile"])
+        s = cycle.compute(ps, date(2026, 9, 20), st)
+        self.assertEqual((s["phase"], s["pms"], cycle.partner_state(s), s["days_to_next"]), ("luteal", True, "pms", 4))
+        late = cycle.compute(ps, date(2026, 9, 30), st)
+        self.assertEqual((late["late"], late["days_to_next"]), (6, -6))
+        self.assertFalse(cycle.compute(ps, date(2026, 9, 10), dict(st, show_fertile=False))["fertile"])
+        segs = cycle.segments(5, 28)
+        self.assertEqual((segs[0]["from"], segs[-1]["to"]), (1, 28))
+        self.assertTrue(all(a["to"] + 1 == b["from"] for a, b in zip(segs, segs[1:])))     # بدون حفره و هم‌پوشانی
+        self.assertTrue(all(len(cycle.segments(pl, L)) >= 3 for pl in range(2, 11) for L in range(20, 46)))
+        self.assertEqual(cycle.compute(ps, date(2027, 1, 1), st)["stale"], True)
+        stt = cycle.stats(ps, 28, 5)
+        self.assertEqual((stt["cycles"], stt["regularity"]), (3, "regular"))
+        logs = [{"day": date(2026, 8, 27), "mood": 2, "energy": 2, "pain": 4, "flow": None, "symptoms": ["cramps"], "note": ""}] * 7
+        ins = cycle.insights(ps, logs, 29, 5)
+        self.assertTrue(ins["ready"]); self.assertEqual(ins["by_phase"]["menstrual"]["top"], ["cramps"])
+
+    def cyc(self, c, **kw):
+        r = c.put("/api/cycle/settings", {"enabled": True, **kw}) if hasattr(c, "put") else None
+        return r
+
+    def test_cycle_api_flow(self):
+        A, B = self.pair("cyfa", "cyfb")
+        today = util.local_today("Asia/Tehran")
+        iso = lambda n: (today - timedelta(days=n)).isoformat()
+        r = A.get("/api/cycle"); self.assertEqual(r.status_code, 200); self.assertFalse(r.json["settings"]["enabled"])
+        self.assertNotIn("state", r.json)                                    # تا فعال نشده هیچ محاسبه‌ای نمی‌شود
+        self.assertEqual(Client(self.app).get("/api/cycle").status_code, 401)
+        A.req("put", "/api/cycle/settings", json={"enabled": True, "avg_cycle": 30, "avg_period": 4})
+        self.assertEqual(A.get("/api/cycle").json["settings"]["avg_cycle"], 30)
+        self.assertEqual(A.req("put", "/api/cycle/settings", json={"avg_cycle": 5}).json["error"], "bad_value")
+        self.assertEqual(A.req("put", "/api/cycle/settings", json={"share_level": 3}).json["error"], "bad_value")
+        # ثبت پریود + اعتبارسنجی
+        self.assertEqual(A.post("/api/cycle/period", {"start_day": (today + timedelta(days=1)).isoformat()}).json["error"], "bad_date")
+        self.assertEqual(A.post("/api/cycle/period", {"start_day": "2026/01/01"}).json["error"], "bad_date")
+        self.assertEqual(A.post("/api/cycle/period", {"start_day": iso(900)}).json["error"], "bad_date")
+        ok1 = A.post("/api/cycle/period", {"start_day": iso(3)}); self.assertEqual(ok1.status_code, 200)
+        st = ok1.json["state"]; self.assertEqual((st["day"], st["phase"], st["ongoing"], st["cycle_len"]), (4, "menstrual", True, 30))
+        self.assertEqual(A.post("/api/cycle/period", {"start_day": iso(5)}).json["error"], "period_too_close")
+        self.assertEqual(A.post("/api/cycle/period", {"start_day": iso(40), "end_day": iso(1)}).json["error"], "bad_date")
+        # پایان پریود و ویرایش
+        ended = A.post("/api/cycle/period/end", {}); self.assertEqual(ended.status_code, 200)
+        self.assertFalse(ended.json["state"]["ongoing"]); pid = ended.json["periods"][-1]["id"]
+        self.assertEqual(A.post("/api/cycle/period/end", {}).json["error"], "no_open_period")
+        old = A.post("/api/cycle/period", {"start_day": iso(33), "end_day": iso(29)}); self.assertEqual(old.status_code, 200)
+        self.assertEqual(len(old.json["periods"]), 2); self.assertEqual(old.json["stats"]["cycles"], 1)
+        self.assertEqual(A.patch(f"/api/cycle/period/{pid}", {"end_day": iso(1)}).status_code, 200)
+        self.assertEqual(A.patch("/api/cycle/period/99999", {}).status_code, 404)
+        self.assertEqual(B.patch(f"/api/cycle/period/{pid}", {"end_day": iso(1)}).status_code, 404)       # مال همراه، دست‌نزدنی
+        # ثبت حال روزانه
+        put = lambda day, **j: A.req("put", f"/api/cycle/log/{day}", json=j)
+        r = put(iso(1), mood=2, energy=3, pain=4, flow=2, symptoms=["cramps", "hack", "cramps"], note="private note")
+        self.assertEqual(r.status_code, 200)
+        lg = [x for x in r.json["logs"] if x["day"] == iso(1)][0]
+        self.assertEqual((lg["mood"], lg["symptoms"], lg["note"]), (2, ["cramps"], "private note"))
+        self.assertEqual(put(iso(1), mood=9).json["error"], "bad_value")
+        self.assertEqual(put((today + timedelta(days=2)).isoformat(), mood=3).json["error"], "bad_date")
+        self.assertEqual(len(put(iso(2), mood=4).json["logs"]), 2)
+        self.assertEqual(len(put(iso(2)).json["logs"]), 1)                   # همه‌چیز خالی = حذف
+        self.assertEqual(A.delete(f"/api/cycle/log/{iso(1)}").json["logs"], [])
+        # خروجی داده: فقط داده‌ی خودِ درخواست‌دهنده
+        put(iso(1), mood=5, note="mine")
+        za = zipfile.ZipFile(io.BytesIO(A.post("/api/export", {"password": PW}).data)); import json as _j
+        self.assertEqual(_j.loads(za.read("data.json"))["cycle"]["logs"][0]["note"], "mine")
+        zb = zipfile.ZipFile(io.BytesIO(B.post("/api/export", {"password": PW}).data))
+        self.assertNotIn("cycle", _j.loads(zb.read("data.json")))
+        # حذف کامل با رمز
+        self.assertEqual(A.post("/api/cycle/erase", {"password": "bad"}).status_code, 403)
+        gone = A.post("/api/cycle/erase", {"password": PW}); self.assertEqual(gone.status_code, 200)
+        self.assertFalse(gone.json["settings"]["enabled"])
+        with self.app.app_context():
+            for tbl in ("cycle_periods", "cycle_logs", "cycle_settings"):
+                self.assertEqual(get_db().execute(f"SELECT COUNT(*) c FROM {tbl} WHERE user_id=(SELECT id FROM users WHERE username='cyfa_u')").fetchone()["c"], 0)
+
+    def test_cycle_privacy(self):
+        A, B = self.pair("cypa", "cypb")
+        today = util.local_today("Asia/Tehran")
+        A.req("put", "/api/cycle/settings", json={"enabled": True})
+        A.post("/api/cycle/period", {"start_day": (today - timedelta(days=2)).isoformat()})
+        A.req("put", f"/api/cycle/log/{today.isoformat()}", json={"mood": 2, "energy": 1, "pain": 4, "symptoms": ["cramps"], "note": "SECRET-NOTE"})
+        # پیش‌فرض: کاملاً خصوصی؛ حتی وجود ردیابی لو نمی‌رود
+        self.assertEqual(B.get("/api/cycle/partner").json["shared"], False)
+        self.assertIsNone(B.get("/api/home").json["cycle"])
+        self.assertEqual(B.get("/api/cycle").json["settings"]["enabled"], False)
+        # سطح ۱: فقط حال‌وهوای کلی
+        A.req("put", "/api/cycle/settings", json={"share_level": 1})
+        v = B.get("/api/cycle/partner").json
+        self.assertEqual((v["shared"], v["state"], v["level"]), (True, "period", 1)); self.assertNotIn("today", v)
+        self.assertNotIn("SECRET-NOTE", B.get("/api/cycle/partner").data.decode()); self.assertEqual(B.get("/api/home").json["cycle"]["state"], "period")
+        # سطح ۲: با حال امروز، ولی هرگز یادداشت
+        A.req("put", "/api/cycle/settings", json={"share_level": 2})
+        v = B.get("/api/cycle/partner").json
+        self.assertEqual((v["today"]["mood"], v["today"]["symptoms"]), (2, ["cramps"]))
+        self.assertNotIn("SECRET-NOTE", B.get("/api/cycle/partner").data.decode())
+        # برگشت به خصوصی
+        A.req("put", "/api/cycle/settings", json={"share_level": 0})
+        self.assertEqual(B.get("/api/cycle/partner").json["shared"], False)
+        # ترک فضا اشتراک را صفر می‌کند و غریبه چیزی نمی‌بیند
+        A.req("put", "/api/cycle/settings", json={"share_level": 2, "remind_partner": True})
+        outsider = Client(self.app); outsider.register("cypc_u")
+        self.assertEqual(outsider.get("/api/cycle/partner").status_code, 409)
+        self.assertEqual(A.post("/api/space/leave", {"password": PW}).status_code, 200)
+        self.assertEqual(A.get("/api/cycle").json["settings"]["share_level"], 0)
+        self.assertFalse(A.get("/api/cycle").json["settings"]["remind_partner"])
+        self.assertEqual(B.get("/api/cycle/partner").json["shared"], False)
+        # عضو تازه به‌صورت خودکار چیزی نمی‌بیند (اشتراک بعد از عوض‌شدن اعضا ریست می‌شود)
+        B.req("put", "/api/cycle/settings", json={"enabled": True, "share_level": 2})
+        B.post("/api/cycle/period", {"start_day": (today - timedelta(days=1)).isoformat()})
+        inv = B.post("/api/space/invite").json["invite"]["code"]
+        C = Client(self.app); C.register("cypd_u")
+        self.assertEqual(C.post("/api/space/join", {"code": inv}).status_code, 200)
+        self.assertEqual(B.get("/api/cycle").json["settings"]["share_level"], 0)
+        self.assertEqual(C.get("/api/cycle/partner").json["shared"], False)
+
+    def test_cycle_reminders(self):
+        from datetime import datetime
+        from unittest import mock
+        A, B = self.pair("cyra", "cyrb")
+        sql("UPDATE users SET tg_chat_id=111 WHERE username='cyra_u'"); sql("UPDATE users SET tg_chat_id=222 WHERE username='cyrb_u'")
+        now = datetime(2026, 10, 10, 12, 0, tzinfo=util.UTC); today = now.date()
+        A.req("put", "/api/cycle/settings", json={"enabled": True, "share_level": 1, "remind_partner": True, "remind_days": 2})
+        sql("INSERT INTO cycle_periods(user_id,start_day,created_at) SELECT id,?,? FROM users WHERE username='cyra_u'", (today - timedelta(days=26)).isoformat(), util.iso())
+        keys = lambda: [(o[1]["chat_id"], o[1]["key"]) for o in nt.OUTBOX if o[0] == "notify"]
+        with mock.patch.object(util, "local_now", lambda tz: now), self.app.app_context():
+            self.assertEqual(jobs.cycle_reminders(get_db()), 2)
+            self.assertEqual(sorted(keys()), [(111, "n_cycle_soon"), (222, "n_cycle_soon_partner")])
+            self.assertEqual(jobs.cycle_reminders(get_db()), 0)            # دوباره ارسال نمی‌شود
+            sql("UPDATE cycle_periods SET start_day=?", (today - timedelta(days=24)).isoformat()); nt.OUTBOX.clear()      # ۴ روز مانده: هشدار حساسیت فقط برای همراه
+            jobs.cycle_reminders(get_db()); self.assertEqual(keys(), [(222, "n_cycle_pms_partner")])
+            sql("UPDATE cycle_periods SET start_day=?", (today - timedelta(days=26)).isoformat()); nt.OUTBOX.clear()
+            jobs.cycle_reminders(get_db()); self.assertEqual(keys(), [])      # «soon» همان چرخه قبلاً رفته
+            sql("UPDATE cycle_periods SET start_day=?", (today - timedelta(days=28)).isoformat()); nt.OUTBOX.clear()
+            jobs.cycle_reminders(get_db()); self.assertEqual(keys(), [(111, "n_cycle_today")])
+            sql("UPDATE cycle_periods SET start_day=?", (today - timedelta(days=31)).isoformat()); nt.OUTBOX.clear()
+            jobs.cycle_reminders(get_db()); self.assertEqual(keys(), [(111, "n_cycle_late")])
+        night = now.replace(hour=3); nt.OUTBOX.clear()
+        sql("DELETE FROM cycle_notified")
+        with mock.patch.object(util, "local_now", lambda tz: night), self.app.app_context():
+            self.assertEqual(jobs.cycle_reminders(get_db()), 0)             # شبانه هیچ اعلانی نمی‌رود
+        sql("UPDATE cycle_settings SET share_level=0, remind_partner=0")    # بدون اجازه، همراه هرگز اعلان نمی‌گیرد
+        sql("UPDATE cycle_periods SET start_day=?", (today - timedelta(days=26)).isoformat()); sql("DELETE FROM cycle_notified")
+        with mock.patch.object(util, "local_now", lambda tz: now), self.app.app_context():
+            jobs.cycle_reminders(get_db()); self.assertEqual(keys(), [(111, "n_cycle_soon")])
+
+    def test_cycle_texts_and_i18n(self):
+        from elysium import selfcheck
+        from elysium.texts import T
+        self.assertEqual(set(T["fa"]), set(T["en"]))
+        self.assertEqual(selfcheck._i18n_problems(), [])
+        self.assertEqual(selfcheck._imports_resolve(), [])
 
 
 if __name__ == "__main__":

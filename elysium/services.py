@@ -3,7 +3,7 @@ import random
 from datetime import timedelta
 
 from .config import Config
-from . import util
+from . import cycle, util
 from .notify import notify
 
 KEY_EVERY = 3        # هر ۳ روز حضور هم‌زمان هر دو نفر = یک کلید طلایی (مثل نسخه‌ی قبلی)
@@ -153,6 +153,7 @@ def join_space(db, user, code_raw):
         db.execute("ROLLBACK")
         raise
     if err is None:
+        cycle.reset_sharing(db, [r["id"] for r in db.execute("SELECT id FROM users WHERE space_id=?", (inv["space_id"],)).fetchall()])   # اعضا عوض شد: اشتراک چرخه باید دوباره و آگاهانه روشن شود
         for m in db.execute("SELECT * FROM users WHERE space_id=? AND id!=?", (inv["space_id"], user["id"])).fetchall():
             if (m["color"] or "").lower() == (user["color"] or "").lower():       # دو ستاره‌ی هم‌رنگ؟ رنگ نفر دوم را متمایز کن
                 db.execute("UPDATE users SET color=? WHERE id=?", ("#A8C99A" if m["color"].lower() != "#a8c99a" else "#F97B22", user["id"]))

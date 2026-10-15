@@ -68,6 +68,12 @@ T = {
         "n_pw_changed": "🔐 رمز حساب تو تغییر کرد. اگر خودت نبودی، با کد بازیابی رمز را ریست کن.",
         "n_vault_open": "🔓 همراهت رازی که در گاوصندوق گذاشته بودی را باز کرد: «{q}»",
         "n_key": "🗝 به یک کلید طلایی رسیدید! رشته‌ی روزهای شما {streak} است.",
+        "n_cycle_soon": "🌙 حدود {days} روز دیگه پریودت شروع می‌شه. از الان یه برنامه‌ی نرم و آروم برای خودت بچین.",
+        "n_cycle_today": "🌸 طبق پیش‌بینی، امروز ممکنه پریودت شروع بشه. اگه شروع شد، توی بخش «چرخه» ثبتش کن.",
+        "n_cycle_late": "🤍 چند روزی از تاریخ پیش‌بینی‌شده گذشته. تأخیر چندروزه کاملاً شایعه؛ هر وقت شروع شد ثبتش کن.",
+        "n_cycle_log": "📝 امروز حالت چطور بود؟ یه ثبت سریع توی بخش «چرخه» بذار.",
+        "n_cycle_soon_partner": "🫂 {name} حدود {days} روز دیگه وارد روزهای پریودش می‌شه. یه پیام مهربون یا یه سورپرایز کوچیک حتماً به دلش می‌شینه.",
+        "n_cycle_pms_partner": "🤍 {name} این چند روز ممکنه کمی حساس‌تر یا خسته‌تر باشه. صبوری و یه بغل کوچولو خیلی کمک می‌کنه.",
     },
     "en": {
         "m_counters": "⏳ Counters", "m_memory": "📸 A memory", "m_songs": "🎵 A song",
@@ -128,6 +134,12 @@ T = {
         "n_pw_changed": "🔐 Your password was changed. If this wasn't you, reset it with a recovery code.",
         "n_vault_open": "🔓 Your partner opened the secret you left in the vault: “{q}”",
         "n_key": "🗝 You earned a golden key! Your streak is {streak} days.",
+        "n_cycle_soon": "🌙 Your period is expected in about {days} day(s). A good moment to plan something gentle for yourself.",
+        "n_cycle_today": "🌸 Your period may start today, going by the prediction. If it does, log it in the Cycle section.",
+        "n_cycle_late": "🤍 It has been a few days past the predicted date. A few days either way is very common; log it when it starts.",
+        "n_cycle_log": "📝 How was your day? Add a quick entry in the Cycle section.",
+        "n_cycle_soon_partner": "🫂 {name} will enter their period in about {days} day(s). A kind message or a tiny surprise would mean a lot.",
+        "n_cycle_pms_partner": "🤍 {name} may feel a bit more sensitive or tired these days. Patience and a small hug help a lot.",
     },
 }
 

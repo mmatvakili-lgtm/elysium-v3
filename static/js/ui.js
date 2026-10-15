@@ -68,6 +68,11 @@ const ICONS = {
   book: "M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 19a2 2 0 012-2h13",
   bird: "M21 5c-1.5 2-3.5 3-6 3-1.2-2-3.4-3-5.5-2C6.5 7.2 6 11 8 13c-3 0-5.5 2-7 5 4-2 7.5-2.5 11-1.5 5 1.5 9-2 9-8.5l-2-1 2-2zM15 8l-4 4",
   pin: "M12 21s-7-6-7-11a7 7 0 0114 0c0 5-7 11-7 11zM12 12a2 2 0 100-4 2 2 0 000 4",
+  drop: "M12 3s6 6.5 6 11a6 6 0 01-12 0c0-4.5 6-11 6-11z",
+  calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  chart: "M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6",
+  left: "M15 5l-7 7 7 7",
+  right: "M9 5l7 7-7 7",
 };
 export function icon(name) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");

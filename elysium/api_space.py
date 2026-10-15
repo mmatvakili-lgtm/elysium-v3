@@ -8,7 +8,7 @@ from flask import Blueprint, after_this_request, g, jsonify, send_file
 from .api_common import body, ok
 from .config import Config
 from .db import get_db, one, q, run
-from . import security as sec, services, util
+from . import cycle, security as sec, services, util
 
 bp = Blueprint("space", __name__, url_prefix="/api")
 
@@ -90,6 +90,7 @@ def leave():
         return sec.err("invalid_credentials", 403)
     sid = g.user["space_id"]
     run("UPDATE users SET space_id=NULL WHERE id=?", (g.user["id"],))
+    cycle.reset_sharing(get_db(), [g.user["id"]])
     sec.audit("space_left")
     gone = services.drop_space_if_empty(get_db(), sid)
     return ok(space_deleted=gone)
@@ -123,6 +124,9 @@ def export():
         "keepsakes": rows("SELECT author_id,emoji,title,story FROM keepsakes WHERE space_id=?", sid),
         "vault": rows("SELECT question,hint,secret FROM vault_items WHERE space_id=? AND author_id=?", sid, uid),
     }
+    mine = cycle.export_data(get_db(), uid)        # فقط داده‌ی چرخه‌ی خودِ درخواست‌دهنده
+    if mine:
+        data["cycle"] = mine
     fd, tmp = tempfile.mkstemp(suffix=".zip", dir=str(Config.DATA_DIR))
     os.close(fd)
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
