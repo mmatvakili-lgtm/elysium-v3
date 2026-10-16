@@ -373,7 +373,22 @@ SCHEMA_V6 = """
 ALTER TABLE cycle_settings ADD COLUMN watch_partner INTEGER NOT NULL DEFAULT 1;
 """
 
-MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6]
+# V7: گروه‌های تلگرام که ربات در آن‌ها عضو است و به یک فضا وصل شده‌اند (بازی، سؤال، روزشمار، پیام صبحگاهی)
+SCHEMA_V7 = """
+CREATE TABLE tg_groups(
+  chat_id INTEGER PRIMARY KEY,
+  space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  title TEXT,
+  lang TEXT NOT NULL DEFAULT 'fa',
+  daily INTEGER NOT NULL DEFAULT 0,
+  last_daily TEXT,
+  linked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_tg_groups_space ON tg_groups(space_id);
+"""
+
+MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7]
 
 
 def connect(path=None):

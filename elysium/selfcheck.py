@@ -18,7 +18,7 @@ DYN = {"nav_": ["home", "letters", "gallery", "time", "music", "moments", "vault
        "tab_": ["inbox", "sent", "keep", "reasons", "echo", "doodle"], "cat_": ["all", "favorite", "love", "funny", "miss", "daily"],
        "cal_": ["jalali", "gregorian"], "deliv_": ["now", "silent", "scheduled"], "ev_kind_": ["0", "1", "2"], "theme_": ["ember", "gold", "moon", "dawn"],
        "ev_": ["login", "login_failed", "register", "password_changed", "password_reset", "2fa_enabled", "2fa_disabled", "2fa_failed", "recovery_code_used",
-               "recovery_regenerated", "sessions_revoked", "telegram_linked", "telegram_unlinked", "space_created", "space_joined", "space_left", "export", "cycle_sharing", "cycle_deleted"],
+               "recovery_regenerated", "sessions_revoked", "telegram_linked", "telegram_unlinked", "space_created", "space_joined", "space_left", "export", "cycle_sharing", "cycle_deleted", "tg_group_linked", "tg_group_unlinked"],
        # نامه با کبوتر (v_pigeon.js): کلیدهای پویا
        "pg_breed_": ["classic", "swift", "veteran", "classic_d", "swift_d", "veteran_d"], "pg_c_": [str(i) for i in range(8)], "pg_mood_": [str(i) for i in range(5)],
        "pg_name_": [str(i) for i in range(16)], "pg_st_": ["flying", "delivered", "lost"],

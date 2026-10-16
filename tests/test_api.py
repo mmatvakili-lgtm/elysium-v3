@@ -652,6 +652,94 @@ class T(unittest.TestCase):
         with mock.patch.object(Config, "GEMINI_API_KEY", "k"):
             self.assertEqual(outsider.post("/api/ai/chat", {"text": "hi"}).status_code, 409)
 
+    def test_fun_content_parity(self):
+        from elysium import fun, bot_group
+        for kind, bank in fun.BANK.items():
+            self.assertTrue(len(bank["fa"]) >= 10 and len(bank["en"]) >= 10, kind)
+        for a, b in fun.WYR["fa"] + fun.WYR["en"]:
+            self.assertTrue(a and b and len(a) <= 100 and len(b) <= 100)
+        self.assertEqual(set(bot_group.G["fa"]), set(bot_group.G["en"]))
+        self.assertEqual(fun.pick("question", "fa", seed="x"), fun.pick("question", "fa", seed="x"))     # انتخاب روزانه ثابت است
+        self.assertTrue(55 <= fun.love_meter("s") <= 100 and fun.meter_text(100, "en") and fun.meter_text(0, "fa"))
+
+    def _gmsg(self, chat, sender, text, ctype="supergroup"):
+        self._uid[0] += 1
+        return {"update_id": self._uid[0], "message": {"chat": {"id": chat, "type": ctype, "title": "Friends"}, "from": {"id": sender}, "text": text}}
+
+    def test_bot_groups(self):
+        from datetime import datetime
+        from unittest import mock
+        Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
+        A, B = self.pair("tga", "tgb")
+        for c, who in ((A, 6301), (B, 6302)):
+            self._tg(self._msg(who, f"/start link_{c.post('/api/telegram/link').json['code']}"))
+        A.post("/api/events", {"title": "Trip", "date": (util.now() + timedelta(days=5)).date().isoformat(), "recurring": 0})
+        sent = lambda m="sendMessage": [o[1] for o in nt.OUTBOX if o[0] == m]
+        texts = lambda: " || ".join(str(o.get("text", "")) for o in sent())
+        G1 = -1001001
+        # ۱) اضافه‌شدن ربات توسط عضو فضا ← اتصال خودکار
+        nt.OUTBOX.clear()
+        self._uid[0] += 1
+        self._tg({"update_id": self._uid[0], "my_chat_member": {"chat": {"id": G1, "type": "supergroup", "title": "Friends"}, "from": {"id": 6302},
+                                                                "old_chat_member": {"status": "left"}, "new_chat_member": {"status": "member"}}})
+        self.assertEqual(A.get("/api/tg/groups").json["groups"][0]["chat_id"], G1)
+        self.assertIn("/game", texts())
+        # ۲) بازی‌ها برای همه؛ پنل دکمه‌ها و «یکی دیگه»
+        nt.OUTBOX.clear(); self._tg(self._gmsg(G1, 9999, "/game@elysium_test_bot"))
+        self.assertTrue(sent()[0]["reply_markup"]["inline_keyboard"])
+        nt.OUTBOX.clear(); self._uid[0] += 1
+        self._tg({"update_id": self._uid[0], "callback_query": {"id": "c1", "from": {"id": 9999}, "message": {"chat": {"id": G1, "type": "supergroup"}, "message_id": 5}, "data": "fun:truth"}})
+        self.assertIn("🎭", texts())
+        nt.OUTBOX.clear(); self._tg(self._gmsg(G1, 9999, "/wyr")); self.assertEqual(len(sent("sendPoll")[0]["options"]), 2)
+        nt.OUTBOX.clear(); self._tg(self._gmsg(G1, 9999, "/poll Dinner? | Pizza | Kebab | Sushi")); self.assertEqual(sent("sendPoll")[0]["options"], ["Pizza", "Kebab", "Sushi"])
+        nt.OUTBOX.clear(); self._tg(self._gmsg(G1, 9999, "/poll only-question")); self.assertFalse(sent("sendPoll"))
+        nt.OUTBOX.clear(); self._tg(self._gmsg(G1, 9999, "/game@some_other_bot")); self.assertEqual(nt.OUTBOX, [])      # فرمان ربات دیگر نادیده گرفته می‌شود
+        # ۳) دستورهای فضا فقط برای اعضا؛ غریبه چیزی نمی‌بیند
+        nt.OUTBOX.clear(); self._tg(self._gmsg(G1, 9999, "/days")); self.assertNotIn("Trip", texts()); self.assertIn("🔒", texts())
+        nt.OUTBOX.clear(); self._tg(self._gmsg(G1, 6301, "/days")); self.assertIn("Trip", texts())
+        nt.OUTBOX.clear(); self._tg(self._gmsg(G1, 9999, "/daily")); self.assertEqual(A.get("/api/tg/groups").json["groups"][0]["daily"], False)
+        nt.OUTBOX.clear(); self._tg(self._gmsg(G1, 6301, "/couple")); self.assertIn("👥", texts())
+        # ۴) پیام صبحگاهی: روشن‌کردن، ارسال یک‌بار در روز
+        self._tg(self._gmsg(G1, 6301, "/daily on")); self.assertTrue(A.get("/api/tg/groups").json["groups"][0]["daily"])
+        morning = datetime(2026, 10, 10, 7, 0, tzinfo=util.UTC)       # ۱۰:۳۰ تهران
+        from elysium import bot_group
+        with mock.patch.object(util, "local_now", lambda tz: morning.astimezone(util.zone(tz))), self.app.app_context():
+            nt.OUTBOX.clear(); self.assertEqual(bot_group.daily_posts(get_db()), 1); self.assertIn("Trip", texts())
+            nt.OUTBOX.clear(); self.assertEqual(bot_group.daily_posts(get_db()), 0)
+        night = datetime(2026, 10, 10, 0, 0, tzinfo=util.UTC)
+        sql("UPDATE tg_groups SET last_daily=NULL")
+        with mock.patch.object(util, "local_now", lambda tz: night.astimezone(util.zone(tz))), self.app.app_context():
+            self.assertEqual(bot_group.daily_posts(get_db()), 0)           # شبانه (۳:۳۰) چیزی نمی‌رود
+        # ۵) قطع اتصال: غریبه نمی‌تواند، عضو می‌تواند
+        self._tg(self._gmsg(G1, 9999, "/unlink")); self.assertEqual(len(A.get("/api/tg/groups").json["groups"]), 1)
+        self._tg(self._gmsg(G1, 6302, "/unlink")); self.assertEqual(A.get("/api/tg/groups").json["groups"], [])
+        # ۶) اتصال با /link، اتصال دوباره، و کد startgroup از سایت
+        nt.OUTBOX.clear(); self._tg(self._gmsg(G1, 9999, "/link")); self.assertIn("Elysium", texts()); self.assertEqual(A.get("/api/tg/groups").json["groups"], [])
+        self._tg(self._gmsg(G1, 6301, "/link")); self.assertEqual(len(A.get("/api/tg/groups").json["groups"]), 1)
+        nt.OUTBOX.clear(); self._tg(self._gmsg(G1, 6301, "/link")); self.assertEqual(len(A.get("/api/tg/groups").json["groups"]), 1)      # اتصال دوباره تکراری نمی‌سازد
+        G2 = -1002002
+        r = A.post("/api/tg/groups/code").json; self.assertIn("startgroup=grp_", r["link"])
+        code = r["link"].split("grp_")[1]
+        nt.OUTBOX.clear(); self._tg(self._gmsg(G2, 6302, "/start@elysium_test_bot grp_BADCODE")); self.assertEqual(len(A.get("/api/tg/groups").json["groups"]), 1)
+        self._tg(self._gmsg(G2, 6302, f"/start grp_{code}")); self.assertEqual(len(A.get("/api/tg/groups").json["groups"]), 2)
+        self._tg(self._gmsg(G2, 6302, f"/start grp_{code}")); self.assertEqual(len(A.get("/api/tg/groups").json["groups"]), 2)     # کد یک‌بارمصرف است
+        # ۷) مدیریت از سایت: فقط گروه‌های همین فضا
+        self.assertEqual(B.patch(f"/api/tg/groups/{G2}", {"daily": True, "lang": "en"}).json["groups"][1]["lang"], "en")
+        outsider = Client(self.app); outsider.register("tgc_u")
+        self.assertEqual(outsider.delete(f"/api/tg/groups/{G2}").status_code, 409)           # بدون فضا
+        self.assertEqual(B.delete(f"/api/tg/groups/{G2}").json["groups"][0]["chat_id"], G1)
+        self.assertEqual(B.delete(f"/api/tg/groups/{G2}").status_code, 404)
+        # ۸) تبدیل به سوپرگروه و حذف ربات
+        self._uid[0] += 1
+        self._tg({"update_id": self._uid[0], "message": {"chat": {"id": G1, "type": "group"}, "migrate_to_chat_id": -100999}})
+        self.assertEqual(A.get("/api/tg/groups").json["groups"][0]["chat_id"], -100999)
+        self._uid[0] += 1
+        self._tg({"update_id": self._uid[0], "my_chat_member": {"chat": {"id": -100999, "type": "supergroup"}, "from": {"id": 6301}, "old_chat_member": {"status": "member"}, "new_chat_member": {"status": "kicked"}}})
+        self.assertEqual(A.get("/api/tg/groups").json["groups"], [])
+        # ۹) چت خصوصی: بازی‌ها و روزشمار
+        nt.OUTBOX.clear(); self._tg(self._msg(6301, "/question")); self.assertIn("❓", texts())
+        nt.OUTBOX.clear(); self._tg(self._msg(6301, "/days")); self.assertIn("Trip", texts())
+
     def test_cycle_texts_and_i18n(self):
         from elysium import selfcheck
         from elysium.texts import T

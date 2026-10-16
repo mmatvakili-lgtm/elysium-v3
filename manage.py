@@ -86,12 +86,20 @@ def main():
         app.run(host="127.0.0.1", port=5000, debug=False, threaded=True)
     elif cmd == "set-webhook":
         r = nt.tg("setWebhook", json={"url": Config.BASE_URL + "/hooks/telegram", "secret_token": Config.TELEGRAM_WEBHOOK_SECRET,
-                                      "allowed_updates": ["message", "callback_query"], "drop_pending_updates": True})
+                                      "allowed_updates": ["message", "callback_query", "my_chat_member"], "drop_pending_updates": True})
         print("webhook:", "OK" if r.get("ok") else "FAILED " + str(r.get("description", "")))
         for lang, cmds in (("fa", [("menu", "منوی اصلی"), ("counters", "روزشمار"), ("echo", "پژواک سریع"), ("invite", "کد دعوت"), ("status", "وضعیت"), ("lang", "زبان"), ("cancel", "انصراف")]),
                            ("en", [("menu", "Main menu"), ("counters", "Counters"), ("echo", "Quick echo"), ("invite", "Invite code"), ("status", "Status"), ("lang", "Language"), ("cancel", "Cancel")])):
             nt.tg("setMyCommands", json={"commands": [{"command": a, "description": b} for a, b in cmds], "language_code": lang})
         nt.tg("setMyCommands", json={"commands": [{"command": "menu", "description": "Menu"}, {"command": "counters", "description": "Counters"}]})
+        # دستورهای گروه (منوی «/» داخل گروه‌ها)
+        grp = {"fa": [("game", "پنل بازی‌ها"), ("question", "سؤال عمیق"), ("wyr", "ترجیح می‌دی؟"), ("truth", "حقیقت"), ("dare", "جرئت"), ("dateidea", "ایده‌ی قرار"),
+                      ("love", "جمله‌ی عاشقانه"), ("match", "سنجش عشق"), ("days", "روزشمار"), ("daily", "پیام صبحگاهی"), ("link", "اتصال گروه به فضا"), ("help", "راهنما")],
+               "en": [("game", "Games panel"), ("question", "Deep question"), ("wyr", "Would you rather"), ("truth", "Truth"), ("dare", "Dare"), ("dateidea", "Date idea"),
+                      ("love", "Love note"), ("match", "Love meter"), ("days", "Counters"), ("daily", "Morning message"), ("link", "Connect group to space"), ("help", "Help")]}
+        for lang, cmds in grp.items():
+            nt.tg("setMyCommands", json={"commands": [{"command": a, "description": b} for a, b in cmds], "language_code": lang, "scope": {"type": "all_group_chats"}})
+        nt.tg("setMyCommands", json={"commands": [{"command": a, "description": b} for a, b in grp["en"]], "scope": {"type": "all_group_chats"}})
     elif cmd == "jobs":
         with app.app_context():
             from elysium.db import get_db

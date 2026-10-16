@@ -9,7 +9,7 @@ from flask import Blueprint, jsonify, request
 
 from .config import Config
 from .db import get_db
-from . import ai, files, jobs, notify as nt, security as sec, services, util
+from . import ai, bot_group, files, jobs, notify as nt, security as sec, services, util
 from .texts import tr, all_labels, CATS
 
 bp = Blueprint("bot", __name__)
@@ -115,11 +115,21 @@ def handle_update(update):
             db.execute("INSERT INTO processed_updates(update_id,created_at) VALUES(?,?)", (uid, util.iso()))
         except sqlite3.IntegrityError:
             return
+    if "my_chat_member" in update:
+        return bot_group.on_membership(db, update["my_chat_member"])
     if "callback_query" in update:
-        return on_callback(db, update["callback_query"])
+        cq = update["callback_query"]
+        if (cq.get("message") or {}).get("chat", {}).get("type") in ("group", "supergroup") or (cq.get("data") or "").startswith("fun:"):
+            return bot_group.on_callback(db, cq)            # دکمه‌های گروه و بازی‌ها
+        return on_callback(db, cq)
     msg = update.get("message")
-    if msg and msg.get("chat", {}).get("type") == "private":
+    if not msg:
+        return
+    ctype = msg.get("chat", {}).get("type")
+    if ctype == "private":
         on_message(db, msg)
+    elif ctype in ("group", "supergroup"):
+        bot_group.on_group_message(db, msg)
 
 
 def on_message(db, msg):
@@ -152,6 +162,8 @@ def on_message(db, msg):
     if low in ("/start", "/menu", "/help"):
         set_state(db, chat_id)
         return menu(user, tr(lang, "welcome", space=space_of(db, user)["name"]))
+    if low and bot_group.on_private_fun(db, msg, user):          # /game /question /wyr /truth /dare /dateidea /love /match /dice /poll /ask /days /couple
+        return
     if low in COMMANDS:
         action = COMMANDS[low]
     elif low in EXTRA:

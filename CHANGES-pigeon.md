@@ -91,3 +91,15 @@ Side drawer: only `.nav` scrolls; `.brand` and `.side-foot` (user + logout) stay
 - `static/js/strings.js`: `aic_*`, `e_ai_unavailable`, `e_ai_fail`, `e_empty` (fa + en).
 - tests: `test_ai_site_chat`; e2e step 12d (Gemini mocked).
 - Needs `GEMINI_API_KEY` in the server `.env` (+ Reload); without it the button does not appear.
+
+## Telegram bot in groups + fun commands (migration V7)
+- `db.py`: `SCHEMA_V7` (`tg_groups`: chat_id PK (negative for groups), space_id, title, lang, daily, last_daily, linked_by, created_at), `MIGRATIONS` now V1..V7.
+- NEW `elysium/fun.py`: static content banks (question, wyr, truth, dare, dateidea, love, love-meter) in fa/en; `pick(kind, lang, seed)`.
+- NEW `elysium/bot_group.py`: group + private fun handling. Commands for everyone: /game /question /wyr (native poll) /truth /dare /dateidea /love /match /dice /poll /help /link; members of the linked space only: /days /couple /reason /memory /song /ask (Gemini) /daily /lang /unlink. Auto-link when a space member adds the bot; `/start grp_<code>` from the site's "add to group" link; `my_chat_member` (added/removed), `migrate_to_chat_id`; per-chat rate limit 40/min; commands addressed to other bots (`/x@other`) ignored; `daily_posts()` = 09:00-22:00 space-time morning message once a day (today's events + upcoming + question of the day).
+- Privacy: groups never show letters, vault, feelings, cycle; space commands check `from.id` == a user's `tg_chat_id` in the group's space.
+- `bot.py`: imports `bot_group`; `handle_update` routes `my_chat_member`, group messages, group/`fun:` callbacks; private chat: `bot_group.on_private_fun` (before COMMANDS) serves /game /question /wyr /truth /dare /dateidea /love /match /dice /poll /ask /days /couple.
+- `jobs.py` `run_all`: `"groups": bot_group.daily_posts(db)`.
+- NEW `elysium/api_groups.py`: `GET /api/tg/groups`, `POST /api/tg/groups/code` (needs Telegram linked), `PATCH|DELETE /api/tg/groups/<int(signed=True):chat_id>` (negative ids!). Registered in `__init__.py`.
+- `manage.py set-webhook`: `allowed_updates` now includes `my_chat_member`; registers group command menus (scope all_group_chats). RUN `python manage.py set-webhook` again after deploying.
+- `static/js/v_settings.js`: `tgGroups()` panel on settings/telegram; `strings.js` (`tg_group*`, `ev_tg_group_*`, `e_tg_not_linked`); `app.css` (`.tg-group`); `selfcheck.py` (audit events).
+- tests: `test_bot_groups`, `test_fun_content_parity`; e2e step 12e.

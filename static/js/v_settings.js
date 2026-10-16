@@ -25,7 +25,7 @@ export async function render(el, arg) {
   const root = h("div", { class: "stack" });
   const draw = async () => {
     await refreshMe();
-    const make = { profile: async () => [profile(), locationSection()], look: async () => [appearance()], security: async () => [await security()], telegram: async () => [telegram()], space: async () => [spaceSection(), danger()] };
+    const make = { profile: async () => [profile(), locationSection()], look: async () => [appearance()], security: async () => [await security()], telegram: async () => [telegram(), ...(S.user.tg_linked && S.config.telegram_bot ? [await tgGroups()] : [])], space: async () => [spaceSection(), danger()] };
     root.replaceChildren(...(await make[page]())); reveal(root);
   };
   const tabs = h("div", { class: "seg tabs-nav", role: "tablist", style: { "overflow-x": "auto", "max-inline-size": "100%" } }, PAGES.map((k) => h("button", { role: "tab", "aria-selected": String(page === k), onclick: () => { location.hash = "#/settings/" + k; } }, t("nav_" + (k === "look" ? "look" : k)))));
@@ -134,6 +134,33 @@ export async function render(el, arg) {
       } }, t("connect_bot")));
     }
     return section("Telegram", ...kids);
+  }
+
+  // ---------- گروه‌های تلگرام ----------
+  async function tgGroups() {
+    const box = h("section", { class: "panel glass reveal" });
+    let pollTimer = null;
+    const stop = () => { clearInterval(pollTimer); pollTimer = null; };
+    const paint = (groups) => {
+      const rows = groups.map((gr) => h("div", { class: "tg-group" },
+        h("div", { class: "row spread" }, h("strong", null, gr.title || String(gr.chat_id)),
+          h("button", { class: "btn danger small", onclick: async () => { if (!(await confirmBox(t("tg_group_unlink_q")))) return; try { paint((await api.del("/api/tg/groups/" + gr.chat_id)).groups); } catch (e) { toast(errMsg(e.code, e.data), true); } } }, t("disconnect"))),
+        sw(t("tg_group_daily"), gr.daily, async (v) => { try { await api.patch("/api/tg/groups/" + gr.chat_id, { daily: v }); } catch (e) { toast(errMsg(e.code, e.data), true); } }, t("tg_group_daily_hint")),
+        h("div", { class: "row spread" }, h("span", null, t("tg_group_lang")),
+          h("select", { onchange: async (e) => { try { await api.patch("/api/tg/groups/" + gr.chat_id, { lang: e.target.value }); } catch (er) { toast(errMsg(er.code, er.data), true); } } },
+            [["fa", "فارسی"], ["en", "English"]].map(([v, l]) => h("option", { value: v, selected: v === gr.lang }, l))))));
+      box.replaceChildren(h("h3", { style: { "margin-block-end": "12px" } }, t("tg_groups_title")), h("p", { class: "muted" }, t("tg_groups_blurb")),
+        h("div", { class: "row wrap" }, h("button", { class: "btn", onclick: async () => {
+          try {
+            const r = await api.post("/api/tg/groups/code"); window.open(r.link, "_blank", "noopener"); stop();
+            let n = 0; pollTimer = setInterval(async () => { try { const d = await api.get("/api/tg/groups"); if (d.groups.length !== groups.length) { stop(); paint(d.groups); toast(t("tg_group_connected")); } } catch { stop(); } if (++n > 100) stop(); }, 3000);
+          } catch (e) { toast(errMsg(e.code, e.data), true); }
+        } }, icon("plus"), t("tg_group_add")), h("button", { class: "btn ghost small", onclick: async () => { try { paint((await api.get("/api/tg/groups")).groups); } catch (e) { toast(errMsg(e.code, e.data), true); } } }, t("tg_group_refresh"))),
+        groups.length ? h("div", { class: "stack", style: { "margin-block-start": "14px" } }, rows) : h("p", { class: "hint", style: { "margin-block-start": "12px" } }, t("tg_groups_empty")),
+        h("p", { class: "hint" }, t("tg_groups_privacy")));
+    };
+    try { paint((await api.get("/api/tg/groups")).groups); } catch { paint([]); }
+    return box;
   }
 
   // ---------- حذف حساب ----------

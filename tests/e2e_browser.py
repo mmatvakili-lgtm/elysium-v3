@@ -339,6 +339,17 @@ def main():
         B.keyboard.press("Escape")
         Cfg.GEMINI_API_KEY = ""
 
+        print("12e) Telegram groups panel in settings")
+        Cfg.TELEGRAM_BOT_USERNAME = "e2e_bot"
+        c = dbconnect(); c.execute("UPDATE users SET tg_chat_id=424242 WHERE username='amir_t'"); c.close()
+        A.goto(BASE + "/#/settings/telegram"); A.reload(); A.wait_for_selector("text=گروه‌های تلگرام", timeout=10000)
+        check("groups panel with add button and empty hint", A.get_by_role("button", name="افزودن به گروه").count() == 1 and "هنوز گروهی وصل نیست" in A.inner_text("body"))
+        A.evaluate("window.__opened = null; window.open = (u) => { window.__opened = u; }")
+        A.get_by_role("button", name="افزودن به گروه").click(); time.sleep(1.0)
+        check("add-to-group opens the t.me startgroup link", "t.me/e2e_bot?startgroup=grp_" in (A.evaluate("window.__opened") or ""))
+        Cfg.TELEGRAM_BOT_USERNAME = ""
+        c = dbconnect(); c.execute("UPDATE users SET tg_chat_id=NULL WHERE username='amir_t'"); c.close()
+
         print("13) 2FA, logout/login, English")
         A.goto(BASE + "/#/settings/security"); A.wait_for_selector(".panel"); A.get_by_role("button", name="فعال‌سازی").click()
         A.locator(".sheet input[type=password]").fill(PW); A.locator(".sheet .btn", has_text="تأیید").click(); A.wait_for_selector(".codebox")

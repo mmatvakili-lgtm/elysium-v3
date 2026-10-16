@@ -726,3 +726,6 @@ body.has-player .aic-fab { inset-block-end: calc(164px + env(safe-area-inset-bot
   .aic-panel { inset-inline-start: auto; inset-inline-end: 24px; inset-block-end: 22px; inline-size: 420px; }
 }
 @media (max-height: 560px) { .aic-panel { block-size: calc(100dvh - 16px); inset-block-end: 8px; } }
+
+/* ===== گروه‌های تلگرام (تنظیمات ← تلگرام) ===== */
+.tg-group { display: grid; gap: 10px; padding: 14px; border-radius: 18px; background: var(--glass); border: 1px solid var(--stroke); }

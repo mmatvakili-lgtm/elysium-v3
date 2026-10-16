@@ -6,9 +6,9 @@ from .notify import notify, fmt_dt
 
 
 def run_all(db):
-    from . import api_pigeon
+    from . import api_pigeon, bot_group
     out = {"pigeons": api_pigeon.tick(db), "letters": scheduled_letters(db), "unlocked": unlocked_capsules(db), "reasons": morning_reasons(db),
-           "events": event_reminders(db), "cycle": cycle_reminders(db)}
+           "events": event_reminders(db), "cycle": cycle_reminders(db), "groups": bot_group.daily_posts(db)}
     cleanup(db)
     return out
 
