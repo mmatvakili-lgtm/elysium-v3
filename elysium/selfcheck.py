@@ -6,13 +6,14 @@ from .config import Config, ROOT, validate
 
 OK, WARN, FAIL = "[OK]  ", "[WARN]", "[FAIL]"
 STATIC = ROOT / "static"
-DYN = {"nav_": ["home", "letters", "gallery", "time", "music", "moments", "vault", "keepsakes", "settings", "sky", "constellation", "cycle"],
+DYN = {"nav_": ["home", "letters", "gallery", "time", "music", "moments", "vault", "keepsakes", "settings", "sky", "constellation", "cycle", "feelings"],
        "ph_": ["menstrual", "follicular", "ovulation", "luteal"], "phd_": ["menstrual", "follicular", "ovulation", "luteal"],
        "sym_": ["cramps", "headache", "backache", "bloating", "tender", "acne", "nausea", "fatigue", "cravings", "insomnia", "anxious", "irritable", "sad", "sensitive", "spotting"],
        "flow_": ["0", "1", "2", "3"], "cmood_": ["1", "2", "3", "4", "5"], "cyst_": ["period", "bright", "calm", "pms"],
        "cyc_": ["hug", "tea", "rest", "energy"], "cycm_": ["hug", "tea", "rest", "energy"],
        "hint_": ["fewdata", "irregular", "short", "long", "late", "stale", "longperiod"], "share_": ["0", "1", "2"], "sharedesc_": ["0", "1", "2"],
        "reg_": ["regular", "mostly", "irregular"], "cytab_": ["today", "calendar", "insights", "partner", "settings"],
+       "fl_tab_": ["compose", "inbox", "history", "lang"], "fl_fx_": ["solid", "soft", "glow", "glitter", "hearts", "dots"], "fl_box_": ["all", "received", "sent"],
        "w_": ["clear", "cloud", "rain", "drizzle", "storm", "snow", "fog"], "dm_": ["draw", "photo", "video"], "view_": ["grid", "galaxy"], "perf_": ["auto", "full", "lite"],
        "tab_": ["inbox", "sent", "keep", "reasons", "echo", "doodle"], "cat_": ["all", "favorite", "love", "funny", "miss", "daily"],
        "cal_": ["jalali", "gregorian"], "deliv_": ["now", "silent", "scheduled"], "ev_kind_": ["0", "1", "2"], "theme_": ["ember", "gold", "moon", "dawn"],
@@ -71,13 +72,13 @@ def run(verbose=True):
 
     v = sys.version_info
     add(OK if v >= (3, 9) else FAIL, f"Python {v.major}.{v.minor}.{v.micro}" + ("" if v >= (3, 9) else "  -> Python 3.9 or newer is required"))
-    for mod, need in (("flask", True), ("requests", True), ("werkzeug", True), ("PIL", False), ("cryptography", False)):
+    for mod, need in (("flask", True), ("requests", True), ("werkzeug", True), ("PIL", False), ("cryptography", False), ("pywebpush", False)):
         try:
             __import__(mod)
             add(OK, f"package {mod}")
         except ImportError:
             add(FAIL if need else WARN, f"package {mod} is NOT installed  ->  {INSTALL_HINT}" if need else
-                f"package {mod} is not installed (recommended: " + ("strips GPS data from photos" if mod == "PIL" else "encrypts 2FA keys") + f")  ->  {INSTALL_HINT}")
+                f"package {mod} is not installed (recommended: " + {"PIL": "strips GPS data from photos", "cryptography": "encrypts 2FA keys", "pywebpush": "phone push notifications"}[mod] + f")  ->  {INSTALL_HINT}")
     try:
         from zoneinfo import ZoneInfo
         ZoneInfo("Asia/Tehran")

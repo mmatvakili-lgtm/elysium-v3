@@ -6,7 +6,7 @@ import { sfx } from "./sfx.js";
 
 export const GROUPS = [
   { id: "home", single: true, icon: "home", route: "home", label: "nav_home" },
-  { id: "talk", icon: "mail", label: "grp_talk", items: [["letters", "mail", "nav_letters"], ["pigeon", "bird", "nav_pigeon"], ["moments/echo", "pen", "nav_echo"], ["moments/doodle", "brush", "nav_doodle"], ["vault", "lock", "nav_vault"]] },
+  { id: "talk", icon: "mail", label: "grp_talk", items: [["letters", "mail", "nav_letters"], ["pigeon", "bird", "nav_pigeon"], ["moments/echo", "pen", "nav_echo"], ["moments/doodle", "brush", "nav_doodle"], ["feelings", "palette", "nav_feelings"], ["vault", "lock", "nav_vault"]] },
   { id: "mem", icon: "image", label: "grp_mem", items: [["gallery", "image", "nav_gallery"], ["gallery/galaxy", "sparkle", "nav_galaxy"], ["music", "music", "nav_music"], ["keepsakes", "gem", "nav_keepsakes"]] },
   { id: "us", icon: "heart", label: "grp_us", items: [["time", "clock", "nav_time"], ["sky", "cloud", "nav_sky"], ["keepsakes/reasons", "heart", "nav_reasons"], ["constellation", "star", "nav_constellation"], ["cycle", "moon", "nav_cycle"]] },
   { id: "me", icon: "gear", label: "grp_me", items: [["settings/profile", "user", "nav_profile"], ["settings/look", "palette", "nav_look"], ["settings/security", "shield", "nav_security"], ["settings/telegram", "send", "nav_telegram"], ["settings/space", "home", "nav_space"]] },
@@ -88,10 +88,10 @@ export function createShell({ onLogout, onTheme, onLang, onEgg }) {
       let idx = -1; DOCK.forEach(([r], i) => { const on = isActive(r, name, arg); if (on) idx = i; els.dock[r][on ? "setAttribute" : "removeAttribute"]("aria-current", "page"); });
       pill.style.opacity = idx < 0 ? "0" : "1"; if (idx >= 0) pill.style.insetInlineStart = `calc(6px + ${idx} * (100% - 12px) / 5)`;
     },
-    setBadges({ letters = 0, echoes = 0, doodles = 0 }) {
+    setBadges({ letters = 0, echoes = 0, doodles = 0, feelings = 0 }) {
       const set = (el, n) => { if (!el) return; el.hidden = !n; el.textContent = n > 9 ? "9+" : n; };
-      set(els.links["letters"]?.querySelector(".badge"), letters); set(els.links["moments/echo"]?.querySelector(".badge"), echoes); set(els.links["moments/doodle"]?.querySelector(".badge"), doodles);
-      set(els.groups.talk?.badge, letters + echoes + doodles); set(els.dock["letters"]?.querySelector(".badge"), letters); set(els.dock["moments/echo"]?.querySelector(".badge"), echoes + doodles);
+      set(els.links["letters"]?.querySelector(".badge"), letters); set(els.links["moments/echo"]?.querySelector(".badge"), echoes); set(els.links["moments/doodle"]?.querySelector(".badge"), doodles); set(els.links["feelings"]?.querySelector(".badge"), feelings);
+      set(els.groups.talk?.badge, letters + echoes + doodles + feelings); set(els.dock["letters"]?.querySelector(".badge"), letters); set(els.dock["moments/echo"]?.querySelector(".badge"), echoes + doodles);
     },
     setKeys(n) { keyBadge.hidden = !n; keyBadge.lastChild.textContent = n; },
   };

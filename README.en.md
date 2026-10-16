@@ -155,6 +155,17 @@ Notes:
 - To test on your own computer without an online server, `python manage.py poll` runs the bot by polling. Telegram is blocked on some networks and needs a VPN.
 - To go back to the old bot, point the webhook at the old site's `/webhook` path (section 9).
 
+### 6.1 Feelings canvas and phone notifications
+
+The **Feelings** page (menu "Talk") lets you send how you feel without writing: a free canvas, colourable frames (each frame's fill percentage and intensity are stored separately), emoji and brush effects (soft, glow, glitter, hearts, dots). Each person defines their own "emotional language" (name, meaning, emoji and effect of every colour) and the partner sees the meaning next to the feeling. The receiver gets an inbox and a history and can answer with an emoji or a drawing.
+
+After every send, two notifications go out **independently** (a failure of one never stops the other):
+
+1. **Telegram:** if your partner linked the bot and has notifications on, the card image and a percentage summary are sent with a deep-link button.
+2. **Phone push (Web Push):** install `pywebpush` (`pip install pywebpush`; it is in `requirements.txt`). VAPID keys are created automatically the first time in `data/vapid_private.pem`; back that file up and never commit it (`data/` is already git-ignored). Each user turns phone notifications on in the Feelings page, tab "Our language". Browser notifications only work over `https` (or `localhost`). On iPhone the site must first be added to the Home Screen. Without `pywebpush` everything still works; only phone push is off (`python manage.py check` warns).
+
+Links like `#/feelings/<id>` (from a Telegram message or a notification) open that feeling directly. `static/sw.js` is served at `/sw.js`.
+
 ## 7. Publish to GitHub
 
 Leave the old `elysium-universe` repository untouched. Put the new version in a fresh repository.

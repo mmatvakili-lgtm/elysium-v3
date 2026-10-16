@@ -120,6 +120,7 @@ def export():
         "songs": rows("SELECT title,artist,file,created_at FROM songs WHERE space_id=?", sid),
         "echoes": rows("SELECT sender_id,kind,body,file,created_at FROM echoes WHERE space_id=?", sid),
         "doodles": rows("SELECT sender_id,file,caption,created_at FROM doodles WHERE space_id=?", sid),
+        "feelings": rows("SELECT id,sender_id,file,emoji,intensity,note,frames,reply_to,created_at FROM feelings WHERE space_id=?", sid),
         "reasons": rows("SELECT author_id,emoji,title,body FROM reasons WHERE space_id=? AND author_id=?", sid, uid),
         "keepsakes": rows("SELECT author_id,emoji,title,story FROM keepsakes WHERE space_id=?", sid),
         "vault": rows("SELECT question,hint,secret FROM vault_items WHERE space_id=? AND author_id=?", sid, uid),
@@ -132,7 +133,8 @@ def export():
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("data.json", json.dumps(data, ensure_ascii=False, indent=2))
         names = {m["file"] for m in data["memories"]} | {s["file"] for s in data["songs"]} | \
-                {e["file"] for e in data["echoes"] if e["file"]} | {dd["file"] for dd in data["doodles"]}
+                {e["file"] for e in data["echoes"] if e["file"]} | {dd["file"] for dd in data["doodles"]} | \
+                {f["file"] for f in data["feelings"] if f["file"]}
         for n in names:
             p = Config.UPLOAD_DIR / str(sid) / n
             if p.is_file():

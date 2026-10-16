@@ -15,12 +15,12 @@ const VIEWS = {
   home: () => import("./v_home.js"), letters: () => import("./v_letters.js"), gallery: () => import("./v_gallery.js"),
   time: () => import("./v_time.js"), music: () => import("./v_music.js"), vault: () => import("./v_vault.js"),
   keepsakes: () => import("./v_keepsakes.js"), moments: () => import("./v_moments.js"), settings: () => import("./v_settings.js"),
-  sky: () => import("./v_sky.js"), constellation: () => import("./v_constellation.js"), cycle: () => import("./v_cycle.js"),
+  sky: () => import("./v_sky.js"), constellation: () => import("./v_constellation.js"), cycle: () => import("./v_cycle.js"), feelings: () => import("./v_feelings.js"),
   pigeon: () => import("./v_pigeon.js"),            // نامه با کبوتر
 };
 const BG = { ember: "#050505", gold: "#120e00", moon: "#070a13", dawn: "#F5EEE2" };
 const root = document.getElementById("root");
-let cleanup = null, pulseTimer = null, skyTimer = null, shell = null, lastKeys = 0, shownDoodle = 0, wasOnline = false, firstHome = true;
+let cleanup = null, pulseTimer = null, skyTimer = null, shell = null, lastKeys = 0, shownDoodle = 0, wasOnline = false, firstHome = true, lastFeelings = null;
 const pigeonState = new Map();                      // شناسه‌ی کبوتر ← آخرین وضعیت دیده‌شده (برای اعلان رسیدن/مردن)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -100,6 +100,8 @@ async function pulse() {
     S.partner = d.partner ? { ...S.partner, ...d.partner } : S.partner;
     S.space = { ...S.space, streak: d.streak, keys: d.keys };
     shell.setBadges(d.unread); shell.setKeys(d.keys);
+    if (lastFeelings !== null && d.unread.feelings > lastFeelings && !location.hash.startsWith("#/feelings")) { toast(t("fl_new_toast", { name: d.partner?.display_name || "" })); sfx.chime(); }
+    lastFeelings = d.unread.feelings;
     if (d.keys > lastKeys) keyReward(d.keys); lastKeys = d.keys;
     if (d.partner) { document.documentElement.style.setProperty("--them", d.partner.color); if (d.partner.online && !wasOnline) toast(t("partner_here", { name: d.partner.display_name })); wasOnline = d.partner.online; }
     announcePigeons(d.pigeons || []);
@@ -129,6 +131,10 @@ async function checkSky() {
 function startTimers() { stopTimers(); wasOnline = !!S.partner?.online; pulseTimer = setInterval(pulse, 20000); skyTimer = setInterval(checkSky, 15 * 60 * 1000); pulse(); checkSky(); }
 function stopTimers() { clearInterval(pulseTimer); clearInterval(skyTimer); pulseTimer = skyTimer = null; pigeonState.clear(); }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) pulse(); });
+// اعلان گوشی: کلیک روی اعلان همین پنجره را به صفحه‌ی مربوط می‌برد؛ اعلان هنگام باز بودن برنامه فقط نبض را تازه می‌کند
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => {
+  if (e.data?.type === "navigate") { try { const u = new URL(e.data.url); if (u.origin === location.origin) location.hash = u.hash; } catch {} } else if (e.data?.type === "push") pulse();
+});
 export { checkSky };
 
 // ---------- راه‌اندازی ----------

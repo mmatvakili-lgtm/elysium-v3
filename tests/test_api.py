@@ -612,6 +612,137 @@ class T(unittest.TestCase):
         self.assertEqual(selfcheck._i18n_problems(), [])
         self.assertEqual(selfcheck._imports_resolve(), [])
 
+    # ------------------------------------------------------------------ بوم احساسی
+    def _feel(self, who, frames=None, emoji="", note="", card=True, **extra):
+        import json as _j
+        data = {"frames": _j.dumps(frames or []), "emoji": emoji, "note": note, **extra}
+        if card:
+            data["card"] = (io.BytesIO(png_bytes()), "card.png")
+        return who.post("/api/feelings", data=data)
+
+    FR = [{"key": "pink", "color": "#ff6b9d", "name": "عشق", "emoji": "💖", "effect": "glitter", "fill": 82.34, "intensity": 5},
+          {"key": "green", "color": "#10b981", "name": "آرامش", "emoji": "🌿", "effect": "soft", "fill": 40, "intensity": 2},
+          {"key": "red", "color": "#ef4444", "name": "هیجان", "emoji": "🔥", "effect": "glow", "fill": 0.2, "intensity": 3}]
+
+    def test_feelings_flow(self):
+        A, B = self.pair("fa", "fb")
+        sql("UPDATE users SET tg_chat_id=5242 WHERE username='fb_u'")
+        # پالت: پیش‌فرض، اعتبارسنجی، ذخیره، دیده‌شدن برای همراه
+        pal = A.get("/api/feelings/palette").json
+        self.assertEqual(len(pal["mine"]), 6); self.assertEqual(pal["mine"][1]["name"], "عشق")
+        self.assertEqual(A.c.put("/api/feelings/palette", json={"palette": [{"key": "x", "color": "red", "name": "n"}]},
+                                 headers={"X-CSRF-Token": A.csrf}).json["error"], "bad_palette")
+        mine = [{"key": "miss", "color": "#AA00FF", "name": "دلم تنگ شده", "meaning": "خیلی", "emoji": "🥺", "effect": "hearts"},
+                {"key": "calm", "color": "#10b981", "name": "آرام", "emoji": "🌿", "effect": "nonsense"}]
+        saved = A.c.put("/api/feelings/palette", json={"palette": mine}, headers={"X-CSRF-Token": A.csrf}).json["palette"]
+        self.assertEqual(saved[0]["color"], "#aa00ff"); self.assertEqual(saved[1]["effect"], "solid")
+        self.assertEqual(B.get("/api/feelings/palette").json["partner"][0]["name"], "دلم تنگ شده")
+        self.assertEqual(len(B.get("/api/feelings/palette").json["mine"]), 6)
+        # اعتبارسنجی ارسال
+        self.assertEqual(self._feel(A, card=False).json["error"], "empty_feeling")
+        self.assertEqual(self._feel(A, frames=[{"color": "javascript:1", "fill": 50}], card=False).json["error"], "bad_frames")
+        self.assertEqual(self._feel(A, frames=[{"color": "#112233", "fill": 10}] * 9, card=False).json["error"], "bad_frames")
+        r = A.post("/api/feelings", data={"frames": "[]", "card": (io.BytesIO(b"<script>alert(1)</script> definitely not an image"), "x.png")})
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self._feel(A, emoji="🥰", card=False, reply_to="99999").status_code, 404)
+        # ارسال کامل
+        nt.OUTBOX.clear()
+        r = self._feel(A, self.FR, emoji="💖", note="دلم برات تنگ شده", intensity="4"); self.assertEqual(r.status_code, 200)
+        f = r.json["feeling"]; fid = f["id"]
+        self.assertEqual([x["fill"] for x in f["frames"]], [82.3, 40.0])                    # کادر زیر ۱٪ حذف و درصد گرد شد
+        self.assertTrue(f["url"].startswith("/api/f/") and f["thumb"]); self.assertTrue(f["mine"])
+        photo = [o for o in nt.OUTBOX if o[0] == "notify_photo"]
+        self.assertEqual(len(photo), 1); o = photo[0][1]
+        self.assertEqual(o["chat_id"], 5242); self.assertIn("Fa_U", o["text"]); self.assertIn("۸۲٪", o["text"]); self.assertIn("۴۰٪", o["text"])
+        self.assertNotIn("هیجان", o["text"])
+        self.assertTrue(o["markup"]["inline_keyboard"][0][0]["url"].endswith(f"/#/feelings/{fid}"))
+        self.assertTrue(pathlib.Path(o["path"]).is_file())
+        # دریافت، فایل با احراز هویت، شمارنده‌ی نبض، دیده‌شدن
+        self.assertEqual(B.get("/api/feelings?box=unseen").json["feelings"][0]["id"], fid)
+        self.assertEqual(B.post("/api/pulse").json["unread"]["feelings"], 1)
+        self.assertEqual(B.get(f["url"]).status_code, 200); self.assertEqual(Client(self.app).get(f["url"]).status_code, 401)
+        C = Client(self.app); C.register("outsider_c"); C.post("/api/space", {"name": "other"})
+        self.assertEqual(C.get(f["url"]).status_code, 404); self.assertEqual(C.get(f"/api/feelings/{fid}").status_code, 404)
+        self.assertEqual(A.post(f"/api/feelings/{fid}/seen").json["unseen"], 0)
+        self.assertEqual(B.post("/api/pulse").json["unread"]["feelings"], 1)               # فرستنده نمی‌تواند «دیده شد» بزند
+        self.assertEqual(B.post(f"/api/feelings/{fid}/seen").json["unseen"], 0)
+        self.assertTrue(A.get(f"/api/feelings/{fid}").json["feeling"]["seen_at"])
+        # پاسخ فقط با ایموجی (بدون تصویر) → اعلان متنی
+        nt.OUTBOX.clear(); sql("UPDATE users SET tg_chat_id=5141 WHERE username='fa_u'")
+        r = self._feel(B, emoji="❤️", card=False, reply_to=str(fid)); self.assertEqual(r.json["feeling"]["reply_to"], fid)
+        self.assertTrue(any(o[0] == "notify" and o[1]["key"] == "n_feeling" and o[1]["chat_id"] == 5141 for o in nt.OUTBOX))
+        # فهرست و صفحه‌بندی
+        for _ in range(3): self._feel(A, emoji="🥰", card=False)
+        h1 = A.get("/api/feelings?limit=2").json; self.assertTrue(h1["has_more"]); self.assertEqual(len(h1["feelings"]), 2)
+        h2 = A.get(f"/api/feelings?limit=40&before={h1['feelings'][-1]['id']}").json
+        self.assertTrue(all(x["id"] < h1["feelings"][-1]["id"] for x in h2["feelings"]))
+        self.assertTrue(all(x["mine"] for x in A.get("/api/feelings?box=sent").json["feelings"]))
+        self.assertTrue(all(not x["mine"] for x in A.get("/api/feelings?box=received").json["feelings"]))
+        # حذف فقط توسط فرستنده؛ فایل هم پاک می‌شود
+        name = f["url"].rsplit("/", 1)[1]; fpath = Config.UPLOAD_DIR / str(A.get("/api/me").json["space"]["id"]) / name
+        B.delete(f"/api/feelings/{fid}"); self.assertEqual(A.get(f"/api/feelings/{fid}").status_code, 200)
+        A.delete(f"/api/feelings/{fid}"); self.assertEqual(A.get(f"/api/feelings/{fid}").status_code, 404); self.assertFalse(fpath.exists())
+        # امنیت: ورود، CSRF
+        self.assertEqual(Client(self.app).get("/api/feelings").status_code, 401)
+        A.csrf = "bad"; self.assertEqual(self._feel(A, emoji="🥰", card=False).status_code, 403)
+
+    def test_push_notifications(self):
+        from elysium import push, api_feelings
+        A, B = self.pair("fp_a", "fp_b")
+        calls = []
+
+        def fake(subscription_info, data=None, vapid_private_key=None, vapid_claims=None, ttl=0, headers=None, timeout=None):
+            calls.append({"ep": subscription_info["endpoint"], "data": data, "pem": vapid_private_key, "sub": vapid_claims["sub"]})
+            ep = subscription_info["endpoint"]
+            if "gone" in ep or "boom" in ep:
+                e = Exception("x"); e.response = type("R", (), {"status_code": 410 if "gone" in ep else 500})(); raise e
+        old_web, old_bg = push._webpush, nt.background
+        push._webpush = fake; nt.background = lambda fn, *a: fn(*a)
+        try:
+            self.assertTrue(B.get("/api/push/config").json["available"]); key = B.get("/api/push/config").json["key"]; self.assertGreater(len(key), 60)
+            self.assertTrue((Config.DATA_DIR / "vapid_private.pem").is_file())
+            for ep in ("https://push.example/ok1", "https://push.example/gone1", "https://push.example/boom1"):
+                self.assertEqual(B.post("/api/push/subscribe", {"endpoint": ep, "keys": {"p256dh": "BP" + ep[-4:], "auth": "au" + ep[-4:]}}).status_code, 200)
+            self.assertEqual(B.post("/api/push/subscribe", {"endpoint": "http://insecure", "keys": {"p256dh": "a", "auth": "b"}}).json["error"], "bad_subscription")
+            self.assertEqual(Client(self.app).post("/api/push/subscribe", {}).status_code, 401)
+            self.assertEqual(self._feel(A, self.FR, emoji="💖", card=False).status_code, 200)
+            self.assertEqual(len(calls), 3)
+            d = __import__("json").loads(calls[0]["data"])
+            self.assertTrue(d["url"].startswith("/#/feelings/") and d["tag"].startswith("feeling-") and "Fp_A_U" in d["title"] and "۸۲٪" in d["body"])
+            self.assertTrue(calls[0]["sub"].startswith(("https://", "mailto:")) and calls[0]["pem"].endswith("vapid_private.pem"))
+            left = [r["endpoint"] for r in __import__("elysium.db", fromlist=["x"]).connect().execute("SELECT endpoint FROM push_subs").fetchall()]
+            self.assertNotIn("https://push.example/gone1", left); self.assertIn("https://push.example/boom1", left)    # ۴۱۰ پاک می‌شود، خطای موقت نه
+            # استقلال کانال‌ها: خرابی تلگرام مانع اعلان گوشی نمی‌شود و برعکس؛ خودِ احساس همیشه ذخیره می‌شود
+            calls.clear(); real_ph = api_feelings.notify
+            api_feelings.notify = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("telegram down"))
+            r = self._feel(A, emoji="🥰", card=False); api_feelings.notify = real_ph
+            self.assertEqual(r.status_code, 200); self.assertGreaterEqual(len(calls), 1)
+            calls.clear(); nt.OUTBOX.clear(); sql("UPDATE users SET tg_chat_id=5343 WHERE username='fp_b_u'")
+            real_nu = push.notify_user; push.notify_user = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("push down"))
+            r = self._feel(A, emoji="🥰", card=False); push.notify_user = real_nu
+            self.assertEqual(r.status_code, 200); self.assertTrue(any(o[0] == "notify" and o[1]["chat_id"] == 5343 for o in nt.OUTBOX))
+            self.assertEqual(B.post("/api/push/test").json["result"]["sent"], 1)
+            B.post("/api/push/unsubscribe", {"endpoint": "https://push.example/ok1"})
+            self.assertEqual(B.post("/api/push/test").json["result"]["subs"], 1)
+            # بدون کتابخانه: همه‌چیز کار می‌کند و فقط اعلان گوشی خاموش است
+            push._webpush = None
+            self.assertFalse(B.get("/api/push/config").json["available"])
+            self.assertEqual(B.post("/api/push/subscribe", {"endpoint": "https://x.example/a", "keys": {"p256dh": "a", "auth": "b"}}).json["error"], "push_unavailable")
+            self.assertEqual(self._feel(A, emoji="🥰", card=False).status_code, 200)
+        finally:
+            push._webpush, nt.background = old_web, old_bg
+
+    def test_feelings_export_and_service_worker(self):
+        A, B = self.pair("fx_a", "fx_b")
+        self._feel(A, self.FR, emoji="💖")
+        z = zipfile.ZipFile(io.BytesIO(A.post("/api/export", {"password": PW}).data))
+        import json as _j
+        data = _j.loads(z.read("data.json")); self.assertEqual(len(data["feelings"]), 1)
+        self.assertTrue(any(n.startswith("media/") for n in z.namelist()))
+        r = self.app.test_client().get("/sw.js")
+        self.assertEqual(r.status_code, 200); self.assertEqual(r.headers["Service-Worker-Allowed"], "/"); self.assertIn("javascript", r.headers["Content-Type"])
+        self.assertIn(b"showNotification", r.data)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

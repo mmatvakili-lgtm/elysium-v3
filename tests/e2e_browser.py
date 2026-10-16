@@ -226,6 +226,99 @@ def main():
         A.locator(".sheet .actions .btn:not(.ghost)").click(); time.sleep(1)
         B.reload(); B.wait_for_selector(".cy-partner", timeout=8000)      # همان هشِ قبلی؛ goto صفحه را دوباره نمی‌گیرد
         check("partner sees the shared state only after consent", B.locator(".cy-carebtn").count() >= 2)
+        print("12c) emotional canvas: draw, frames, send (Telegram photo + phone push), inbox, reaction, deep link, language")
+        from elysium import push as pushmod, notify as ntmod
+        from elysium.db import connect as dbconnect
+        PUSHCALLS = []
+        pushmod._webpush = lambda subscription_info, data=None, **kw: PUSHCALLS.append((subscription_info["endpoint"], data))
+        c = dbconnect(); c.execute("UPDATE users SET tg_chat_id=777 WHERE username='sara_t'"); c.close()
+
+        def drag(page, sel, pts):
+            page.locator(sel).scroll_into_view_if_needed(); bx = page.locator(sel).bounding_box()
+            page.mouse.move(bx["x"] + pts[0][0] * bx["width"], bx["y"] + pts[0][1] * bx["height"]); page.mouse.down()
+            for x, y in pts[1:]:
+                page.mouse.move(bx["x"] + x * bx["width"], bx["y"] + y * bx["height"], steps=4)
+            page.mouse.up()
+
+        # B (sara, phone): turn on phone notifications (browser push stack faked; server endpoints are real)
+        B.context.add_init_script("""
+          Object.defineProperty(Notification, 'permission', { get() { return window.__perm || 'default'; } });
+          Notification.requestPermission = async () => { window.__perm = 'granted'; return 'granted'; };
+          PushManager.prototype.getSubscription = async function () { return window.__sub || null; };
+          PushManager.prototype.subscribe = async function () { window.__sub = { endpoint: 'https://push.example/e2e-sara', toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'BPe2e', auth: 'e2eauth' } }; }, unsubscribe: async () => true }; return window.__sub; };
+        """)
+        c = dbconnect(); c.execute("UPDATE doodles SET seen_at=? WHERE seen_at IS NULL", ("2000-01-01T00:00:00+00:00",)); c.close()   # پیش‌نمایش زنده‌ی نقاشی‌های بخش‌های قبلی روی صفحه نیاید
+        for pg in (A, B):
+            for _ in range(3):
+                if pg.locator(".live-doodle").count():
+                    pg.keyboard.press("Escape"); time.sleep(.6)
+        B.goto(BASE + "/#/feelings/lang"); B.reload(); B.wait_for_selector(".fl-pal-row")
+        for _ in range(3):
+            if B.locator(".live-doodle").count():
+                B.keyboard.press("Escape"); time.sleep(.6)
+        B.get_by_role("button", name="فعال‌سازی اعلان گوشی").click(); B.wait_for_selector("text=اعلان گوشی روی این دستگاه فعال است", timeout=10000)
+        c = dbconnect(); n_subs = c.execute("SELECT COUNT(*) FROM push_subs").fetchone()[0]; c.close()
+        check("phone push: service worker registered from /sw.js and subscription stored", n_subs == 1 and B.evaluate("navigator.serviceWorker.getRegistration().then(r => !!r)"))
+
+        # A (amir, desktop): menu item, free canvas, frames
+        A.goto(BASE + "/#/feelings"); A.wait_for_selector(".fl-free canvas")
+        check("nav has the new page and it opens", A.locator(".nav-sub a[href='#/feelings'], .nav-group a[href='#/feelings']").count() >= 1 and A.locator(".fl-frame").count() == 4)
+        drag(A, ".fl-free canvas", [(.1, .5), (.25, .2), (.4, .8), (.55, .25), (.7, .75), (.9, .4)])
+        drag(A, ".fl-frame:nth-child(1) canvas", [(.05, .1), (.95, .1), (.95, .3), (.05, .3), (.05, .5), (.95, .5), (.95, .7), (.05, .7), (.05, .9), (.95, .9)])
+        pct = lambda i: int(A.locator(f".fl-frame:nth-child({i}) .fl-pct").inner_text().replace("٪", "").translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")))
+        check("frame fill percentage is computed from painted area", pct(1) > 40)
+        A.locator(".fl-frame:nth-child(2) .fl-chip.sm", has_text="۵۰٪").click()
+        check("'50%' quick-fill gives ~50%", 48 <= pct(2) <= 52)
+        A.locator(".fl-frame:nth-child(2) .fl-dot").nth(4).click()
+        check("per-frame intensity is independent (5 dots)", A.locator(".fl-frame:nth-child(2) .fl-dot.on").count() == 5)
+        A.locator(".fl-frame:nth-child(3) .fl-chip.sm", has_text="۱۰۰٪").click(); A.locator(".fl-frame:nth-child(4) .icon-btn").first.click()
+        check("a frame can be removed", A.locator(".fl-frame").count() == 3)
+        A.locator(".fl-emoji", has_text="🥰").first.click(); A.locator(".fl-pane:not([hidden]) input[type=text]").last.fill("دلم برات تنگ شده")
+        A.locator(".fl-pane:not([hidden]) .btn", has_text="ارسال احساس").click(); A.wait_for_selector(".toast", timeout=15000)
+        time.sleep(1.2)
+        c = dbconnect(); row = c.execute("SELECT id,file,emoji,note,frames FROM feelings ORDER BY id DESC LIMIT 1").fetchone(); c.close()
+        import json as _json
+        fr = _json.loads(row[4]); fid = row[0]
+        check("stored: card image, emoji, note and 3 frames with fills", row[1] and row[2] == "🥰" and row[3] == "دلم برات تنگ شده" and len(fr) == 3 and fr[0]["fill"] > 40 and fr[1]["intensity"] == 5)
+        photos = [o for o in ntmod.OUTBOX if o[0] == "notify_photo"]
+        check("Telegram: card photo + deep link prepared for the partner", photos and photos[-1][1]["chat_id"] == 777 and "امیر" in photos[-1][1]["text"] and photos[-1][1]["markup"]["inline_keyboard"][0][0]["url"].endswith(f"/#/feelings/{fid}"))
+        check("phone push sent to the partner's device with a deep link", PUSHCALLS and PUSHCALLS[-1][0] == "https://push.example/e2e-sara" and f"/#/feelings/{fid}" in PUSHCALLS[-1][1])
+        check("compose is reset after sending", A.locator(".fl-frame:nth-child(1) .fl-pct").inner_text() == "۰٪")
+
+        # B: unread badge/inbox -> viewer -> reaction
+        B.goto(BASE + "/#/feelings/inbox"); B.reload(); B.wait_for_selector(".fl-item.unseen", timeout=10000)
+        check("inbox shows the new feeling as unread", "جدید" in B.locator(".fl-item.unseen").first.inner_text())
+        B.locator(".fl-item.unseen").first.click(); B.wait_for_selector(".sheet .fl-viewer-img"); time.sleep(.6)
+        check("viewer shows the card image and a meter per frame", B.locator(".sheet .fl-viewer-img").evaluate("i => i.naturalWidth") > 0 and B.locator(".sheet .fl-meter").count() == 3)
+        c = dbconnect(); seen = c.execute("SELECT seen_at FROM feelings WHERE id=?", (fid,)).fetchone()[0]; c.close()
+        check("opening marks it as seen", seen is not None)
+        B.locator(".sheet .fl-emoji").first.click(); B.wait_for_selector(".toast"); time.sleep(.6)
+        c = dbconnect(); rx = c.execute("SELECT emoji, reply_to, file FROM feelings ORDER BY id DESC LIMIT 1").fetchone(); c.close()
+        check("emoji-only reply is stored as a reply (no image)", rx[0] == "❤️" and rx[1] == fid and rx[2] is None)
+
+        # A: gets the reply; deep link opens the exact feeling; history filter; own item visible with status
+        A.goto(BASE + "/#/feelings/inbox"); A.reload(); A.wait_for_selector(".fl-item.unseen", timeout=10000)
+        check("sender receives the reaction in the inbox", A.locator(".fl-item.unseen .fl-thumb.emoji").count() == 1)
+        A.goto(BASE + f"/#/feelings/{fid}"); A.wait_for_selector(".sheet .fl-viewer-img", timeout=10000)
+        check("deep link #/feelings/<id> opens the feeling directly", "دیده شد" in A.inner_text(".sheet"))
+        A.keyboard.press("Escape"); A.get_by_role("tab", name="تاریخچه").click(); A.wait_for_selector(".fl-pane:not([hidden]) .fl-list .fl-item")
+        A.locator(".fl-pane:not([hidden]) .fl-chip", has_text="ارسالی").click(); time.sleep(.8)
+        check("history filter 'sent' shows only my feelings", A.locator(".fl-pane:not([hidden]) .fl-list .fl-item").count() == 1)
+
+        # language: rename a colour, add one, save; the partner sees it
+        A.get_by_role("tab", name="زبان ما").click(); A.wait_for_selector(".fl-pal-row")
+        n0 = A.locator(".fl-pal-row").count()
+        A.locator(".fl-pal-row").first.locator("input[type=text]").nth(1).fill("دلم می‌خواد بغلت کنم")
+        A.get_by_role("button", name="رنگ تازه").click(); A.get_by_role("button", name="ذخیره").click(); A.wait_for_selector(".toast"); time.sleep(.6)
+        B.goto(BASE + "/#/feelings/lang"); B.reload(); B.wait_for_selector(".fl-pal-view")
+        check("custom emotional language saved and visible to the partner", n0 == 6 and "دلم می‌خواد بغلت کنم" in B.inner_text("body") and B.locator(".fl-pal-view").count() == 7)
+
+        # delete my own feeling (confirm) -> gone from DB and files
+        A.get_by_role("tab", name="تاریخچه").click(); A.wait_for_selector(".fl-pane:not([hidden]) .fl-list .fl-item"); A.locator(".fl-pane:not([hidden]) .fl-chip", has_text="ارسالی").click(); time.sleep(.8)
+        A.locator(".fl-pane:not([hidden]) .fl-list .fl-item").first.click(); A.wait_for_selector(".sheet .btn.danger"); A.locator(".sheet .btn.danger").click()
+        A.locator(".sheet .btn", has_text="تأیید").last.click(); time.sleep(1.0)
+        c = dbconnect(); left = c.execute("SELECT COUNT(*) FROM feelings WHERE id=?", (fid,)).fetchone()[0]; c.close()
+        check("sender can delete their own feeling", left == 0)
 
         print("13) 2FA, logout/login, English")
         A.goto(BASE + "/#/settings/security"); A.wait_for_selector(".panel"); A.get_by_role("button", name="فعال‌سازی").click()

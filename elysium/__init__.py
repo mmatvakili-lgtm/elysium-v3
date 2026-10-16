@@ -42,8 +42,8 @@ def create_app(overrides=None):
 
     app.after_request(security.secure_headers)
 
-    from . import api_auth, api_space, api_content, api_social, api_pigeon, api_cycle, bot
-    for m in (api_auth, api_space, api_content, api_social, api_pigeon, api_cycle, bot):
+    from . import api_auth, api_space, api_content, api_social, api_pigeon, api_cycle, api_feelings, push, bot
+    for m in (api_auth, api_space, api_content, api_social, api_pigeon, api_cycle, api_feelings, push, bot):
         app.register_blueprint(m.bp)
 
     @app.errorhandler(413)
@@ -68,6 +68,13 @@ def create_app(overrides=None):
     @app.get("/")
     def index():
         return send_from_directory(ROOT, "index.html", max_age=0)    # فقط همین یک فایل از ریشه سرو می‌شود (نه .env)
+
+    @app.get("/sw.js")
+    def service_worker():       # باید در ریشه‌ی سایت سرو شود تا کل برنامه را پوشش دهد (اعلان گوشی)
+        resp = send_from_directory(STATIC, "sw.js", max_age=0, mimetype="text/javascript")
+        resp.headers["Cache-Control"] = "no-cache"
+        resp.headers["Service-Worker-Allowed"] = "/"
+        return resp
 
     @app.get("/static/<path:p>")
     def static_files(p):

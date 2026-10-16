@@ -74,6 +74,10 @@ T = {
         "n_cycle_log": "📝 امروز حالت چطور بود؟ یه ثبت سریع توی بخش «چرخه» بذار.",
         "n_cycle_soon_partner": "🫂 {name} حدود {days} روز دیگه وارد روزهای پریودش می‌شه. یه پیام مهربون یا یه سورپرایز کوچیک حتماً به دلش می‌شینه.",
         "n_cycle_pms_partner": "🤍 {name} این چند روز ممکنه کمی حساس‌تر یا خسته‌تر باشه. صبوری و یه بغل کوچولو خیلی کمک می‌کنه.",
+        # بوم احساسی
+        "n_feeling": "💌 {name} یک احساس تازه برات فرستاد {emoji}\n{summary}",
+        "push_feeling_title": "{emoji} {name} یک احساس برات فرستاد", "push_feeling_body": "بیا ببینش 💌",
+        "push_test_title": "🔔 تست اعلان بوم احساسی", "push_test_body": "اگر این را می‌بینی، اعلان گوشی درست کار می‌کند ✨",
     },
     "en": {
         "m_counters": "⏳ Counters", "m_memory": "📸 A memory", "m_songs": "🎵 A song",
@@ -140,6 +144,9 @@ T = {
         "n_cycle_log": "📝 How was your day? Add a quick entry in the Cycle section.",
         "n_cycle_soon_partner": "🫂 {name} will enter their period in about {days} day(s). A kind message or a tiny surprise would mean a lot.",
         "n_cycle_pms_partner": "🤍 {name} may feel a bit more sensitive or tired these days. Patience and a small hug help a lot.",
+        "n_feeling": "💌 {name} sent you a new feeling {emoji}\n{summary}",
+        "push_feeling_title": "{emoji} {name} sent you a feeling", "push_feeling_body": "Come and see 💌",
+        "push_test_title": "🔔 Feelings notification test", "push_test_body": "If you can see this, phone notifications work ✨",
     },
 }
 

@@ -330,7 +330,45 @@ CREATE TABLE cycle_notified(
 );
 """
 
-MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4]
+# --- بوم احساسی (v_feelings.js) + اعلان Web Push. شماره‌ی ۵ چون ۳=کبوتر و ۴=چرخه
+SCHEMA_V5 = """
+CREATE TABLE feelings(
+  id INTEGER PRIMARY KEY,
+  space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  file TEXT,
+  thumb TEXT,
+  emoji TEXT,
+  intensity INTEGER,
+  note TEXT,
+  frames TEXT NOT NULL DEFAULT '[]',
+  reply_to INTEGER REFERENCES feelings(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  seen_at TEXT
+);
+CREATE INDEX idx_feelings_space ON feelings(space_id, id DESC);
+
+CREATE TABLE feeling_palettes(
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  data TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE push_subs(
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  ua TEXT,
+  created_at TEXT NOT NULL,
+  last_ok TEXT,
+  fails INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_push_user ON push_subs(user_id);
+"""
+
+MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5]
 
 
 def connect(path=None):

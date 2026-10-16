@@ -87,6 +87,35 @@ def notify(user, key, markup="site", **kw):
     return True
 
 
+def _photo_task(chat_id, path, text, markup):
+    import json as _json
+    try:
+        with open(path, "rb") as fh:
+            data = {"chat_id": chat_id, "caption": text[:900]}
+            if markup:
+                data["reply_markup"] = _json.dumps(markup)
+            res = tg("sendPhoto", data=data, files={"photo": fh}, timeout=40)
+    except OSError:
+        res = {"ok": False}
+    if not res.get("ok") and res.get("error_code") != 403:      # عکس نرفت (مثلاً حجم/شبکه): دست‌کم متن برود
+        res = send_text(chat_id, text, markup)
+    _drop_chat_if_blocked(chat_id, res)
+
+
+def notify_photo(user, key, path, markup="site", **kw):
+    """مثل notify، ولی عکس (کارت احساس) هم همراه پیام می‌رود. اگر عکس نرفت، متن تنها فرستاده می‌شود."""
+    if not user or not user["tg_chat_id"] or not user["tg_notify"]:
+        return False
+    text = tr(user["lang"], key, **kw)
+    if markup == "site":
+        markup = site_markup(tr(user["lang"], "open_site"))
+    if enabled():
+        background(_photo_task, user["tg_chat_id"], str(path), text, markup)
+    else:
+        OUTBOX.append(("notify_photo", {"chat_id": user["tg_chat_id"], "key": key, "text": text, "path": str(path), "markup": markup}))
+    return True
+
+
 def fmt_dt(iso_str, tz, calendar="gregorian"):
     dt = util.parse_iso(iso_str)
     if not dt:

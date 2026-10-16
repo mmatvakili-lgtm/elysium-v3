@@ -60,3 +60,15 @@ NEW: elysium/cycle.py, elysium/api_cycle.py, static/js/v_cycle.js.
 db.py: `SCHEMA_V4` = cycle tables (V3 stays pigeons); `MIGRATIONS = [V1..V4]`. An existing DB at user_version 3 upgrades automatically.
 __init__.py registers both `api_pigeon` and `api_cycle`; jobs.py `run_all` has both "pigeons" and "cycle"; selfcheck.py DYN has both sets of prefixes; main.js VIEWS has `pigeon` and `cycle`; v_home.js has both cards.
 tests/e2e_browser.py step 12b: `B.reload()` instead of a second `B.goto` to the same hash (goto to the same hash doesn't reload the page).
+
+---
+## Emotional canvas ("feelings") merged in (2026-10-16) — details in CHANGES-feelings.md
+NEW: elysium/api_feelings.py, elysium/push.py, static/js/paint.js, static/js/v_feelings.js, static/sw.js (+ GET /sw.js route in __init__.py).
+db.py: `SCHEMA_V5` = feelings/feeling_palettes/push_subs (the feelings package called it V3; renumbered because 3=pigeons, 4=cycle). `MIGRATIONS = [V1..V5]`.
+Merged into: __init__.py (api_feelings, push), notify.py (notify_photo), texts.py, services.py (counts_unread feelings), api_space.py (export), selfcheck.py DYN (nav_ + fl_*), requirements.txt/tools/install_deps.py (pywebpush), nav.js (feelings item in "talk"), main.js (VIEWS, lastFeelings, SW messages), v_home.js, strings.js, app.css, tests (feelings tests use chat ids 5242/5141/5343 to avoid clashing with the bot test's 4242).
+
+## Mobile fix (2026-10-16) — static/app.css, end of file ("موبایل: اصلاح منوی پایین…")
+Root cause: `:root.night-owl body { filter: … }` (active after midnight) made `body` a containing block for every `position: fixed` element, so the bottom dock and side drawer scrolled away with the page. The filter rule was removed from its old place (line ~354) and replaced by a fixed `body::after` overlay with `backdrop-filter`.
+Side drawer: only `.nav` scrolls; `.brand` and `.side-foot` (user + logout) stay visible; compact paddings for screens shorter than 740px.
+
+## Stray "=======" line fixed in app.css (it had broken the :root --ph-* variables of the cycle section in final3).

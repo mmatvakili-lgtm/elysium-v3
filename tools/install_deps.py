@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 REQ = ROOT / "requirements.txt"
 CORE = {"flask": "Flask", "requests": "requests"}
-EXTRA = {"PIL": "Pillow", "cryptography": "cryptography", "tzdata": "tzdata"}
+EXTRA = {"PIL": "Pillow", "cryptography": "cryptography", "tzdata": "tzdata", "pywebpush": "pywebpush"}
 
 HELP = """
 -----------------------------------------------------------------------
@@ -84,7 +84,7 @@ def main():
         return 1
     if missing_extra:
         print("\n[WARN] Optional packages missing: " + ", ".join(missing_extra) + ". The app will run, with reduced features")
-        print("       (no photo GPS stripping / no 2FA key encryption / fixed Tehran time zone).")
+        print("       (no photo GPS stripping / no 2FA key encryption / fixed Tehran time zone / no phone push notifications).")
     print("Dependencies: OK")
     return 0
 

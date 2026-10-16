@@ -110,7 +110,8 @@ def counts_unread(db, user):
                             AND (notified=1 OR notify_at<=?)""", (sid, uid, now_s, now_s)).fetchone()["c"]
     echoes = db.execute("SELECT COUNT(*) c FROM echoes WHERE space_id=? AND sender_id!=? AND read_at IS NULL", (sid, uid)).fetchone()["c"]
     doodles = db.execute("SELECT COUNT(*) c FROM doodles WHERE space_id=? AND sender_id!=? AND seen_at IS NULL", (sid, uid)).fetchone()["c"]
-    return {"letters": letters, "echoes": echoes, "doodles": doodles}
+    feelings = db.execute("SELECT COUNT(*) c FROM feelings WHERE space_id=? AND sender_id!=? AND seen_at IS NULL", (sid, uid)).fetchone()["c"]
+    return {"letters": letters, "echoes": echoes, "doodles": doodles, "feelings": feelings}
 
 
 def sorted_events(db, sp, tz):
