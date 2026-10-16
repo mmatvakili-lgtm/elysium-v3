@@ -25,7 +25,7 @@ PARTNER_STATES = ("period", "bright", "calm", "pms")
 SHARE_LEVELS = (0, 1, 2)          # ۰ خصوصی، ۱ فقط حال‌وهوای کلی، ۲ با حال امروز (بدون یادداشت)
 
 DEFAULTS = {"enabled": 0, "avg_cycle": DEFAULT_CYCLE, "avg_period": DEFAULT_PERIOD, "share_level": 0,
-            "remind_self": 1, "remind_partner": 0, "remind_days": 2, "show_fertile": 0, "remind_log": 0}
+            "remind_self": 1, "remind_partner": 0, "remind_days": 2, "show_fertile": 0, "remind_log": 0, "watch_partner": 1}
 SETTING_COLS = tuple(DEFAULTS)
 
 
@@ -267,7 +267,8 @@ def partner_card(db, viewer):
     today = util.local_today(owner["tz"])
     state = compute(load_periods(db, owner["id"]), today, st)
     ps = partner_state(state)
-    out = {"shared": True, "level": st["share_level"], "name": owner["display_name"], "state": ps}
+    out = {"shared": True, "level": st["share_level"], "name": owner["display_name"], "state": ps,
+           "notify": bool(st["remind_partner"]), "remind_days": st["remind_days"]}      # همراه خودش اجازه داده به بیننده یادآور برسد؟
     if ps:
         out["days_to_next"] = max(state["days_to_next"], 0)
     if ps and st["share_level"] >= 2:

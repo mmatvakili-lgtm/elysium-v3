@@ -214,8 +214,8 @@ def main():
         A.locator(".sheet .btn.ghost").click(); time.sleep(.5)
 
         print("12b) cycle: live ring, quick log, private by default, shared only after consent")
-        A.goto(BASE + "/#/cycle"); A.wait_for_selector(".cy-intro", timeout=8000)
-        A.locator(".cy-intro .btn").click(); A.wait_for_selector(".cy-ring", timeout=8000)
+        A.goto(BASE + "/#/cycle/today"); A.wait_for_selector(".cy-intro", timeout=8000)
+        A.locator(".cy-intro .btn:not(.ghost)").click(); A.wait_for_selector(".cy-ring", timeout=8000)
         check("cycle ring drawn after starting to track", A.locator(".cy-arc").count() == 4)
         A.locator(".cy-mood").nth(3).click(); time.sleep(.7)
         check("quick mood saved", A.locator(".cy-mood[aria-pressed=true]").count() == 1)

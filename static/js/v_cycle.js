@@ -58,9 +58,10 @@ function monthLen(cal, y, m) {
 // ---------------------------------------------------------------- نمای اصلی
 export async function render(el, arg) {
   const tabs = TABS.filter((k) => k !== "partner" || S.partner);
-  const tab = tabs.includes(arg) ? arg : "today";
+  let tab = tabs.includes(arg) ? arg : "today";
   let D = null, PC = { shared: false }, timers = [], ym = null, busy = false;
-  const seg = h("div", { class: "seg cy-tabs", role: "tablist" }, tabs.map((k) => h("button", { role: "tab", "aria-selected": String(tab === k), onclick: () => { location.hash = "#/cycle/" + k; } }, t("cytab_" + k))));
+  const mkSeg = () => h("div", { class: "seg cy-tabs", role: "tablist" }, tabs.map((k) => h("button", { role: "tab", "aria-selected": String(tab === k), onclick: () => { location.hash = "#/cycle/" + k; } }, t("cytab_" + k))));
+  let seg = mkSeg();
   const body = h("div", { class: "stack", style: { "margin-block-start": "14px" } });
   const stop = () => { timers.forEach(clearInterval); timers = []; };
 
@@ -96,7 +97,7 @@ export async function render(el, arg) {
       h("div", { class: "field" }, h("label", null, t("cy_last_start")), df.el),
       h("div", { class: "field" }, h("label", null, t("cy_typ_cycle")), cycStep, h("span", { class: "hint" }, t("cy_typ_hint"))),
       h("div", { class: "field" }, h("label", null, t("cy_typ_period")), perStep),
-      h("div", { class: "actions" }, go), h("p", { class: "hint" }, t("cy_disclaimer")));
+      h("div", { class: "actions" }, go, S.partner ? h("a", { class: "btn ghost", href: "#/cycle/partner" }, icon("heart"), t("cy_just_partner")) : null), h("p", { class: "hint" }, t("cy_disclaimer")));
   }
 
   function stepper(value, min, max, onchange) {
@@ -315,10 +316,22 @@ export async function render(el, arg) {
   }
 
   // ------------------------------------------------------------ همراه
+  // سمتِ بیننده: «من از وضعیت همراهم یادآور می‌خوام؟» (مستقل از اینکه خودم ردیابی می‌کنم یا نه)
+  function watchPanel() {
+    if (!S.partner) return null;
+    const name = S.partner.display_name || "", linked = !!S.user.tg_linked;
+    const i = h("input", { type: "checkbox", checked: !!D.settings.watch_partner });
+    i.addEventListener("change", () => save({ watch_partner: i.checked }));
+    return h("section", { class: "panel glass reveal" }, h("h3", null, t("cy_watch_title")),
+      !linked ? h("p", { class: "muted" }, t("cy_need_tg"), " ", h("a", { href: "#/settings/telegram" }, t("cy_connect_tg"))) : null,
+      h("label", { class: "switch" }, h("span", null, t("cy_watch_label", { name }), h("span", { class: "hint", style: { display: "block" } }, t("cy_watch_hint", { name }))), i),
+      PC.shared ? h("p", { class: "hint" }, PC.notify ? t("cy_watch_on", { name, n: num(PC.remind_days || 2) }) : t("cy_watch_off", { name })) : null);
+  }
+
   function partnerView() {
     const name = S.partner?.display_name || "";
-    if (!PC.shared) return h("section", { class: "panel glass reveal" }, empty(t("cy_partner_none")));
-    if (!PC.state) return h("section", { class: "panel glass reveal" }, empty(t("cy_partner_nodata", { name })));
+    if (!PC.shared) return h("div", { class: "stack" }, h("section", { class: "panel glass reveal" }, empty(t("cy_partner_none"))), watchPanel());
+    if (!PC.state) return h("div", { class: "stack" }, h("section", { class: "panel glass reveal" }, empty(t("cy_partner_nodata", { name }))), watchPanel());
     const send = async (k) => { try { await api.post("/api/echoes", { body: t("cycm_" + k) }); toast(t("sent")); } catch (e) { toast(errMsg(e.code, e.data), true); } };
     const td = PC.today;
     return h("div", { class: "stack" }, h("section", { class: "cy-hero cy-partner reveal", style: { "--ph": PH_VAR[PC.state] } },
@@ -328,6 +341,7 @@ export async function render(el, arg) {
         td.pain ? h("span", { class: "chip" }, "🌀 " + num(td.pain) + "/" + num(5)) : null, td.symptoms.map((k) => h("span", { class: "chip" }, t("sym_" + k)))) : null),
     h("section", { class: "panel glass reveal" }, h("h3", null, t("cy_care_title")), h("p", { class: "muted" }, t("cy_care_text", { name })),
       h("div", { class: "cy-care" }, CARE[PC.state].map((k) => h("button", { class: "cy-carebtn", onclick: () => send(k) }, h("span", { class: "cy-careic" }, CARE_EMOJI[k]), t("cyc_" + k))))),
+    watchPanel(),
     h("p", { class: "hint" }, t("cy_partner_privacy", { name })));
   }
 
@@ -363,6 +377,7 @@ export async function render(el, arg) {
         sw("remind_self", t("cy_remind_self"), t("cy_remind_self_hint")), remindDays, sw("remind_log", t("cy_remind_log"), t("cy_remind_log_hint"))),
       h("section", { class: "panel glass reveal" }, h("h3", null, t("cy_share_title")), h("p", { class: "muted" }, S.partner ? t("cy_share_text", { name: S.partner.display_name }) : t("cy_share_nopartner")), share,
         sw("remind_partner", t("cy_remind_partner"), t("cy_remind_partner_hint"), { disabled: st.share_level === 0 })),
+      watchPanel(),
       h("section", { class: "panel glass reveal" }, h("h3", null, t("cy_fertile_title")), sw("show_fertile", t("cy_fertile"), t("cy_fertile_hint")), h("p", { class: "hint" }, t("cy_fertile_warn"))),
       h("section", { class: "panel glass reveal" }, h("h3", null, t("cy_privacy_title")), h("p", { class: "muted" }, t("cy_privacy_text")),
         h("div", { class: "actions" }, h("button", { class: "btn danger", onclick: async () => {
@@ -383,6 +398,7 @@ export async function render(el, arg) {
 
   el.replaceChildren(seg, h("div", { class: "center" }, spinner()));
   try { await load(); } catch (e) { el.replaceChildren(seg, empty(errMsg(e.code, e.data))); return; }
+  if (!arg && !D.settings.enabled && S.partner) { tab = "partner"; seg = mkSeg(); }       // کسی که برای خودش ردیابی نمی‌کند، مستقیم وضعیت همراهش را می‌بیند
   el.replaceChildren(seg, body);
   paint();
   return () => { stop(); };

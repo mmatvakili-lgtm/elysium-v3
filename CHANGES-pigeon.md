@@ -72,3 +72,12 @@ Root cause: `:root.night-owl body { filter: … }` (active after midnight) made 
 Side drawer: only `.nav` scrolls; `.brand` and `.side-foot` (user + logout) stay visible; compact paddings for screens shorter than 740px.
 
 ## Stray "=======" line fixed in app.css (it had broken the :root --ph-* variables of the cycle section in final3).
+
+## Cycle: partner-side view for users who don't track (V6)
+- `db.py`: `SCHEMA_V6` (`ALTER TABLE cycle_settings ADD COLUMN watch_partner INTEGER NOT NULL DEFAULT 1`), appended to `MIGRATIONS` (now V1..V6).
+- `cycle.py`: `DEFAULTS["watch_partner"]=1`; `partner_card()` also returns `notify` (partner turned "tell my partner" on) and `remind_days`.
+- `api_cycle.py`: `BOOLS` includes `watch_partner`.
+- `jobs.py` `cycle_reminders`: partner reminders are sent only if the receiving partner's `watch_partner` is on.
+- `static/js/v_cycle.js`: `render()` opens the "partner" tab by default when the user doesn't track and has a partner (`mkSeg()`); new `watchPanel()` (switch + status) shown in the partner tab and in settings; onboarding gets a "just show my partner" link.
+- `static/js/strings.js`: `cy_watch_title/label/hint/on/off`, `cy_just_partner` (fa + en).
+- tests: `test_cycle_viewer_without_tracking`; e2e step 12b opens `#/cycle/today`.

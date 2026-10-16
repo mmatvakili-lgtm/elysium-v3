@@ -605,6 +605,29 @@ class T(unittest.TestCase):
         with mock.patch.object(util, "local_now", lambda tz: now), self.app.app_context():
             jobs.cycle_reminders(get_db()); self.assertEqual(keys(), [(111, "n_cycle_soon")])
 
+    def test_cycle_viewer_without_tracking(self):
+        """همراهی که برای خودش ردیابی نمی‌کند، وضعیت همراه و یادآورهای مربوط را می‌بیند و می‌تواند خاموششان کند."""
+        from datetime import datetime
+        from unittest import mock
+        A, B = self.pair("cywa", "cywb")
+        sql("UPDATE users SET tg_chat_id=311 WHERE username='cywa_u'"); sql("UPDATE users SET tg_chat_id=322 WHERE username='cywb_u'")
+        now = datetime(2026, 10, 10, 12, 0, tzinfo=util.UTC); today = now.date()
+        A.req("put", "/api/cycle/settings", json={"enabled": True, "share_level": 1, "remind_partner": True, "remind_days": 3})
+        sql("INSERT INTO cycle_periods(user_id,start_day,created_at) SELECT id,?,? FROM users WHERE username='cywa_u'", (today - timedelta(days=26)).isoformat(), util.iso())
+        self.assertFalse(B.get("/api/cycle").json["settings"]["enabled"])             # B ردیابی ندارد
+        v = B.get("/api/cycle/partner").json
+        self.assertEqual((v["shared"], v["notify"], v["remind_days"]), (True, True, 3))
+        self.assertTrue(B.get("/api/cycle").json["settings"]["watch_partner"])         # پیش‌فرض: یادآور می‌خواهد
+        keys = lambda: [(o[1]["chat_id"], o[1]["key"]) for o in nt.OUTBOX if o[0] == "notify"]
+        with mock.patch.object(util, "local_now", lambda tz: now), self.app.app_context():
+            jobs.cycle_reminders(get_db()); self.assertIn((322, "n_cycle_soon_partner"), keys())
+        B.req("put", "/api/cycle/settings", json={"watch_partner": False})
+        self.assertFalse(B.get("/api/cycle").json["settings"]["watch_partner"])
+        self.assertFalse(B.get("/api/cycle").json["settings"]["enabled"])
+        nt.OUTBOX.clear(); sql("DELETE FROM cycle_notified")
+        with mock.patch.object(util, "local_now", lambda tz: now), self.app.app_context():
+            jobs.cycle_reminders(get_db()); self.assertNotIn((322, "n_cycle_soon_partner"), keys())
+
     def test_cycle_texts_and_i18n(self):
         from elysium import selfcheck
         from elysium.texts import T

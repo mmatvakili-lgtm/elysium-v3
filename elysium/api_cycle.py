@@ -13,7 +13,7 @@ from .db import get_db, one, run
 from . import cycle, security as sec, util
 
 bp = Blueprint("cycle", __name__, url_prefix="/api")
-BOOLS = ("enabled", "remind_self", "remind_partner", "show_fertile", "remind_log")
+BOOLS = ("enabled", "remind_self", "remind_partner", "show_fertile", "remind_log", "watch_partner")
 ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 

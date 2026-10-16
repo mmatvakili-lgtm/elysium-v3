@@ -368,7 +368,12 @@ CREATE TABLE push_subs(
 CREATE INDEX idx_push_user ON push_subs(user_id);
 """
 
-MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5]
+# V6: سمتِ «همراهِ بیننده» در چرخه: آیا می‌خواهم وقتی همراهم اجازه داده، از وضعیتش یادآور بگیرم؟ (پیش‌فرض بله)
+SCHEMA_V6 = """
+ALTER TABLE cycle_settings ADD COLUMN watch_partner INTEGER NOT NULL DEFAULT 1;
+"""
+
+MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6]
 
 
 def connect(path=None):

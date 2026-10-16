@@ -114,7 +114,7 @@ def cycle_reminders(db):
                 and _once(db, u["id"], "log", today.isoformat()):
             n += notify(u, "n_cycle_log")
         partner = db.execute("SELECT * FROM users WHERE space_id=? AND id!=?", (u["space_id"], u["id"])).fetchone() if u["space_id"] else None
-        if partner and u["share_level"] >= 1 and u["remind_partner"]:
+        if partner and u["share_level"] >= 1 and u["remind_partner"] and cycle.load_settings(db, partner["id"])["watch_partner"]:
             if 1 <= d <= u["remind_days"] and _once(db, u["id"], "p_soon", ref):
                 n += notify(partner, "n_cycle_soon_partner", name=u["display_name"], days=d)
             if state["pms"] and u["remind_days"] < d <= 5 and _once(db, u["id"], "p_pms", ref):      # قبل از پیام «پریود نزدیک است»، نه هم‌زمان با آن
