@@ -2,3 +2,7 @@
 [build]
   command = "python tools/build_front.py"
   publish = "dist"
+
+[build.environment]
+  # ELYSIUM_BACKEND is a public address, not a secret; stop Netlify's scanner from failing the build on it.
+  SECRETS_SCAN_OMIT_KEYS = "ELYSIUM_BACKEND"

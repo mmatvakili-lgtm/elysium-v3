@@ -676,7 +676,7 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 130; pointer-even
 :root.lite body::after { display: none; }
 .side { overflow: hidden; inset-block: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-bottom)); }
 .side .brand, .side .side-foot { flex-shrink: 0; }
-.side .nav { flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding-block-end: 8px; }
+.side .nav { align-content: start; grid-auto-rows: max-content; flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding-block-end: 8px; }
 .side .nav::-webkit-scrollbar { display: none; }
 .side-foot { margin-block-start: 6px; background: var(--glass-hi); border-radius: 18px; border-block-start: 0; }
 @media (max-height: 740px) { .side { padding-block: 10px; } .brand { padding-block: 2px 8px; font-size: 22px; } .brand .logo { inline-size: 32px; block-size: 32px; } .nav-head, .nav-single { padding-block: 8px; } .nav-sub { padding-block: 6px; } }

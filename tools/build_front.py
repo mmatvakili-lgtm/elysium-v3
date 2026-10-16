@@ -17,6 +17,7 @@ shutil.copy(root / "index.html", dist / "index.html")
 shutil.copytree(root / "static", dist / "static")
 (dist / "_redirects").write_text(
     f"/api/*    {backend}/api/:splat    200\n"
-    f"/hooks/*  {backend}/hooks/:splat  200\n", encoding="utf-8")
+    f"/hooks/*  {backend}/hooks/:splat  200\n"
+    "/sw.js    /static/sw.js         200\n", encoding="utf-8")
 (dist / "_headers").write_text("/static/*\n  Cache-Control: public, max-age=3600\n", encoding="utf-8")
 print("dist ready ->", dist, "| backend:", backend)
