@@ -628,6 +628,30 @@ class T(unittest.TestCase):
         with mock.patch.object(util, "local_now", lambda tz: now), self.app.app_context():
             jobs.cycle_reminders(get_db()); self.assertNotIn((322, "n_cycle_soon_partner"), keys())
 
+    def test_ai_site_chat(self):
+        from unittest import mock
+        from elysium import ai
+        from elysium.config import Config
+        A, B = self.pair("aica", "aicb")
+        self.assertEqual(Client(self.app).post("/api/ai/chat", {"text": "hi"}).status_code, 401)
+        self.assertEqual(A.post("/api/ai/chat", {"text": "hi"}).json["error"], "ai_unavailable")        # بدون کلید Gemini
+        seen = {}
+        def fake(sys_prompt, history, text, max_tokens=300, temperature=0.7):
+            seen.update(sys=sys_prompt, hist=history, text=text); return "[ALERT] سلام!"
+        with mock.patch.object(Config, "GEMINI_API_KEY", "k"), mock.patch.object(ai, "_generate", fake):
+            r = A.post("/api/ai/chat", {"text": "  چطور نامه بفرستم؟ ", "history": [{"role": "model", "text": "x"}, {"role": "user", "text": "a"}, {"role": "model", "text": "b"},
+                                                                                   {"role": "evil", "text": "z"}, "junk"]})
+            self.assertEqual((r.status_code, r.json["reply"]), (200, "سلام!"))
+            self.assertEqual(seen["hist"], [("user", "a"), ("model", "b")])                              # نقش نامعتبر و آغاز با model حذف می‌شود
+            self.assertIn("Site guide" if "Site guide" in seen["sys"] else "راهنمای سایت", seen["sys"])
+            self.assertNotIn("رویدادهای فضا", seen["sys"])                                               # بدون رضایت فضا، رویدادها به مدل نمی‌رسد
+            self.assertEqual(A.post("/api/ai/chat", {"text": "  "}).json["error"], "empty")
+        with mock.patch.object(Config, "GEMINI_API_KEY", "k"), mock.patch.object(ai, "_generate", lambda *a, **k: None):
+            self.assertEqual(A.post("/api/ai/chat", {"text": "hi"}).json["error"], "ai_fail")
+        outsider = Client(self.app); outsider.register("aicc_u")
+        with mock.patch.object(Config, "GEMINI_API_KEY", "k"):
+            self.assertEqual(outsider.post("/api/ai/chat", {"text": "hi"}).status_code, 409)
+
     def test_cycle_texts_and_i18n(self):
         from elysium import selfcheck
         from elysium.texts import T

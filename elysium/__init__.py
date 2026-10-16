@@ -42,8 +42,8 @@ def create_app(overrides=None):
 
     app.after_request(security.secure_headers)
 
-    from . import api_auth, api_space, api_content, api_social, api_pigeon, api_cycle, api_feelings, push, bot
-    for m in (api_auth, api_space, api_content, api_social, api_pigeon, api_cycle, api_feelings, push, bot):
+    from . import api_auth, api_space, api_content, api_social, api_pigeon, api_cycle, api_feelings, api_ai, push, bot
+    for m in (api_auth, api_space, api_content, api_social, api_pigeon, api_cycle, api_feelings, api_ai, push, bot):
         app.register_blueprint(m.bp)
 
     @app.errorhandler(413)

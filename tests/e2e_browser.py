@@ -320,6 +320,25 @@ def main():
         c = dbconnect(); left = c.execute("SELECT COUNT(*) FROM feelings WHERE id=?", (fid,)).fetchone()[0]; c.close()
         check("sender can delete their own feeling", left == 0)
 
+        print("12d) AI assistant chat box (Gemini call mocked)")
+        from elysium import ai as ai_mod
+        from elysium.config import Config as Cfg
+        Cfg.GEMINI_API_KEY = "e2e"; ai_mod._generate = lambda sp, hist, text, max_tokens=300, temperature=0.7: "پاسخ آزمایشی: " + text[:20]
+        A.goto(BASE + "/#/home"); A.reload(); A.wait_for_selector(".aic-fab", timeout=10000)
+        A.locator(".aic-fab").click(); A.wait_for_selector(".aic.open .aic-panel")
+        check("assistant opens with a hello bubble and suggestion chips", A.locator(".aic-msg.bot").count() == 1 and A.locator(".aic-chips .chip").count() == 4)
+        A.locator(".aic-input").fill("سلام دستیار"); A.keyboard.press("Enter"); A.wait_for_selector(".aic-list >> text=پاسخ آزمایشی", timeout=8000)
+        check("user bubble + mocked answer appear", "پاسخ آزمایشی" in A.locator(".aic-list").inner_text() and A.locator(".aic-msg.me").count() == 1)
+        A.reload(); A.wait_for_selector(".aic-fab"); A.locator(".aic-fab").click(); A.wait_for_selector(".aic.open .aic-panel")
+        check("chat history survives reload (browser only)", A.locator(".aic-msg.me").count() == 1)
+        A.keyboard.press("Escape"); time.sleep(.3)
+        check("Escape closes the assistant", A.locator(".aic.open").count() == 0)
+        B.reload(); B.wait_for_selector(".aic-fab", timeout=10000); B.locator(".aic-fab").click(); B.wait_for_selector(".aic.open .aic-panel"); time.sleep(.6)
+        box = B.locator(".aic-panel").bounding_box(); vw, vh = 390, 844
+        check("mobile: panel fully inside the viewport", box and box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= vw + 1 and box["y"] + box["height"] <= vh + 1)
+        B.keyboard.press("Escape")
+        Cfg.GEMINI_API_KEY = ""
+
         print("13) 2FA, logout/login, English")
         A.goto(BASE + "/#/settings/security"); A.wait_for_selector(".panel"); A.get_by_role("button", name="فعال‌سازی").click()
         A.locator(".sheet input[type=password]").fill(PW); A.locator(".sheet .btn", has_text="تأیید").click(); A.wait_for_selector(".codebox")

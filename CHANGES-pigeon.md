@@ -81,3 +81,13 @@ Side drawer: only `.nav` scrolls; `.brand` and `.side-foot` (user + logout) stay
 - `static/js/v_cycle.js`: `render()` opens the "partner" tab by default when the user doesn't track and has a partner (`mkSeg()`); new `watchPanel()` (switch + status) shown in the partner tab and in settings; onboarding gets a "just show my partner" link.
 - `static/js/strings.js`: `cy_watch_title/label/hint/on/off`, `cy_just_partner` (fa + en).
 - tests: `test_cycle_viewer_without_tracking`; e2e step 12b opens `#/cycle/today`.
+
+## AI assistant chat box in the site (no migration)
+- NEW `elysium/api_ai.py`: `POST /api/ai/chat` {text, history} -> {reply}. `@sec.in_space`, 40 msgs/hour/user, errors `ai_unavailable` (503, no GEMINI_API_KEY), `ai_fail` (502), `empty`. Space events are sent to the model only if the space turned on the "companion" switch (`spaces.ai_enabled`). `[ALERT]` handling like the bot (partner notified only with `mood_alerts`, never the text). History is NOT stored on the server: the browser sends the last 10 turns.
+- `elysium/ai.py`: shared `_generate()`; `reply()` (Telegram) unchanged in behavior; NEW `site_reply()`, `SITE_SYSTEM`, `SITE_GUIDE` (fa/en list of pages — update it when a page is added/removed).
+- `elysium/__init__.py`: `api_ai` added to the import and blueprint tuple.
+- NEW `static/js/ai_chat.js` (floating button + panel; history in localStorage per user id); `static/js/main.js`: `aiChat` mounted in `start()` when `S.config.ai_available`, unmounted in `showAuth()`.
+- `static/app.css`: end of file, block "دستیار هوشمند" (`.aic*`).
+- `static/js/strings.js`: `aic_*`, `e_ai_unavailable`, `e_ai_fail`, `e_empty` (fa + en).
+- tests: `test_ai_site_chat`; e2e step 12d (Gemini mocked).
+- Needs `GEMINI_API_KEY` in the server `.env` (+ Reload); without it the button does not appear.

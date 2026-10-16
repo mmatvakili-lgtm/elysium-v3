@@ -23,6 +23,7 @@ const root = document.getElementById("root");
 let cleanup = null, pulseTimer = null, skyTimer = null, shell = null, lastKeys = 0, shownDoodle = 0, wasOnline = false, firstHome = true, lastFeelings = null;
 const pigeonState = new Map();                      // شناسه‌ی کبوتر ← آخرین وضعیت دیده‌شده (برای اعلان رسیدن/مردن)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let aiChat = null;                                   // چت‌باکس دستیار هوشمند (ai_chat.js) — فقط وقتی کلید Gemini روی سرور هست
 
 export function applyTheme(theme) {
   theme = BG[theme] ? theme : "ember";
@@ -44,7 +45,7 @@ function serverMissing() {
     h("pre", { class: "ltr", style: { background: "rgba(0,0,0,.3)", padding: "12px", "border-radius": "12px", overflow: "auto" } }, "python manage.py run"),
     h("button", { class: "btn", onclick: start }, t("retry"))));
 }
-function showAuth() { document.title = "Elysium"; shell = null; renderAuth(root, start); }
+function showAuth() { document.title = "Elysium"; shell = null; aiChat?.unmount(); renderAuth(root, start); }
 
 export async function start() {
   root.replaceChildren(spinner());
@@ -60,6 +61,7 @@ export async function start() {
   shell = createShell({ onLogout: confirmLogout, onTheme: changeTheme, onLang: switchLang, onEgg: easterEgg });
   root.replaceChildren(shell.el); player.mountBar(root);
   shell.setKeys(S.space.keys);
+  if (S.config?.ai_available) import("./ai_chat.js").then((m) => { aiChat = m; m.mount(); }).catch(() => {});
   window.removeEventListener("hashchange", route); window.addEventListener("hashchange", route);
   route(); startTimers(); nightOwl(S.user);
 }
