@@ -388,7 +388,12 @@ CREATE TABLE tg_groups(
 CREATE INDEX idx_tg_groups_space ON tg_groups(space_id);
 """
 
-MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7]
+# V8: جنسیت (اختیاری) برای شخصی‌سازی؛ فعلاً فقط برای مخفی‌کردن ردیابی چرخه برای مردها
+SCHEMA_V8 = """
+ALTER TABLE users ADD COLUMN gender TEXT NOT NULL DEFAULT '';
+"""
+
+MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8]
 
 
 def connect(path=None):

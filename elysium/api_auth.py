@@ -299,6 +299,10 @@ def profile_update():
         sets.append("color=?"); args.append(d["color"])
     if d.get("lang") in ("fa", "en"):
         sets.append("lang=?"); args.append(d["lang"])
+    if d.get("gender") in ("", "female", "male"):
+        sets.append("gender=?"); args.append(d["gender"])
+        if d["gender"] == "male":                     # مردها چرخه‌ی شخصی ندارند: ردیابی خاموش می‌شود (وضعیت همراه همچنان دیده می‌شود)
+            run("UPDATE cycle_settings SET enabled=0 WHERE user_id=?", (g.user["id"],))
     if d.get("theme") in services.THEMES:
         sets.append("theme=?"); args.append(d["theme"])
     if "tz" in d and util.valid_tz(str(d["tz"])):

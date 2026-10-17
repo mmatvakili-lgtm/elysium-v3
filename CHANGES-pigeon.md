@@ -114,3 +114,10 @@ Side drawer: only `.nav` scrolls; `.brand` and `.side-foot` (user + logout) stay
 
 ## چرخه: پیش‌فرض برای همراه (مردها)
 - `static/js/v_cycle.js` (`onboarding`): اگر همراه وجود دارد، دکمه‌ی اصلی «فقط وضعیت همراهم را ببینم» است و «شروع ردیابی» ghost می‌شود. متن در `strings.js` (`cy_just_partner`). `tests/e2e_browser.py` خط ۲۱۸: انتخابگر `.cy-intro button.btn`.
+
+## جنسیت (V8) و چرخه‌ی مردها
+- `elysium/db.py`: `SCHEMA_V8` (`users.gender`، پیش‌فرض خالی؛ مهاجرت خودکار).
+- `elysium/api_auth.py` (`profile_update`): `gender` ∈ {"", female, male}؛ با «male» ردیابی چرخه‌ی کاربر خاموش می‌شود. `elysium/services.py` (`user_public`): فیلد `gender`.
+- `elysium/api_cycle.py` (`settings_put`): فعال‌کردن ردیابی برای male ← ۴۰۹ `cycle_not_for_male`.
+- `static/js/v_cycle.js`: برای male فقط تب‌های «همراه» و «تنظیمات» (فقط پنل دیدن وضعیت همراه)؛ در معرفی لینک «من مرد هستم». `static/js/v_settings.js` (`profile`): انتخاب جنسیت. متن‌ها در `strings.js`.
+- `tests/test_api.py`: `test_cycle_gender_male`.

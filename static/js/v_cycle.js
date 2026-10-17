@@ -57,8 +57,9 @@ function monthLen(cal, y, m) {
 
 // ---------------------------------------------------------------- نمای اصلی
 export async function render(el, arg) {
-  const tabs = TABS.filter((k) => k !== "partner" || S.partner);
-  let tab = tabs.includes(arg) ? arg : "today";
+  const male = S.user.gender === "male";          // مردها چرخه‌ی شخصی ندارند: فقط وضعیت همراه + تنظیمات یادآوری
+  const tabs = male ? ["partner", "settings"] : TABS.filter((k) => k !== "partner" || S.partner);
+  let tab = tabs.includes(arg) ? arg : male ? "partner" : "today";
   let D = null, PC = { shared: false }, timers = [], ym = null, busy = false;
   const mkSeg = () => h("div", { class: "seg cy-tabs", role: "tablist" }, tabs.map((k) => h("button", { role: "tab", "aria-selected": String(tab === k), onclick: () => { location.hash = "#/cycle/" + k; } }, t("cytab_" + k))));
   let seg = mkSeg();
@@ -97,7 +98,8 @@ export async function render(el, arg) {
       h("div", { class: "field" }, h("label", null, t("cy_last_start")), df.el),
       h("div", { class: "field" }, h("label", null, t("cy_typ_cycle")), cycStep, h("span", { class: "hint" }, t("cy_typ_hint"))),
       h("div", { class: "field" }, h("label", null, t("cy_typ_period")), perStep),
-      h("div", { class: "actions" }, ...(S.partner ? [h("a", { class: "btn", href: "#/cycle/partner" }, icon("heart"), t("cy_just_partner")), (go.classList.add("ghost"), go)] : [go])), h("p", { class: "hint" }, t("cy_disclaimer")));
+      h("div", { class: "actions" }, ...(S.partner ? [h("a", { class: "btn", href: "#/cycle/partner" }, icon("heart"), t("cy_just_partner")), (go.classList.add("ghost"), go)] : [go])), h("p", { class: "hint" }, t("cy_disclaimer")),
+      h("button", { class: "btn ghost small", onclick: async () => { if (await act(() => api.patch("/api/profile", { gender: "male" }))) location.reload(); } }, t("cy_i_am_male")));
   }
 
   function stepper(value, min, max, onchange) {
@@ -367,6 +369,7 @@ export async function render(el, arg) {
       onclick: async () => { if (v > 0 && st.share_level === 0 && !(await confirmBox(t("cy_share_confirm", { name: S.partner?.display_name || "" }), { danger: false }))) return; save({ share_level: v }); } },
       h("strong", null, t("share_" + v)), h("span", null, t("sharedesc_" + v)))));
     const remindDays = h("div", { class: "row spread" }, h("span", null, t("cy_remind_days")), stepper(st.remind_days, 1, 5, (v) => later("rd", () => save({ remind_days: v }))));
+    if (male) return h("div", { class: "stack" }, watchPanel());
     return h("div", { class: "stack" },
       h("section", { class: "panel glass reveal" }, h("h3", null, t("cy_track_title")), sw("enabled", t("cy_enabled"), t("cy_enabled_hint")),
         h("div", { class: "row spread" }, h("span", null, t("cy_typ_cycle")), stepper(st.avg_cycle, 20, 45, (v) => later("ac", () => save({ avg_cycle: v })))),
@@ -392,6 +395,7 @@ export async function render(el, arg) {
   function build() {
     if (tab === "settings") return [settingsView()];
     if (tab === "partner") return [partnerView()];
+    if (male) return [partnerView()];
     if (!D.settings.enabled) return [onboarding()];
     return [tab === "calendar" ? calendarView() : tab === "insights" ? insightsView() : todayView()];
   }

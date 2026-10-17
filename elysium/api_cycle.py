@@ -88,6 +88,8 @@ def settings_put():
     if bad:
         return bad
     d, uid = body(), g.user["id"]
+    if d.get("enabled") and g.user["gender"] == "male":
+        return sec.err("cycle_not_for_male", 409)
     cur = cycle.load_settings(get_db(), uid)
     new = dict(cur)
     for k in BOOLS:

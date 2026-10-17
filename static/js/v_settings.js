@@ -37,14 +37,16 @@ export async function render(el, arg) {
     const cp = colorPicker(u.color), tz = h("input", { type: "text", value: u.tz, list: "tzs", class: "ltr" });
     const tzs = h("datalist", { id: "tzs" }, (Intl.supportedValuesOf?.("timeZone") || []).map((z) => h("option", { value: z })));
     const lg = h("select", null, [["fa", "فارسی"], ["en", "English"]].map(([v, l]) => h("option", { value: v, selected: v === u.lang }, l)));
+    const gn = h("select", null, [["", t("gender_none")], ["female", t("gender_female")], ["male", t("gender_male")]].map(([v, l]) => h("option", { value: v, selected: v === (u.gender || "") }, l)));
     const ava = h("div", { class: "row" }, avatar(u, true), S.config.avatar_upload ? h("button", { class: "btn ghost small", onclick: async () => {
       const [f] = await pick("image/*"); if (!f) return; const fd = new FormData(); fd.append("file", f);
       try { await api.form("/api/profile/avatar", fd); draw(); } catch (e) { toast(errMsg(e.code), true); } } }, t("change_photo")) : null);
     return section(t("profile"), ava, h("div", { class: "field", style: { "margin-block-start": "14px" } }, h("label", null, t("display_name")), name),
       h("div", { class: "field" }, h("label", null, t("star_color")), cp.el), h("div", { class: "field" }, h("label", null, t("language")), lg),
+      h("div", { class: "field" }, h("label", null, t("gender")), gn, h("span", { class: "hint" }, t("gender_hint"))),
       h("div", { class: "field" }, h("label", null, t("timezone")), tz, tzs),
       h("p", { class: "hint" }, "@" + u.username), h("div", { class: "actions" }, h("button", { class: "btn", onclick: async () => {
-        try { await api.patch("/api/profile", { display_name: name.value, color: cp.value, lang: lg.value, tz: tz.value }); toast(t("saved")); reload(); } catch (e) { toast(errMsg(e.code), true); } } }, t("save"))));
+        try { await api.patch("/api/profile", { display_name: name.value, color: cp.value, lang: lg.value, tz: tz.value, gender: gn.value }); toast(t("saved")); reload(); } catch (e) { toast(errMsg(e.code), true); } } }, t("save"))));
   }
 
   // ---------- شهر (برای آیینه‌ی آسمان) ----------

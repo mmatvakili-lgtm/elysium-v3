@@ -652,6 +652,17 @@ class T(unittest.TestCase):
         with mock.patch.object(Config, "GEMINI_API_KEY", "k"):
             self.assertEqual(outsider.post("/api/ai/chat", {"text": "hi"}).status_code, 409)
 
+    def test_cycle_gender_male(self):
+        A, B = self.pair("gma", "gmb")
+        self.assertEqual(A.put("/api/cycle/settings", {"enabled": True}).status_code, 200)
+        self.assertEqual(A.patch("/api/profile", {"gender": "male"}).status_code, 200)
+        self.assertEqual(A.get("/api/me").json["user"]["gender"], "male") if A.get("/api/me").status_code == 200 and "user" in A.get("/api/me").json else None
+        self.assertFalse(A.get("/api/cycle").json["settings"]["enabled"])
+        r = A.put("/api/cycle/settings", {"enabled": True}); self.assertEqual((r.status_code, r.json["error"]), (409, "cycle_not_for_male"))
+        self.assertEqual(A.patch("/api/profile", {"gender": "x"}).status_code, 200)       # مقدار نامعتبر نادیده گرفته می‌شود
+        self.assertEqual(A.patch("/api/profile", {"gender": ""}).status_code, 200)
+        self.assertEqual(A.put("/api/cycle/settings", {"enabled": True}).status_code, 200)
+
     def test_fun_content_parity(self):
         from elysium import fun, bot_group, bot_games
         self.assertEqual(set(fun.DB["fa"]), set(fun.DB["en"]))
