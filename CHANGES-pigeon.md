@@ -143,3 +143,10 @@ Side drawer: only `.nav` scrolls; `.brand` and `.side-foot` (user + logout) stay
 - فرانت: `static/js/v_missions.js`, `v_dreams.js`, `v_journal.js` (+کتابچه‌ی چاپی ماه), `v_wrapped.js`؛ مسیرها در `main.js` (VIEWS)، گروه «با هم» در `nav.js` (GROUPS)، متن‌ها در `strings.js` (بعد از `cy_just_partner`)، استایل در انتهای `static/app.css`، کلیدهای پویا در `selfcheck.py` (DYN).
 - `texts.py`: `n_star`, `n_place`, `n_dream`, `n_dream_done`, `n_mission`.
 - تست‌ها: `test_together_missions_dreams_journal`, `test_wrapped`؛ e2e گام 12h.
+
+## قفل برنامه (PIN)، PWA، خروجی کامل‌تر
+- `static/js/lock.js` (جدید): PIN ۴ تا ۸ رقمی، هش PBKDF2 فقط در localStorage همین دستگاه؛ قفل بعد از N دقیقه پس‌زمینه‌بودن؛ ۵ اشتباه = صبر فزاینده؛ «فراموشی PIN» = خروج از حساب. فراخوانی در `main.js` (بخش راه‌اندازی، `initLock`).
+- `static/js/v_settings.js`: تابع `pinSection()` و ردیف «نصب روی گوشی» در `security()`؛ `main.js`: ذخیره‌ی `beforeinstallprompt`.
+- PWA: `static/manifest.webmanifest`، `static/icon-192.png`، `static/icon-512.png`، لینک‌ها در `index.html`؛ `elysium/__init__.py` نوع MIME مانیفست.
+- `elysium/api_space.py` (`/api/export`): افزودن places، dreams، journal (فقط خودت)، stars، mission_done.
+- استایل `.lk-*` در انتهای `static/app.css`؛ متن‌های `lk_*` و `pwa_*` در `strings.js`.

@@ -93,6 +93,24 @@ export async function render(el, arg) {
   }
 
   // ---------- امنیت ----------
+  async function pinSection() {
+    const L = await import("./lock.js"), wrap = h("div", { class: "stack" });
+    const row = (title, hint, ...btns) => h("div", { class: "row spread" }, h("div", null, h("div", { class: "t" }, title), h("div", { class: "hint" }, hint)), h("div", { class: "row" }, ...btns));
+    function ask() {
+      return new Promise((res) => {
+        const a = h("input", { type: "password", inputmode: "numeric", pattern: "[0-9]*", maxlength: 8, autocomplete: "off", placeholder: t("lk_new") }), b = h("input", { type: "password", inputmode: "numeric", pattern: "[0-9]*", maxlength: 8, autocomplete: "off", placeholder: t("lk_repeat") }), m = h("p", { class: "hint" });
+        const s = sheet(t("lk_set"), h("form", { class: "stack", onsubmit: async (e) => { e.preventDefault(); if (!/^\d{4,8}$/.test(a.value)) return (m.textContent = t("lk_rule")); if (a.value !== b.value) return (m.textContent = t("lk_mismatch")); await L.setPin(a.value); s.close(); res(true); } }, h("p", { class: "muted" }, t("lk_explain")), a, b, m, h("button", { class: "btn", type: "submit" }, t("lk_save"))), { onclose: () => res(false) });
+      });
+    }
+    async function draw() {
+      if (!L.supported()) return wrap.replaceChildren(h("p", { class: "hint" }, t("lk_unsupported")));
+      if (!L.isEnabled()) return wrap.replaceChildren(row(t("lk_title"), t("lk_off"), h("button", { class: "btn small", onclick: async () => { if (await ask()) { toast(t("lk_on")); draw(); } } }, t("enable"))));
+      const sel = h("select", { "aria-label": t("lk_after"), onchange: () => L.setMinutes(Number(sel.value)) }, [0, 1, 5, 15, 60].map((m) => h("option", { value: m, selected: m === L.getMinutes() }, m === 0 ? t("lk_always") : t("lk_min", { n: m }))));
+      wrap.replaceChildren(row(t("lk_title"), t("lk_active"), h("button", { class: "btn ghost small", onclick: () => L.lockNowPublic() }, t("lk_now")), h("button", { class: "btn danger small", onclick: () => { L.clearPin(); draw(); } }, t("disable"))),
+        h("div", { class: "field" }, h("label", null, t("lk_after")), sel, h("span", { class: "hint" }, t("lk_explain"))));
+    }
+    await draw(); return wrap;
+  }
   async function security() {
     const u = S.user, box = h("div", { class: "stack" });
     const old = h("input", { type: "password", autocomplete: "current-password", placeholder: t("password"), "aria-label": t("password") }), nw = h("input", { type: "password", autocomplete: "new-password", placeholder: t("new_password"), "aria-label": t("new_password") });
@@ -105,6 +123,9 @@ export async function render(el, arg) {
     const left = (await api.get("/api/recovery/remaining")).remaining;
     box.append(h("div", { class: "row spread" }, h("div", null, h("div", { class: "t" }, t("recovery_title")), h("div", { class: "hint" }, t("recovery_left", { n: left }))),
       h("button", { class: "btn ghost small", onclick: () => guarded(async (pw) => { const r = await api.post("/api/recovery/regenerate", { password: pw }); sheet(t("recovery_title"), h("div", { class: "stack" }, h("p", { class: "muted" }, t("recovery_blurb")), recoveryList(r.recovery_codes))); draw(); }) }, t("regenerate"))));
+    if (window.__pwa) box.append(h("div", { class: "row spread" }, h("div", null, h("div", { class: "t" }, t("pwa_install")), h("div", { class: "hint" }, t("pwa_hint"))), h("button", { class: "btn small", onclick: async () => { const e = window.__pwa; window.__pwa = null; e.prompt(); await e.userChoice; draw(); } }, t("pwa_install"))));
+    // قفل برنامه (PIN روی همین دستگاه)
+    box.append(h("hr", { style: { border: 0, "border-block-start": "1px solid var(--line)" } }), await pinSection());
     // نشست‌ها
     const { sessions } = await api.get("/api/sessions");
     box.append(h("div", { class: "section-title" }, h("h3", null, t("devices")), sessions.length > 1 ? h("button", { class: "btn ghost small", onclick: async () => { await api.post("/api/sessions/revoke_others"); draw(); } }, t("revoke_others")) : null),

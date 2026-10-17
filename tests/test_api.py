@@ -443,6 +443,11 @@ class T(unittest.TestCase):
         self.assertEqual(A.post("/api/export", {"password": "bad"}).status_code, 403)
         r = A.post("/api/export", {"password": PW}); self.assertEqual(r.status_code, 200)
         self.assertIn("data.json", zipfile.ZipFile(io.BytesIO(r.data)).namelist())
+        import json as _j2
+        d2 = _j2.loads(zipfile.ZipFile(io.BytesIO(r.data)).read("data.json"))
+        for k in ("places", "dreams", "journal", "stars", "mission_done"):
+            self.assertIn(k, d2)
+        self.assertEqual(A.get("/static/manifest.webmanifest").mimetype, "application/manifest+json")
         self.assertFalse(A.post("/api/space/leave", {"password": PW}).json["space_deleted"])
         self.assertTrue(B.post("/api/space/leave", {"password": PW}).json["space_deleted"])
 

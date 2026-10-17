@@ -880,3 +880,13 @@ body.has-player .aic-fab { inset-block-end: calc(164px + env(safe-area-inset-bot
 .wr-chart{display:flex;gap:5px;align-items:flex-end;block-size:160px;padding-block-start:10px}.wr-bar{flex:1;display:grid;grid-template-rows:1fr auto;justify-items:center;block-size:100%}.wr-bar i{align-self:end;inline-size:100%;block-size:var(--h);min-block-size:3px;border-radius:6px 6px 2px 2px;background:var(--accent);animation:wrGrow .8s ease}.wr-bar small{font-size:.65rem;opacity:.7}
 @keyframes wrIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}@keyframes wrPop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.15)}100%{transform:scale(1);opacity:1}}@keyframes wrGrow{from{block-size:0}}
 @media (prefers-reduced-motion:reduce){.wr-card,.wr-emoji,.wr-bar i{animation:none}}
+
+/* ===== قفل برنامه ===== */
+.lk{position:fixed;inset:0;z-index:400;display:grid;place-items:center;background:rgba(5,5,5,.97);backdrop-filter:blur(18px);outline:0}
+html[data-theme=dawn] .lk{background:rgba(245,238,226,.97)}
+.lk-box{display:grid;justify-items:center;gap:14px;padding:24px;max-inline-size:340px;inline-size:100%}.lk-ico{inline-size:56px;block-size:56px;border-radius:50%;display:grid;place-items:center;background:rgba(var(--accent-rgb),.18);color:var(--accent)}.lk-ico svg{inline-size:26px;block-size:26px}
+.lk h2{margin:0}.lk-dots{display:flex;gap:12px;min-block-size:16px}.lk-dots i{inline-size:14px;block-size:14px;border-radius:50%;border:2px solid var(--accent);transition:.15s}.lk-dots i.on{background:var(--accent);transform:scale(1.15)}
+.lk-msg{margin:0;min-block-size:1.3em;font-size:.85rem;color:var(--danger)}
+.lk-pad{display:grid;grid-template-columns:repeat(3,72px);gap:12px;direction:ltr}.lk-key{block-size:62px;border-radius:50%;border:1px solid var(--stroke);background:var(--glass);color:var(--text);font-size:1.4rem;cursor:pointer;transition:.12s}.lk-key:active{transform:scale(.92);background:var(--glass-hi)}
+.lk.shake .lk-box{animation:lkShake .4s}@keyframes lkShake{20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
+html.locked #root{filter:blur(14px)}

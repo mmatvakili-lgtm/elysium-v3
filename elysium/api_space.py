@@ -124,6 +124,11 @@ def export():
         "reasons": rows("SELECT author_id,emoji,title,body FROM reasons WHERE space_id=? AND author_id=?", sid, uid),
         "keepsakes": rows("SELECT author_id,emoji,title,story FROM keepsakes WHERE space_id=?", sid),
         "vault": rows("SELECT question,hint,secret FROM vault_items WHERE space_id=? AND author_id=?", sid, uid),
+        "places": rows("SELECT name,country,lat,lon,kind,note,visited_on,created_at FROM places WHERE space_id=?", sid),
+        "dreams": rows("SELECT title,emoji,category,author_id,created_at,done_at FROM dreams WHERE space_id=?", sid),
+        "journal": rows("SELECT day,body,mood,created_at FROM journal WHERE space_id=? AND author_id=?", sid, uid),
+        "stars": rows("SELECT id,author_id,kind,label,x,y,created_at FROM stars WHERE space_id=?", sid),
+        "mission_done": rows("SELECT week,mission,user_id FROM mission_done WHERE space_id=?", sid),
     }
     mine = cycle.export_data(get_db(), uid)        # فقط داده‌ی چرخه‌ی خودِ درخواست‌دهنده
     if mine:

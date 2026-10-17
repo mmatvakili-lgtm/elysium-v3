@@ -78,6 +78,7 @@ def create_app(overrides=None):
 
     @app.get("/static/<path:p>")
     def static_files(p):
-        return send_from_directory(STATIC, p, max_age=0)
+        mt = "application/manifest+json" if p.endswith(".webmanifest") else None
+        return send_from_directory(STATIC, p, max_age=0, mimetype=mt)
 
     return app

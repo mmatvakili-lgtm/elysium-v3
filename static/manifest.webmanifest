@@ -1,0 +1,25 @@
+{
+ "name": "Elysium",
+ "short_name": "Elysium",
+ "start_url": "/",
+ "scope": "/",
+ "display": "standalone",
+ "background_color": "#050505",
+ "theme_color": "#050505",
+ "lang": "fa",
+ "dir": "rtl",
+ "icons": [
+  {
+   "src": "/static/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any maskable"
+  },
+  {
+   "src": "/static/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  }
+ ]
+}

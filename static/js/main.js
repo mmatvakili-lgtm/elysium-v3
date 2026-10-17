@@ -137,9 +137,11 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) puls
 if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => {
   if (e.data?.type === "navigate") { try { const u = new URL(e.data.url); if (u.origin === location.origin) location.hash = u.hash; } catch {} } else if (e.data?.type === "push") pulse();
 });
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); window.__pwa = e; });
 export { checkSky };
 
 // ---------- راه‌اندازی ----------
 initFx();
+import("./lock.js").then((m) => m.initLock(() => logout()));
 try { setLang(localStorage.getItem("lang") || "fa"); applyTheme(localStorage.getItem("theme") || "ember"); } catch { setLang("fa"); }
 if (!window.__ELYSIUM_BLOCKED) api.get("/api/config").then((c) => { S.config = c; }).catch(() => {}).finally(start);
