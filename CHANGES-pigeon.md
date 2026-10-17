@@ -103,3 +103,11 @@ Side drawer: only `.nav` scrolls; `.brand` and `.side-foot` (user + logout) stay
 - `manage.py set-webhook`: `allowed_updates` now includes `my_chat_member`; registers group command menus (scope all_group_chats). RUN `python manage.py set-webhook` again after deploying.
 - `static/js/v_settings.js`: `tgGroups()` panel on settings/telegram; `strings.js` (`tg_group*`, `ev_tg_group_*`, `e_tg_not_linked`); `app.css` (`.tg-group`); `selfcheck.py` (audit events).
 - tests: `test_bot_groups`, `test_fun_content_parity`; e2e step 12e.
+
+## بازی‌های ربات V2 (دسته‌بندی، کوییز، چیستان، دوز…)
+- `elysium/fun_fa.py` و `elysium/fun_en.py` (جدید): همه‌ی محتوا با ساختار `DATA[نوع][دسته]`؛ افزودن مورد = یک خط به فهرست مناسب در هر دو فایل.
+- `elysium/fun.py`: `CATS`, `CAT_LABEL`, `items()`, `pick(kind, lang, cat=None, seed=None)`.
+- `elysium/bot_games.py` (جدید): دوز (XO، مقابل ربات در چت خصوصی / دونفره در گروه، بدون ذخیره‌ی وضعیت) و سنگ‌کاغذ‌قیچی.
+- `elysium/bot_group.py`: پنل گروه‌بندی‌شده، منوی دسته (`menu:<نوع>`)، `fun:<نوع>:<دسته>`، دکمه‌ی «جواب» (`rv:`)، دستورهای تازه `/quiz /riddle /movie /never /mlt /challenge /fal /xo /rps`، چالش روز در پیام صبحگاهی.
+- `elysium/bot.py`: callbackهای `menu: xo: rps: rv:` به ماژول گروه می‌روند. `manage.py`: منوی دستورهای گروه (برای ثبت: `python manage.py set-webhook`).
+- `tests/test_api.py`: `test_fun_content_parity` به‌روز، `test_bot_games_v2` جدید.

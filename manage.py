@@ -93,10 +93,12 @@ def main():
             nt.tg("setMyCommands", json={"commands": [{"command": a, "description": b} for a, b in cmds], "language_code": lang})
         nt.tg("setMyCommands", json={"commands": [{"command": "menu", "description": "Menu"}, {"command": "counters", "description": "Counters"}]})
         # دستورهای گروه (منوی «/» داخل گروه‌ها)
-        grp = {"fa": [("game", "پنل بازی‌ها"), ("question", "سؤال عمیق"), ("wyr", "ترجیح می‌دی؟"), ("truth", "حقیقت"), ("dare", "جرئت"), ("dateidea", "ایده‌ی قرار"),
-                      ("love", "جمله‌ی عاشقانه"), ("match", "سنجش عشق"), ("days", "روزشمار"), ("daily", "پیام صبحگاهی"), ("link", "اتصال گروه به فضا"), ("help", "راهنما")],
-               "en": [("game", "Games panel"), ("question", "Deep question"), ("wyr", "Would you rather"), ("truth", "Truth"), ("dare", "Dare"), ("dateidea", "Date idea"),
-                      ("love", "Love note"), ("match", "Love meter"), ("days", "Counters"), ("daily", "Morning message"), ("link", "Connect group to space"), ("help", "Help")]}
+        grp = {"fa": [("game", "پنل همه‌ی بازی‌ها"), ("quiz", "کوییز"), ("question", "سؤال"), ("wyr", "ترجیح می‌دی؟"), ("truth", "حقیقت"), ("dare", "جرئت"), ("never", "من تا حالا هرگز"),
+                      ("mlt", "کدوم‌مون بیشتر؟"), ("riddle", "چیستان"), ("movie", "حدس فیلم"), ("xo", "دوز"), ("rps", "سنگ‌کاغذ‌قیچی"), ("fal", "فال امروز"), ("challenge", "چالش روز"),
+                      ("dateidea", "ایده‌ی قرار"), ("love", "جمله‌ی عاشقانه"), ("match", "سنجش عشق"), ("days", "روزشمار"), ("daily", "پیام صبحگاهی"), ("link", "اتصال به فضا"), ("help", "راهنما")],
+               "en": [("game", "All games"), ("quiz", "Quiz"), ("question", "Question"), ("wyr", "Would you rather"), ("truth", "Truth"), ("dare", "Dare"), ("never", "Never have I ever"),
+                      ("mlt", "Most likely to"), ("riddle", "Riddle"), ("movie", "Guess the movie"), ("xo", "Tic-tac-toe"), ("rps", "Rock paper scissors"), ("fal", "Fortune"), ("challenge", "Daily challenge"),
+                      ("dateidea", "Date idea"), ("love", "Love note"), ("match", "Love meter"), ("days", "Counters"), ("daily", "Morning message"), ("link", "Connect to space"), ("help", "Help")]}
         for lang, cmds in grp.items():
             nt.tg("setMyCommands", json={"commands": [{"command": a, "description": b} for a, b in cmds], "language_code": lang, "scope": {"type": "all_group_chats"}})
         nt.tg("setMyCommands", json={"commands": [{"command": a, "description": b} for a, b in grp["en"]], "scope": {"type": "all_group_chats"}})

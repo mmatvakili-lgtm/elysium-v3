@@ -9,24 +9,29 @@ import logging
 
 from .config import Config
 from .db import get_db
-from . import ai, files, fun, notify as nt, security as sec, services, util
+from . import ai, bot_games, files, fun, notify as nt, security as sec, services, util
 from .texts import tr
 
 log = logging.getLogger("elysium.botgroup")
 
 LABEL = {
     "fa": {"question": "❓ سؤال", "wyr": "🤔 ترجیح می‌دی؟", "truth": "🎭 حقیقت", "dare": "🔥 جرئت", "dateidea": "💡 ایده‌ی قرار", "love": "💌 جمله‌ی عاشقانه",
-           "match": "🔮 سنجش عشق", "dice": "🎲 تاس", "another": "🔁 یکی دیگه"},
+           "never": "🙈 من تا حالا هرگز…", "mlt": "👉 کدوم‌مون بیشتر؟", "quiz": "🧠 کوییز", "riddle": "🧩 چیستان", "movie": "🎬 حدس فیلم",
+           "challenge": "🎯 چالش روز", "fal": "🔮 فال امروز", "match": "💘 سنجش عشق", "dice": "🎲 تاس", "xo": "⭕ دوز", "rps": "✂️ سنگ‌کاغذ‌قیچی",
+           "another": "🔁 یکی دیگه", "cats": "📂 دسته‌ها", "random": "🎲 تصادفی", "answer": "🔎 جواب", "back": "⬅️ بازی‌ها"},
     "en": {"question": "❓ Question", "wyr": "🤔 Would you rather", "truth": "🎭 Truth", "dare": "🔥 Dare", "dateidea": "💡 Date idea", "love": "💌 Love note",
-           "match": "🔮 Love meter", "dice": "🎲 Dice", "another": "🔁 Another"},
+           "never": "🙈 Never have I ever", "mlt": "👉 Most likely to", "quiz": "🧠 Quiz", "riddle": "🧩 Riddle", "movie": "🎬 Guess the movie",
+           "challenge": "🎯 Daily challenge", "fal": "🔮 Fortune", "match": "💘 Love meter", "dice": "🎲 Dice", "xo": "⭕ Tic-tac-toe", "rps": "✂️ Rock paper scissors",
+           "another": "🔁 Another", "cats": "📂 Categories", "random": "🎲 Random", "answer": "🔎 Answer", "back": "⬅️ Games"},
 }
 G = {
     "fa": {
         "welcome": ("سلام! من ربات Elysium هستم. 🌙\nبازی، سؤال، ایده‌ی قرار و جمله‌ی عاشقانه برای همه‌ی گروه دارم: /game\n\n"
                     "اگه یکی از اعضای یه فضای Elysium اینجاست، با /link گروه رو به فضاش وصل کنه تا روزشمار، خاطره، آهنگ و پیام صبحگاهی هم فعال بشه."),
         "welcome_linked": "سلام! گروه به فضای «{space}» وصل شد. 🌙\nبازی‌ها: /game\nروزشمار: /days\nپیام صبحگاهی: /daily\nراهنما: /help\nقطع اتصال: /unlink",
-        "help_free": ("🌙 دستورها (برای همه):\n/game — پنل بازی‌ها\n/question — سؤال عمیق\n/wyr — نظرسنجی «ترجیح می‌دی؟»\n/truth — حقیقت\n/dare — جرئت\n"
-                      "/dateidea — ایده‌ی قرار\n/love — جمله‌ی عاشقانه\n/match — سنجش عشق امروز\n/dice — تاس\n/poll سؤال | گزینه۱ | گزینه۲ — نظرسنجی\n\n"
+        "help_free": ("🌙 دستورها (برای همه):\n/game — پنل همه‌ی بازی‌ها\n\n💬 گفت‌وگو: /question /wyr /truth /dare /never /mlt\n"
+                      "🧠 مسابقه: /quiz /riddle /movie\n🎮 بازی: /xo (دوز) /rps (سنگ‌کاغذ‌قیچی) /dice\n✨ سرگرمی: /fal /challenge /love /dateidea /match\n"
+                      "/poll سؤال | گزینه۱ | گزینه۲ — نظرسنجی\n\nبعضی دستورها دسته می‌پذیرن؛ مثلاً /question deep یا /quiz iran\n\n"
                       "برای وصل‌کردن گروه به فضای Elysium: /link"),
         "help_member": ("\n\n🌌 ویژه‌ی اعضای فضا:\n/days — روزشمار\n/couple — وضعیت فضا\n/reason — یکی از دلیل‌های شیشه\n/memory — یه خاطره\n/song — یه آهنگ\n"
                         "/ask سؤال — پرسیدن از هوش مصنوعی\n/daily — پیام صبحگاهی روشن/خاموش\n/lang — زبان گروه\n/unlink — قطع اتصال"),
@@ -50,15 +55,18 @@ G = {
         "game_title": "🎮 چی بازی کنیم؟", "wyr_q": "ترجیح می‌دی؟ 🤔",
         "match": "🔮 سنجش عشق امروز\n{bar} {pct}٪\n{text}",
         "daily_head": "🌅 صبح بخیر! «{space}»", "daily_today": "🎉 امروز:", "daily_next": "⏳ نزدیک‌ترین:", "daily_q": "❓ سؤال امروز:",
-        "rate": "کمی آروم‌تر. ⏳",
+        "rate": "کمی آروم‌تر. ⏳", "pick_cat": "{game}\nیه دسته انتخاب کن:", "never_q": "🙈 {text}\n(من کردم / من هرگز)", "never_yes": "🙋 من کردم", "never_no": "😇 من هرگز",
+        "mlt_both": "👥 هر دو", "mlt_me": "🙋 من", "mlt_you": "🫵 تو", "movie_q": "🎬 این ایموجی‌ها کدوم فیلمه؟\n\n{emoji}", "riddle_q": "🧩 {text}",
+        "fal_title": "🔮 فال امروز (برای سرگرمی)", "daily_c": "🎯 چالش امروز:", "no_cat": "این دسته وجود نداره.",
         "ev_today": "🎉 امروز {title} است!", "ev_left": "🔸 {days} روز مانده تا {title}", "ev_anniv_today": "🎉 امروز سالگرد {title} است ({years} ساله)!",
     },
     "en": {
         "welcome": ("Hi! I'm the Elysium bot. 🌙\nI have games, questions, date ideas and love notes for the whole group: /game\n\n"
                     "If a member of an Elysium space is here, they can send /link to connect this group to their space (counters, memories, songs and a morning message)."),
         "welcome_linked": "Hi! This group is now connected to “{space}”. 🌙\nGames: /game\nCounters: /days\nMorning message: /daily\nHelp: /help\nDisconnect: /unlink",
-        "help_free": ("🌙 Commands (for everyone):\n/game — games panel\n/question — a deep question\n/wyr — a “would you rather” poll\n/truth — truth\n/dare — dare\n"
-                      "/dateidea — date idea\n/love — a love note\n/match — today's love meter\n/dice — dice\n/poll question | option1 | option2 — a poll\n\n"
+        "help_free": ("🌙 Commands (for everyone):\n/game — all games panel\n\n💬 Talk: /question /wyr /truth /dare /never /mlt\n"
+                      "🧠 Contests: /quiz /riddle /movie\n🎮 Games: /xo (tic-tac-toe) /rps (rock-paper-scissors) /dice\n✨ Fun: /fal /challenge /love /dateidea /match\n"
+                      "/poll question | option1 | option2 — a poll\n\nSome commands take a category, e.g. /question deep or /quiz iran\n\n"
                       "To connect this group to your Elysium space: /link"),
         "help_member": ("\n\n🌌 For space members:\n/days — counters\n/couple — space status\n/reason — one of the jar's reasons\n/memory — a memory\n/song — a song\n"
                         "/ask question — ask the AI\n/daily — morning message on/off\n/lang — group language\n/unlink — disconnect"),
@@ -82,11 +90,14 @@ G = {
         "game_title": "🎮 What shall we play?", "wyr_q": "Would you rather? 🤔",
         "match": "🔮 Today's love meter\n{bar} {pct}%\n{text}",
         "daily_head": "🌅 Good morning! “{space}”", "daily_today": "🎉 Today:", "daily_next": "⏳ Coming up:", "daily_q": "❓ Question of the day:",
-        "rate": "Slow down a little. ⏳",
+        "rate": "Slow down a little. ⏳", "pick_cat": "{game}\nPick a category:", "never_q": "🙈 {text}\n(I have / I never)", "never_yes": "🙋 I have", "never_no": "😇 Never",
+        "mlt_both": "👥 Both", "mlt_me": "🙋 Me", "mlt_you": "🫵 You", "movie_q": "🎬 Which movie is this?\n\n{emoji}", "riddle_q": "🧩 {text}",
+        "fal_title": "🔮 Today's fortune (just for fun)", "daily_c": "🎯 Today's challenge:", "no_cat": "No such category.",
         "ev_today": "🎉 Today is {title}!", "ev_left": "🔸 {days} day(s) until {title}", "ev_anniv_today": "🎉 Today is the anniversary of {title} ({years} years)!",
     },
 }
-GAMES = ("question", "wyr", "truth", "dare", "dateidea", "love")
+GAMES = ("question", "wyr", "truth", "dare", "never", "mlt", "quiz", "riddle", "movie", "challenge", "dateidea", "love", "fal", "match", "dice", "xo", "rps")
+CB_PREFIXES = ("fun:", "menu:", "xo:", "rps:", "rv:")
 DICE = ("🎲", "🎯", "🏀", "⚽", "🎳", "🎰")
 
 
@@ -146,21 +157,99 @@ def _need_member(ctx):
 
 
 # ---------------------------------------------------------------- محتوای بازی
-def _fun_markup(lang, kind):
-    return {"inline_keyboard": [[{"text": LABEL[lang]["another"], "callback_data": f"fun:{kind}"}]]}
+def _fun_markup(lang, kind, cat=None, idx=None):
+    L = LABEL[lang]
+    tag = f"{kind}:{cat}" if cat else kind
+    row = [{"text": L["another"], "callback_data": f"fun:{tag}"}]
+    if kind in fun.CATS:
+        row.append({"text": L["cats"], "callback_data": f"menu:{kind}"})
+    rows = [row]
+    if idx is not None:
+        rows.insert(0, [{"text": L["answer"], "callback_data": f"rv:{kind}:{idx}"}])
+    return {"inline_keyboard": rows}
 
 
-def send_fun(ctx, kind):
-    lang = ctx["lang"]
+def _names(ctx, arg):
+    """نام‌ها برای «کدوم‌مون»: آرگومان، وگرنه اعضای فضا، وگرنه گزینه‌های عمومی"""
+    parts = [util.clean(p, 40) for p in arg.replace("،", "|").replace(",", "|").split("|")]
+    parts = [p for p in parts if p]
+    if len(parts) >= 2:
+        return parts[:10]
+    if ctx["space_id"]:
+        ms = [m["display_name"] for m in services.members(ctx["db"], ctx["space_id"])]
+        if len(ms) >= 2:
+            return [util.clean(m, 40) for m in ms[:10]]
+    g = G[ctx["lang"]]
+    return [g["mlt_me"], g["mlt_you"], g["mlt_both"]]
+
+
+def _shuffled(options, correct):
+    import random
+    order = list(range(len(options))); random.shuffle(order)
+    return [options[i] for i in order], order.index(correct)
+
+
+def send_fun(ctx, kind, cat=None, arg=""):
+    lang, cid = ctx["lang"], ctx["chat_id"]
     if kind == "wyr":
-        a, b = fun.pick("wyr", lang)
-        return nt.tg("sendPoll", json={"chat_id": ctx["chat_id"], "question": gt(lang, "wyr_q"), "options": [a[:100], b[:100]], "is_anonymous": False})
+        a, b = fun.pick("wyr", lang, cat)
+        return nt.tg("sendPoll", json={"chat_id": cid, "question": gt(lang, "wyr_q"), "options": [a[:100], b[:100]], "is_anonymous": False})
+    if kind == "never":
+        text = fun.pick("never", lang, cat)
+        g = G[lang]
+        return nt.tg("sendPoll", json={"chat_id": cid, "question": text[:300], "options": [g["never_yes"], g["never_no"]], "is_anonymous": False})
+    if kind == "mlt":
+        return nt.tg("sendPoll", json={"chat_id": cid, "question": fun.pick("mlt", lang)[:300], "options": [n[:100] for n in _names(ctx, arg)], "is_anonymous": False})
+    if kind == "quiz":
+        q, opts, ok, why = fun.pick("quiz", lang, cat)
+        opts, ok = _shuffled(opts, ok)
+        return nt.tg("sendPoll", json={"chat_id": cid, "question": q[:300], "options": [o[:100] for o in opts], "type": "quiz", "correct_option_id": ok,
+                                       "explanation": why[:200], "is_anonymous": False})
     if kind == "match":
         return send_match(ctx)
     if kind == "dice":
-        return nt.tg("sendDice", json={"chat_id": ctx["chat_id"], "emoji": "🎲"})
-    text = fun.pick(kind, lang)
-    return _raw(ctx, f"{LABEL[lang][kind]}\n\n{text}", _fun_markup(lang, kind))
+        return nt.tg("sendDice", json={"chat_id": cid, "emoji": "🎲"})
+    if kind == "xo":
+        return bot_games.send_xo(cid, lang, ctx["private"])
+    if kind == "rps":
+        return bot_games.send_rps(cid, lang)
+    if kind in ("riddle", "movie"):
+        lst = fun.items(kind, lang)
+        i = __import__("random").randrange(len(lst))
+        q, _a = lst[i]
+        text = gt(lang, "riddle_q", text=q) if kind == "riddle" else gt(lang, "movie_q", emoji=q)
+        return _raw(ctx, text, _fun_markup(lang, kind, idx=i))
+    if kind == "fal":
+        return _raw(ctx, f"{gt(lang, 'fal_title')}\n\n{fun.pick('fal', lang)}", _fun_markup(lang, kind))
+    if kind == "challenge":
+        return _raw(ctx, f"{LABEL[lang][kind]}\n\n{fun.pick('challenge', lang)}", _fun_markup(lang, kind))
+    text = fun.pick(kind, lang, cat)
+    return _raw(ctx, f"{LABEL[lang][kind]}\n\n{text}", _fun_markup(lang, kind, cat))
+
+
+def send_cat_menu(ctx, kind):
+    lang = ctx["lang"]
+    cats = fun.CATS[kind]
+    btns = [{"text": fun.CAT_LABEL[lang][c], "callback_data": f"fun:{kind}:{c}"} for c in cats]
+    rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
+    rows.append([{"text": LABEL[lang]["random"], "callback_data": f"fun:{kind}"}, {"text": LABEL[lang]["back"], "callback_data": "menu:all"}])
+    return _raw(ctx, gt(lang, "pick_cat", game=LABEL[lang][kind]), {"inline_keyboard": rows})
+
+
+def reveal(db, cq, lang):
+    """جواب چیستان/فیلم؛ پیام را ویرایش می‌کند"""
+    _, _, rest = (cq.get("data") or "").partition(":")
+    kind, _, idx = rest.partition(":")
+    msg = cq.get("message") or {}
+    if kind not in ("riddle", "movie") or not idx.isdigit():
+        return
+    lst = fun.items(kind, lang)
+    if int(idx) >= len(lst):
+        return
+    q, a = lst[int(idx)]
+    head = gt(lang, "riddle_q", text=q) if kind == "riddle" else gt(lang, "movie_q", emoji=q)
+    nt.tg("editMessageText", json={"chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg.get("message_id"), "text": f"{head}\n\n✅ {a}",
+                                    "reply_markup": _fun_markup(lang, kind)})
 
 
 def send_match(ctx):
@@ -173,10 +262,16 @@ def send_match(ctx):
     return say(ctx, "match", bar=bar, pct=pct_txt, text=fun.meter_text(pct, lang))
 
 
+PANEL = (("question", "wyr"), ("truth", "dare"), ("never", "mlt"), ("quiz", "movie"), ("riddle", "challenge"), ("dateidea", "love"), ("fal", "match"), ("xo", "rps", "dice"))
+
+
+def _panel_markup(lang):
+    L = LABEL[lang]
+    return {"inline_keyboard": [[{"text": L[k], "callback_data": f"menu:{k}" if k in fun.CATS else f"fun:{k}"} for k in row] for row in PANEL]}
+
+
 def send_game_panel(ctx):
-    lang, L = ctx["lang"], LABEL[ctx["lang"]]
-    rows = [[{"text": L[k], "callback_data": f"fun:{k}"} for k in pair] for pair in (("question", "wyr"), ("truth", "dare"), ("dateidea", "love"), ("match", "dice"))]
-    return say(ctx, "game_title", {"inline_keyboard": rows})
+    return say(ctx, "game_title", _panel_markup(ctx["lang"]))
 
 
 # ---------------------------------------------------------------- اتصال گروه به فضا
@@ -355,7 +450,9 @@ def cmd_dice(ctx, arg):
     nt.tg("sendDice", json={"chat_id": ctx["chat_id"], "emoji": emo})
 
 
-FUN_CMDS = {"/question": "question", "/wyr": "wyr", "/truth": "truth", "/dare": "dare", "/dateidea": "dateidea", "/love": "love", "/match": "match"}
+FUN_CMDS = {"/question": "question", "/wyr": "wyr", "/truth": "truth", "/dare": "dare", "/dateidea": "dateidea", "/love": "love", "/match": "match", "/never": "never",
+            "/mlt": "mlt", "/quiz": "quiz", "/riddle": "riddle", "/movie": "movie", "/challenge": "challenge", "/fal": "fal", "/xo": "xo", "/rps": "rps"}
+PRIVATE_CMDS = set(FUN_CMDS) | {"/game", "/dice", "/poll", "/ask", "/days", "/couple"}
 CMDS = {"/start": cmd_start, "/help": cmd_help, "/link": cmd_link, "/unlink": cmd_unlink, "/daily": cmd_daily, "/lang": cmd_lang, "/days": cmd_days,
         "/couple": cmd_couple, "/reason": cmd_reason, "/memory": cmd_memory, "/song": cmd_song, "/ask": cmd_ask, "/poll": cmd_poll, "/dice": cmd_dice,
         "/game": lambda ctx, arg: send_game_panel(ctx)}
@@ -375,7 +472,9 @@ def parse_command(text):
 def run_command(ctx, cmd, arg):
     """True اگر فرمان این ماژول بود"""
     if cmd in FUN_CMDS:
-        send_fun(ctx, FUN_CMDS[cmd])
+        kind = FUN_CMDS[cmd]
+        cat = arg.strip().lower() if arg.strip().lower() in fun.CATS.get(kind, ()) else None
+        send_fun(ctx, kind, cat, arg)
         return True
     fn = CMDS.get(cmd)
     if not fn:
@@ -402,7 +501,7 @@ def on_group_message(db, msg):
 def on_private_fun(db, msg, user):
     """دستورهای سرگرمی در چت خصوصی؛ True اگر مصرف شد. فقط فرمان‌هایی که با دستورهای فعلی ربات تداخل ندارند."""
     parsed = parse_command(msg.get("text") or "")
-    if not parsed or parsed[0] not in set(FUN_CMDS) | {"/game", "/dice", "/poll", "/ask", "/days", "/couple"}:
+    if not parsed or parsed[0] not in PRIVATE_CMDS:
         return False
     ctx = _ctx(db, msg["chat"], msg.get("from"))
     return run_command(ctx, *parsed)
@@ -413,11 +512,27 @@ def on_callback(db, cq):
     chat = msg.get("chat") or {}
     nt.tg("answerCallbackQuery", json={"callback_query_id": cq["id"]})
     kind, _, what = (cq.get("data") or "").partition(":")
-    if kind != "fun" or what not in set(GAMES) | {"match", "dice"} or not chat:
+    if kind not in ("fun", "menu", "xo", "rps", "rv") or not chat:
         return
-    if not sec.hit(f"tgg:{chat['id']}", 40, 60):
+    if not sec.hit(f"tgg:{chat['id']}", 60, 60):
         return
-    send_fun(_ctx(db, chat, cq.get("from")), what)
+    ctx = _ctx(db, chat, cq.get("from"))
+    if kind == "xo":
+        return bot_games.on_xo(cq, ctx["lang"], ctx["private"])
+    if kind == "rps":
+        return bot_games.on_rps(cq, ctx["lang"])
+    if kind == "rv":
+        return reveal(db, cq, ctx["lang"])
+    game, _, cat = what.partition(":")
+    if kind == "menu":
+        if game == "all":
+            return say(ctx, "game_title", _panel_markup(ctx["lang"]))
+        if game in fun.CATS:
+            return send_cat_menu(ctx, game)
+        return
+    if game not in GAMES or (cat and cat not in fun.CATS.get(game, ())):
+        return
+    send_fun(ctx, game, cat or None)
 
 
 def on_membership(db, upd):
@@ -460,7 +575,8 @@ def daily_posts(db):
                 lines += ["", gt(lang, "daily_today")] + todays
             if nexts:
                 lines += ["", gt(lang, "daily_next")] + nexts
-            lines += ["", gt(lang, "daily_q"), fun.pick("question", lang, seed=f"{gr['chat_id']}:{today}")]
+            lines += ["", gt(lang, "daily_q"), fun.pick("question", lang, seed=f"{gr['chat_id']}:{today}"),
+                      "", gt(lang, "daily_c"), fun.pick("challenge", lang, seed=f"c{gr['chat_id']}:{today}")]
             res = nt.send_text(gr["chat_id"], "\n".join(lines), _fun_markup(lang, "question"))
             db.execute("UPDATE tg_groups SET last_daily=? WHERE chat_id=?", (today, gr["chat_id"]))
             if res.get("ok") is False and res.get("error_code") in (400, 403):      # ربات از گروه حذف شده

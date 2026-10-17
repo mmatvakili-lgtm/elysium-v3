@@ -653,14 +653,73 @@ class T(unittest.TestCase):
             self.assertEqual(outsider.post("/api/ai/chat", {"text": "hi"}).status_code, 409)
 
     def test_fun_content_parity(self):
-        from elysium import fun, bot_group
-        for kind, bank in fun.BANK.items():
-            self.assertTrue(len(bank["fa"]) >= 10 and len(bank["en"]) >= 10, kind)
-        for a, b in fun.WYR["fa"] + fun.WYR["en"]:
-            self.assertTrue(a and b and len(a) <= 100 and len(b) <= 100)
+        from elysium import fun, bot_group, bot_games
+        self.assertEqual(set(fun.DB["fa"]), set(fun.DB["en"]))
+        for lang in ("fa", "en"):
+            for kind, data in fun.DB[lang].items():
+                if isinstance(data, dict):
+                    self.assertEqual(set(data), set(fun.DB["fa"][kind]), (lang, kind))
+                    for c, lst in data.items():
+                        self.assertTrue(len(lst) >= 4 and c in fun.CAT_LABEL[lang], (lang, kind, c))
+                else:
+                    self.assertTrue(len(data) >= 10, (lang, kind))
+            for a, b in [x for v in fun.DB[lang]["wyr"].values() for x in v]:
+                self.assertTrue(a and b and len(a) <= 100 and len(b) <= 100)
+            for q, opts, ok, why in fun.items("quiz", lang):
+                self.assertTrue(2 <= len(opts) <= 10 and 0 <= ok < len(opts) and len(why) <= 200 and all(len(o) <= 100 for o in opts))
+            for kind in ("riddle", "movie"):
+                self.assertTrue(all(len(x) == 2 and x[0] and x[1] for x in fun.items(kind, lang)))
         self.assertEqual(set(bot_group.G["fa"]), set(bot_group.G["en"]))
+        self.assertEqual(set(bot_group.LABEL["fa"]), set(bot_group.LABEL["en"]))
         self.assertEqual(fun.pick("question", "fa", seed="x"), fun.pick("question", "fa", seed="x"))     # انتخاب روزانه ثابت است
         self.assertTrue(55 <= fun.love_meter("s") <= 100 and fun.meter_text(100, "en") and fun.meter_text(0, "fa"))
+        self.assertEqual(bot_games.winner("XXXOO...."), "X")
+        self.assertEqual(bot_games.winner("XOXXOOOXX"), "draw")
+
+    def _bump(self):
+        self._uid[0] += 1
+        return self._uid[0]
+
+    def test_bot_games_v2(self):
+        Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
+        sent = lambda m="sendMessage": [o[1] for o in nt.OUTBOX if o[0] == m]
+        G2 = -1002002
+        cb = lambda data, chat=G2, ctype="supergroup": {"update_id": self._bump(), "callback_query": {"id": "c", "from": {"id": 7001, "first_name": "Ali"},
+              "message": {"chat": {"id": chat, "type": ctype}, "message_id": 9}, "data": data}}
+        for cmd in ("/quiz", "/quiz iran", "/never", "/mlt", "/mlt Ali | Sara"):
+            nt.OUTBOX.clear(); self._tg(self._gmsg(G2, 7001, cmd))
+            p = sent("sendPoll")[0]
+            self.assertTrue(2 <= len(p["options"]) <= 10)
+        nt.OUTBOX.clear(); self._tg(self._gmsg(G2, 7001, "/quiz"))
+        p = sent("sendPoll")[0]; self.assertEqual(p["type"], "quiz"); self.assertTrue(0 <= p["correct_option_id"] < len(p["options"]))
+        for cmd in ("/riddle", "/movie"):
+            nt.OUTBOX.clear(); self._tg(self._gmsg(G2, 7001, cmd))
+            m = sent()[0]; btn = m["reply_markup"]["inline_keyboard"][0][0]["callback_data"]
+            self.assertTrue(btn.startswith("rv:"))
+            nt.OUTBOX.clear(); self._tg(cb(btn))
+            self.assertIn("✅", sent("editMessageText")[0]["text"])
+        for cmd in ("/fal", "/challenge", "/question deep"):
+            nt.OUTBOX.clear(); self._tg(self._gmsg(G2, 7001, cmd)); self.assertTrue(sent())
+        # پنل و منوی دسته
+        nt.OUTBOX.clear(); self._tg(self._gmsg(G2, 7001, "/game"))
+        datas = [b["callback_data"] for row in sent()[0]["reply_markup"]["inline_keyboard"] for b in row]
+        self.assertIn("menu:question", datas); self.assertIn("menu:quiz", datas); self.assertIn("fun:riddle", datas)
+        nt.OUTBOX.clear(); self._tg(cb("menu:question"))
+        self.assertTrue(any(b["callback_data"] == "fun:question:deep" for row in sent()[0]["reply_markup"]["inline_keyboard"] for b in row))
+        nt.OUTBOX.clear(); self._tg(cb("fun:question:deep")); self.assertTrue(sent())
+        nt.OUTBOX.clear(); self._tg(cb("fun:question:bogus")); self.assertEqual(sent(), [])
+        nt.OUTBOX.clear(); self._tg(cb("menu:all")); self.assertTrue(sent())
+        # دوز: خصوصی (مقابل ربات) و گروهی
+        nt.OUTBOX.clear(); self._tg(cb("xo:b:.........:4", 7001, "private"))
+        e = sent("editMessageText")[0]; self.assertIn("⭕", "".join(b["text"] for r in e["reply_markup"]["inline_keyboard"] for b in r))
+        nt.OUTBOX.clear(); self._tg(cb("xo:p:.........:0"))
+        self.assertEqual(sent("editMessageText")[0]["reply_markup"]["inline_keyboard"][0][0]["text"], "❌")
+        nt.OUTBOX.clear(); self._tg(cb("xo:p:XX.OO....:2"))
+        self.assertIn("🏆", sent("editMessageText")[0]["text"])
+        nt.OUTBOX.clear(); self._tg(cb("xo:p:XXXOO....:5")); self.assertEqual(sent("editMessageText"), [])        # بازی تمام‌شده
+        nt.OUTBOX.clear(); self._tg(cb("xo:b:ZZZ:1")); self.assertEqual(nt.OUTBOX and sent("editMessageText"), [] if nt.OUTBOX else [])
+        nt.OUTBOX.clear(); self._tg(cb("rps:r")); self.assertIn("🆚", sent()[0]["text"])
+        nt.OUTBOX.clear(); self._tg(self._gmsg(G2, 7001, "/xo")); self.assertEqual(len(sent()[0]["reply_markup"]["inline_keyboard"]), 3)
 
     def _gmsg(self, chat, sender, text, ctype="supergroup"):
         self._uid[0] += 1

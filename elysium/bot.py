@@ -119,7 +119,7 @@ def handle_update(update):
         return bot_group.on_membership(db, update["my_chat_member"])
     if "callback_query" in update:
         cq = update["callback_query"]
-        if (cq.get("message") or {}).get("chat", {}).get("type") in ("group", "supergroup") or (cq.get("data") or "").startswith("fun:"):
+        if (cq.get("message") or {}).get("chat", {}).get("type") in ("group", "supergroup") or (cq.get("data") or "").startswith(bot_group.CB_PREFIXES):
             return bot_group.on_callback(db, cq)            # دکمه‌های گروه و بازی‌ها
         return on_callback(db, cq)
     msg = update.get("message")
