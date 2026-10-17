@@ -50,7 +50,7 @@ def watch(page, who):
 
 
 def register(page, user, name, invite=None):
-    page.goto(BASE); page.wait_for_selector(".auth")
+    page.goto(BASE); page.wait_for_selector(".ld-hero"); page.locator(".ld-hero .ld-btn").first.click(); page.wait_for_selector(".auth")
     page.get_by_role("tab", name="ثبت‌نام").click()
     i = page.locator("form input")
     i.nth(0).fill(name); i.nth(1).fill(user); i.nth(2).fill(PW)
@@ -395,12 +395,23 @@ def main():
         A.goto(BASE + "/#/settings/security"); A.wait_for_selector(".panel", timeout=8000)
         A.locator(".row.spread", has_text="قفل برنامه").locator(".btn.danger").click(); time.sleep(.5)
 
+        print("12j) landing page")
+        L = mk(390, 800, True); L.goto(BASE); L.wait_for_selector(".ld-hero"); time.sleep(3.2)
+        check("landing: headline, map canvas, bento tiles", L.locator(".ld h1").count() == 1 and L.locator(".ld-map").count() == 1 and L.locator(".ld-tile").count() == 6)
+        check("landing: no horizontal scroll on mobile", L.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"))
+        L.screenshot(path="/tmp/ld_mobile.png"); L.locator(".ld-sec").first.scroll_into_view_if_needed()
+        D = mk(1280, 800); D.goto(BASE); D.wait_for_selector(".ld-hero"); time.sleep(3.2); D.screenshot(path="/tmp/ld_desktop.png")
+        D.locator(".ld-top .btn.ghost").first.click(); time.sleep(.6)
+        check("landing: language toggle switches to English", "Two people" in D.inner_text(".ld h1"))
+        D.get_by_role("button", name="Create your shared space").first.click(); D.wait_for_selector(".auth")
+        check("landing CTA opens register tab", D.locator('.auth-tabs [aria-selected=true]').first.inner_text().strip() in ("ثبت‌نام", "Register", "Sign up", "Create account"))
+
         print("13) 2FA, logout/login, English")
         A.goto(BASE + "/#/settings/security"); A.wait_for_selector(".panel"); A.locator(".row.spread", has_text="تأیید دومرحله‌ای").get_by_role("button", name="فعال‌سازی").click()
         A.locator(".sheet input[type=password]").fill(PW); A.locator(".sheet .btn", has_text="تأیید").click(); A.wait_for_selector(".codebox")
         check("2FA key shown", len(A.locator(".codebox").first.inner_text()) >= 16)
         A.keyboard.press("Escape")
-        A.locator(".side-foot .icon-btn").click(); A.locator(".sheet .btn", has_text="تأیید").click(); A.wait_for_selector(".auth")
+        A.locator(".side-foot .icon-btn").click(); A.locator(".sheet .btn", has_text="تأیید").click(); A.wait_for_selector(".ld-hero"); A.locator(".ld-hero .ld-btn.ghost").first.click(); A.wait_for_selector(".auth")
         inp = A.locator("form input"); inp.nth(0).fill("amir_t"); inp.nth(1).fill(PW); A.locator("form button[type=submit]").click()
         A.wait_for_selector(".sky canvas"); check("logout and login again", True)
         A.locator(".top-bar .menu-wrap .icon-btn").click(); time.sleep(.6); A.locator(".menu-pop button", has_text="English").click(); A.wait_for_selector("html[dir=ltr]", timeout=8000)

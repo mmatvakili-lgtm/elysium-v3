@@ -156,3 +156,8 @@ Side drawer: only `.nav` scrolls; `.brand` and `.side-foot` (user + logout) stay
 - `elysium/bot_quick.py` (جدید): `/dream`, `/journal` (به یادداشت امروز اضافه می‌کند)، `/star`، `/missions` (دکمه‌های `ms:<n>`)، `/duo` (سؤال روزانه؛ جواب هر نفر تا وقتی هر دو جواب ندهند دیده نمی‌شود)، `/tip` (با Gemini اگر فعال باشد، وگرنه ایده‌ی قرار)، `weekly_summary` (یکشنبه بعد از ۱۸ به وقت فضا، فقط شمارش، یک بار در هفته).
 - اتصال‌ها: `elysium/bot.py` (`on_message`: قبل از `bot_group.on_private_fun`؛ حالت `duo`؛ `handle_update`: پیشوند `ms:`)، `elysium/jobs.py` (گام `weekly`)، `manage.py` (منوی فرمان‌ها؛ بعد از pull یک بار `python manage.py set-webhook`)، `elysium/texts.py` (کلیدهای `q_*`, `ms_*`, `duo_*`, `tip_*`, `wk_*`, `n_duo`).
 - تست: `test_bot_quick_duo_weekly`.
+
+## صفحه‌ی معرفی (لندینگ)
+- `static/js/landing.js` (جدید): قهرمان صفحه نقشه‌ی نقطه‌ای جهان با نامه‌ی در پرواز بین دو شهر (از `worldmask.js` و `slerp`)؛ بخش‌ها: ویژگی‌ها (شبکه‌ی نامتقارن)، ربات تلگرام (گفت‌وگوی نمونه)، حریم خصوصی، دعوت پایانی با آسمان ستاره‌ای. دوزبانه (کلیدهای `ld_*`) و `prefers-reduced-motion` رعایت می‌شود.
+- `static/js/main.js` (`showAuth`): بازدیدکننده‌ی بدون حساب با آدرس خالی یا `#/welcome` اول لندینگ را می‌بیند؛ لینک دعوت (`#/join/…`) مستقیم به ثبت‌نام می‌رود. `static/js/auth.js`: `renderAuth(root, onDone, mode)` برای باز شدن مستقیم ثبت‌نام/ورود.
+- استایل `.ld-*` در انتهای `static/app.css`؛ تست e2e گام 12j.

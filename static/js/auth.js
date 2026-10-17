@@ -42,8 +42,8 @@ function art() {
   return svg;
 }
 
-export function renderAuth(root, onDone) {
-  let mode = "login", need2fa = false;
+export function renderAuth(root, onDone, mode0 = "login") {
+  let mode = mode0 === "register" && S.config.registration_open !== false ? "register" : "login", need2fa = false;
   const box = h("div", { class: "auth-box" });
   const draw = () => { box.replaceChildren(mode === "login" ? loginForm() : registerForm()); };
 
@@ -122,7 +122,7 @@ export function renderAuth(root, onDone) {
   root.replaceChildren(h("div", { class: "auth" },
     h("div", { class: "auth-art" }, artCanvas, h("p", { class: "glowtext" }, t("art_line"))),
     h("div", { class: "auth-form" }, box,
-      h("button", { class: "btn ghost small", style: { "margin-block-start": "28px" }, onclick: () => { setLang(lang() === "fa" ? "en" : "fa"); renderAuth(root, onDone); } }, lang() === "fa" ? "English" : "فارسی"))));
+      h("button", { class: "btn ghost small", style: { "margin-block-start": "28px" }, onclick: () => { setLang(lang() === "fa" ? "en" : "fa"); renderAuth(root, onDone, mode); } }, lang() === "fa" ? "English" : "فارسی"))));
   requestAnimationFrame(() => { stopArt = startOrbit(artCanvas, () => ({ together: true, hasPartner: true, colors: [COLORS[0], COLORS[1]] })); });
 }
 

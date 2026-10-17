@@ -46,7 +46,17 @@ function serverMissing() {
     h("pre", { class: "ltr", style: { background: "rgba(0,0,0,.3)", padding: "12px", "border-radius": "12px", overflow: "auto" } }, "python manage.py run"),
     h("button", { class: "btn", onclick: start }, t("retry"))));
 }
-function showAuth() { document.title = "Elysium"; shell = null; aiChat?.unmount(); renderAuth(root, start); }
+let landingDone = false;
+function showAuth() {
+  document.title = "Elysium"; shell = null; aiChat?.unmount();
+  const hs = location.hash.replace(/^#\/?/, "");
+  if (!landingDone && (hs === "" || hs === "welcome")) {                  // بازدیدکننده‌ی تازه اول معرفی را می‌بیند؛ لینک دعوت (#/join/…) مستقیم به ثبت‌نام می‌رود
+    import("./landing.js").then((m) => m.renderLanding(root, { onEnter: (mode) => { landingDone = true; m.stopLanding(); location.hash = ""; renderAuth(root, start, mode); } })).catch(() => renderAuth(root, start));
+    return;
+  }
+  import("./landing.js").then((m) => m.stopLanding()).catch(() => {});
+  renderAuth(root, start);
+}
 
 export async function start() {
   root.replaceChildren(spinner());
@@ -67,7 +77,7 @@ export async function start() {
   route(); startTimers(); nightOwl(S.user);
 }
 async function confirmLogout() { if (await confirmBox(t("logout_q"), { danger: false })) logout(); }
-export async function logout() { try { await api.post("/api/logout"); } catch {} stopTimers(); rainOverlay(null); S.csrf = ""; location.hash = ""; showAuth(); }
+export async function logout() { try { await api.post("/api/logout"); } catch {} landingDone = false; stopTimers(); rainOverlay(null); S.csrf = ""; location.hash = ""; showAuth(); }
 export const reload = start;
 export function changeTheme(id) { applyTheme(id); S.user.theme = id; api.patch("/api/profile", { theme: id }).catch(() => {}); }
 async function switchLang() { const l = lang() === "fa" ? "en" : "fa"; try { await api.patch("/api/profile", { lang: l }); } catch {} setLang(l); start(); }
