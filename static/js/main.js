@@ -8,7 +8,6 @@ import { initFx, refreshPalette, reveal, rainOverlay } from "./fx.js";
 import { createShell, labelFor } from "./nav.js";
 import { easterEgg, keyReward, nightOwl } from "./rituals.js";
 import { setAssets } from "./sfx.js";
-import { overlay as constellationOverlay } from "./constellation.js";
 import { sfx, vibrate } from "./sfx.js";
 
 const VIEWS = {
@@ -16,7 +15,8 @@ const VIEWS = {
   time: () => import("./v_time.js"), music: () => import("./v_music.js"), vault: () => import("./v_vault.js"),
   keepsakes: () => import("./v_keepsakes.js"), moments: () => import("./v_moments.js"), settings: () => import("./v_settings.js"),
   sky: () => import("./v_sky.js"), constellation: () => import("./v_constellation.js"), cycle: () => import("./v_cycle.js"), feelings: () => import("./v_feelings.js"),
-  timeline: () => import("./v_timeline.js"),
+  timeline: () => import("./v_timeline.js"), map: () => import("./v_map.js"),
+  missions: () => import("./v_missions.js"), dreams: () => import("./v_dreams.js"), journal: () => import("./v_journal.js"), wrapped: () => import("./v_wrapped.js"),
   pigeon: () => import("./v_pigeon.js"),            // نامه با کبوتر
 };
 const BG = { ember: "#050505", gold: "#120e00", moon: "#070a13", dawn: "#F5EEE2" };
@@ -87,7 +87,6 @@ async function route() {
     const target = h("div"); main.replaceChildren(target);
     cleanup = (await mod.render(target, arg, { go: (p) => { location.hash = "#/" + p; }, reload: start, shell })) || null;
     reveal(main); if (!main.contains(document.activeElement)) main.focus({ preventScroll: true }); window.scrollTo(0, 0);   // فوکوس کاربر را نمی‌دزدیم
-    if (key === "home" && firstHome) { firstHome = false; constellationOverlay(); }
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return;
     if (e.code !== "network") console.error(e);

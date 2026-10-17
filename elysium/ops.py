@@ -1,0 +1,140 @@
+"""عملیات سرور: بکاپ خودکار دیتابیس، ضربان کرون، گزارش سلامت و هشدار تلگرامی برای مدیر.
+
+بکاپ روزانه (gzip از یک snapshot سازگار SQLite) در data/backups نگه داشته می‌شود (۷ تای آخر). اگر ELYSIUM_ADMIN_TG_ID و
+ELYSIUM_BACKUP_TO_ADMIN=1 تنظیم باشد، هفته‌ای یک بار نسخه‌ی بکاپ به چت خصوصی مدیر در تلگرام هم می‌رود (بیرون از سرور).
+فایل‌های آپلودی (عکس/ویدیو/آهنگ) در این بکاپ نیستند؛ پوشه‌ی data/uploads را گاهی خودت دانلود کن.
+/hooks/health?key=<ELYSIUM_CRON_SECRET> برای سرویس‌های پایش (UptimeRobot / cron-job.org با هشدار شکست): ۲۰۰ = سالم، ۵۰۳ = مشکل.
+"""
+import gzip
+import logging
+import os
+import shutil
+import sqlite3
+from datetime import timedelta
+
+from .config import Config
+from . import notify as nt, util
+
+log = logging.getLogger("elysium.ops")
+KEEP = 7
+
+
+def _dir():
+    d = Config.DATA_DIR / "backups"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def backups():
+    return sorted(_dir().glob("elysium-*.db.gz"))
+
+
+def backup_now():
+    """یک بکاپ سازگار می‌سازد و مسیرش را برمی‌گرداند؛ در صورت خراب‌بودن دیتابیس ValueError"""
+    stamp = util.now().strftime("%Y%m%d-%H%M%S")
+    tmp = _dir() / f"snap-{stamp}.db"
+    src = sqlite3.connect(str(Config.DB_PATH), timeout=20)
+    try:
+        dst = sqlite3.connect(str(tmp))
+        try:
+            src.backup(dst)
+            if dst.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise ValueError("integrity_check failed")
+        finally:
+            dst.close()
+    finally:
+        src.close()
+    out = _dir() / f"elysium-{stamp}.db.gz"
+    with open(tmp, "rb") as fi, gzip.open(out, "wb", compresslevel=6) as fo:
+        shutil.copyfileobj(fi, fo)
+    tmp.unlink(missing_ok=True)
+    for old in backups()[:-KEEP]:
+        old.unlink(missing_ok=True)
+    return out
+
+
+def last_backup_age_h():
+    b = backups()
+    return None if not b else (util.now().timestamp() - b[-1].stat().st_mtime) / 3600
+
+
+def _marker(name):
+    return Config.DATA_DIR / name
+
+
+def _age_s(path):
+    try:
+        return util.now().timestamp() - path.stat().st_mtime
+    except OSError:
+        return None
+
+
+def heartbeat():
+    p = _marker("heartbeat")
+    try:
+        p.write_text(util.iso())
+        os.utime(p, None)
+    except OSError:
+        pass
+
+
+def alert_admin(text, key="alert", every_s=3600):
+    """هشدار به مدیر در تلگرام؛ حداکثر یک بار در هر بازه برای هر کلید"""
+    admin = os.environ.get("ELYSIUM_ADMIN_TG_ID", "").strip()
+    m = _marker(f"alert-{key}")
+    a = _age_s(m)
+    if not admin.lstrip("-").isdigit() or (a is not None and a < every_s):
+        return False
+    try:
+        m.write_text(util.iso())
+    except OSError:
+        pass
+    nt.send_text(int(admin), "⚠️ Elysium\n" + text[:3500])
+    return True
+
+
+def maybe_backup(db):
+    """هر روز یک بکاپ (اولین اجرای کرون بعد از ۲۰ ساعت از بکاپ قبلی)؛ هفته‌ای یک بار هم به تلگرام مدیر"""
+    age = last_backup_age_h()
+    if age is not None and age < 20:
+        return None
+    try:
+        path = backup_now()
+    except Exception as e:
+        log.exception("backup failed")
+        alert_admin(f"بکاپ خودکار ناموفق بود: {e}", "backup", 6 * 3600)
+        return "failed"
+    admin = os.environ.get("ELYSIUM_ADMIN_TG_ID", "").strip()
+    if os.environ.get("ELYSIUM_BACKUP_TO_ADMIN", "").strip().lower() in ("1", "true", "yes") and admin.lstrip("-").isdigit():
+        wk = _marker("backup-offsite")
+        a = _age_s(wk)
+        if a is None or a > 6.5 * 86400:
+            try:
+                nt.send_file(int(admin), "document", path, "Elysium backup " + util.now().strftime("%Y-%m-%d"))
+                wk.write_text(util.iso())
+            except Exception:
+                log.exception("offsite backup failed")
+    return path.name
+
+
+def health(db):
+    """گزارش سلامت؛ ok=False یعنی باید هشدار داد"""
+    problems = []
+    try:
+        db.execute("SELECT 1 FROM users LIMIT 1").fetchone()
+    except Exception as e:
+        problems.append(f"db: {e}")
+    cron = _age_s(_marker("heartbeat"))
+    if Config.CRON_SECRET and (cron is None or cron > 20 * 60):
+        problems.append("cron stale" if cron is not None else "cron never ran")
+    age = last_backup_age_h()
+    if age is not None and age > 72:
+        problems.append("backup older than 3 days")
+    try:
+        free_mb = shutil.disk_usage(Config.DATA_DIR).free // (1024 * 1024)
+    except OSError:
+        free_mb = None
+    if free_mb is not None and free_mb < 50:
+        problems.append("disk almost full")
+    return {"ok": not problems, "problems": problems, "cron_age_s": None if cron is None else int(cron), "backup_age_h": None if age is None else round(age, 1),
+            "backups": len(backups()), "free_mb": free_mb}

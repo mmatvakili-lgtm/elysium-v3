@@ -451,3 +451,14 @@ def cron():
     if not Config.CRON_SECRET or not hmac.compare_digest(key, Config.CRON_SECRET):
         return jsonify({"error": "forbidden"}), 403
     return jsonify({"ok": True, **jobs.run_all(get_db())})
+
+
+@bp.get("/hooks/health")
+def health():
+    """برای سرویس‌های پایش: ۲۰۰ سالم، ۵۰۳ مشکل (کرون قدیمی، دیتابیس، بکاپ، دیسک)"""
+    key = request.headers.get("X-Cron-Secret") or request.args.get("key", "")
+    if not Config.CRON_SECRET or not hmac.compare_digest(key, Config.CRON_SECRET):
+        return jsonify({"error": "forbidden"}), 403
+    from . import ops
+    r = ops.health(get_db())
+    return jsonify(r), 200 if r["ok"] else 503

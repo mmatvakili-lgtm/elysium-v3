@@ -679,6 +679,107 @@ class T(unittest.TestCase):
         self.assertEqual([i["date"] for i in j["items"]], sorted([i["date"] for i in j["items"]], reverse=True))
         self.assertEqual(Client(self.app).get("/api/timeline").status_code, 401)
 
+    def test_constellation(self):
+        A, B = self.pair("cna", "cnb")
+        r = A.post("/api/constellation/stars", {"x": .3, "y": .4, "label": "Paris", "emoji": "✈️", "kind": "wish"}); self.assertEqual(r.status_code, 200)
+        s1 = r.json["id"]
+        s2 = B.post("/api/constellation/stars", {"x": .6, "y": .5, "label": "Home"}).json["id"]
+        self.assertEqual(A.post("/api/constellation/stars", {"x": 2, "y": .5, "label": "bad"}).status_code, 400)
+        self.assertEqual(A.post("/api/constellation/stars", {"x": .5, "y": .5, "label": ""}).status_code, 400)
+        self.assertEqual(B.post("/api/constellation/links", {"a": s1, "b": s2}).json["linked"], True)
+        d = A.get("/api/constellation").json
+        self.assertEqual((len(d["stars"]), d["links"]), (2, [[s1, s2]]))
+        self.assertTrue([x for x in d["stars"] if x["id"] == s1][0]["mine"])
+        self.assertEqual(B.put(f"/api/constellation/stars/{s1}", {"label": "x"}).status_code, 404)        # ستاره‌ی دیگری را نمی‌شود ویرایش کرد
+        self.assertEqual(B.delete(f"/api/constellation/stars/{s1}").status_code, 404)
+        self.assertEqual(A.put("/api/constellation/name", {"name": "Our sky"}).status_code, 200)
+        self.assertEqual(B.get("/api/constellation").json["name"], "Our sky")
+        self.assertEqual(A.delete(f"/api/constellation/stars/{s1}").status_code, 200)
+        self.assertEqual(B.get("/api/constellation").json["links"], [])                                   # با حذف ستاره، خط هم می‌رود
+        out = Client(self.app); out.register("cn_out")
+        self.assertEqual(out.get("/api/constellation").status_code, 409)
+
+    def test_ops_backup_health(self):
+        from elysium import ops, jobs
+        from elysium.db import get_db
+        import gzip, sqlite3, tempfile, os
+        self.pair("opa", "opb")
+        with self.app.app_context():
+            db = get_db()
+            r = jobs.run_all(db)
+            self.assertTrue(r["backup"] not in ("failed", "error"))
+            b = ops.backups(); self.assertEqual(len(b), 1)
+            tmp = tempfile.mktemp(suffix=".db")
+            open(tmp, "wb").write(gzip.open(b[0]).read())
+            self.assertEqual(sqlite3.connect(tmp).execute("PRAGMA integrity_check").fetchone()[0], "ok"); os.unlink(tmp)
+            self.assertIsNone(jobs.run_all(db)["backup"])                          # همان روز بکاپ دوباره ساخته نمی‌شود
+            h = ops.health(db); self.assertTrue(h["ok"] and h["backups"] == 1)
+        from unittest import mock
+        with mock.patch.object(Config, "CRON_SECRET", "s3"):
+            self.assertEqual(Client(self.app).get("/hooks/health").status_code, 403)
+            self.assertEqual(Client(self.app).get("/hooks/health?key=s3").status_code, 200)
+            os.unlink(Config.DATA_DIR / "heartbeat")
+            self.assertEqual(Client(self.app).get("/hooks/health?key=s3").status_code, 503)
+
+    def test_places_map(self):
+        A, B = self.pair("pla", "plb")
+        r = A.post("/api/places", {"name": "Paris", "country": "France", "lat": 48.85, "lon": 2.35, "kind": "wish", "note": "x"}); self.assertEqual(r.status_code, 200)
+        pid = r.json["id"]
+        self.assertEqual(A.post("/api/places", {"name": "Bad", "lat": 99, "lon": 2}).status_code, 400)
+        self.assertEqual(A.post("/api/places", {"name": "", "lat": 1, "lon": 2}).status_code, 400)
+        self.assertEqual(B.put(f"/api/places/{pid}", {"name": "Hack", "kind": "been", "visited_on": "2026-05-01"}).status_code, 200)   # همراه فقط نوع و تاریخ را عوض می‌کند
+        d = A.get("/api/places").json
+        p = d["places"][0]
+        self.assertEqual((p["name"], p["kind"], p["visited_on"], d["been"], d["countries"]), ("Paris", "been", "2026-05-01", 1, 1))
+        self.assertEqual(B.delete(f"/api/places/{pid}").status_code, 404)
+        self.assertEqual(A.delete(f"/api/places/{pid}").status_code, 200)
+        self.assertEqual(B.get("/api/places").json["places"], [])
+        self.assertEqual(Client(self.app).get("/api/places").status_code, 401)
+
+    def test_together_missions_dreams_journal(self):
+        from elysium import missions as M
+        A, B = self.pair("toa", "tob")
+        m = A.get("/api/missions").json
+        self.assertEqual(len(m["missions"]), M.PER_WEEK); self.assertEqual(m["points"], 0)
+        self.assertEqual(A.post("/api/missions/0/done", {}).json["week_points"], 1)
+        r = B.post("/api/missions/0/done", {}).json
+        self.assertEqual((r["week_points"], r["points"]), (3, 3))                      # دو نفر + جایزه‌ی هر دو
+        self.assertTrue(A.get("/api/missions").json["missions"][0]["partner"])
+        self.assertEqual(A.post("/api/missions/0/done", {"done": False}).json["points"], 1)
+        self.assertEqual(A.post("/api/missions/9/done", {}).status_code, 404)
+        self.assertEqual(M.picks(5, "2026-W01"), M.picks(5, "2026-W01"))
+        # رؤیاها
+        d = A.post("/api/dreams", {"title": "Santorini", "emoji": "🏝", "category": "travel"}).json["id"]
+        self.assertEqual(A.post("/api/dreams", {"title": ""}).status_code, 400)
+        self.assertEqual(B.put(f"/api/dreams/{d}", {"done": True}).status_code, 200)
+        self.assertEqual(B.put(f"/api/dreams/{d}", {"title": "Hacked"}).status_code, 200)       # عنوان فقط توسط نویسنده عوض می‌شود
+        x = A.get("/api/dreams").json; self.assertEqual((x["dreams"][0]["title"], x["done"], x["total"]), ("Santorini", 1, 1))
+        self.assertEqual(B.delete(f"/api/dreams/{d}").status_code, 404)
+        self.assertEqual(A.delete(f"/api/dreams/{d}").status_code, 200)
+        # ژورنال: یادداشت همراه تا ننوشته‌ای قفل است
+        day = util.local_today("Asia/Tehran").isoformat()
+        self.assertEqual(B.put(f"/api/journal/{day}", {"body": "secret thoughts", "mood": "😍"}).status_code, 200)
+        j = A.get("/api/journal").json
+        self.assertTrue(j["days"][0]["partner"]["locked"]); self.assertNotIn("secret thoughts", str(j))
+        self.assertEqual(A.put(f"/api/journal/{day}", {"body": "mine"}).status_code, 200)
+        j = A.get("/api/journal").json
+        self.assertEqual((j["days"][0]["partner"]["body"], j["streak"], j["wrote_today"]), ("secret thoughts", 1, True))
+        self.assertEqual(A.put("/api/journal/2999-01-01", {"body": "future"}).status_code, 400)
+        self.assertEqual(A.put(f"/api/journal/{day}", {"body": ""}).status_code, 400)
+
+    def test_wrapped(self):
+        A, B = self.pair("wra", "wrb")
+        A.post("/api/constellation/stars", {"x": .3, "y": .4, "label": "s"})
+        A.post("/api/dreams", {"title": "d"})
+        day = util.local_today("Asia/Tehran").isoformat()
+        A.put(f"/api/journal/{day}", {"body": "private text", "mood": "😍"})
+        j = A.get("/api/wrapped").json
+        self.assertEqual((j["stars"], j["dreams"]["added"], j["journal"]["mine"], j["top_mood"]), (1, 1, 1, "😍"))
+        self.assertEqual(len(j["months"]), 12); self.assertTrue(j["activity"] >= 2)
+        self.assertNotIn("private text", str(j))
+        self.assertEqual(A.get("/api/wrapped?year=1999").status_code, 400)
+        self.assertEqual(A.get("/api/wrapped?year=abc").status_code, 400)
+
     def test_fun_content_parity(self):
         from elysium import fun, bot_group, bot_games
         self.assertEqual(set(fun.DB["fa"]), set(fun.DB["en"]))

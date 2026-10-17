@@ -393,7 +393,84 @@ SCHEMA_V8 = """
 ALTER TABLE users ADD COLUMN gender TEXT NOT NULL DEFAULT '';
 """
 
-MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8]
+# V9: صورت فلکی مشترک؛ ستاره‌های ماندگار (آرزو/خاطره/پیام) و خطوط بین آن‌ها + نام آسمان
+SCHEMA_V9 = """
+CREATE TABLE stars(
+  id INTEGER PRIMARY KEY,
+  space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  x REAL NOT NULL, y REAL NOT NULL,
+  label TEXT NOT NULL,
+  emoji TEXT,
+  kind TEXT NOT NULL DEFAULT 'wish',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_stars_space ON stars(space_id, id);
+CREATE TABLE star_links(
+  space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  a INTEGER NOT NULL REFERENCES stars(id) ON DELETE CASCADE,
+  b INTEGER NOT NULL REFERENCES stars(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY(a, b)
+);
+ALTER TABLE spaces ADD COLUMN sky_name TEXT;
+"""
+
+# V10: نقشه‌ی مشترک؛ جاهایی که با هم رفته‌اید (been) یا دوست دارید بروید (wish)
+SCHEMA_V10 = """
+CREATE TABLE places(
+  id INTEGER PRIMARY KEY,
+  space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  country TEXT,
+  lat REAL NOT NULL, lon REAL NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'wish',
+  emoji TEXT,
+  note TEXT,
+  visited_on TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_places_space ON places(space_id, id);
+"""
+
+# V11: رؤیاها (فهرست آرزوها)، ماموریت‌های هفتگی و ژورنال مشترک
+SCHEMA_V11 = """
+CREATE TABLE dreams(
+  id INTEGER PRIMARY KEY,
+  space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  emoji TEXT,
+  category TEXT NOT NULL DEFAULT 'other',
+  done_at TEXT,
+  done_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_dreams_space ON dreams(space_id, id);
+CREATE TABLE mission_done(
+  space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  week TEXT NOT NULL,
+  mission INTEGER NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY(space_id, week, mission, user_id)
+);
+CREATE TABLE journal(
+  id INTEGER PRIMARY KEY,
+  space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  body TEXT NOT NULL,
+  mood TEXT,
+  created_at TEXT NOT NULL,
+  edited_at TEXT,
+  UNIQUE(space_id, author_id, day)
+);
+CREATE INDEX idx_journal_space ON journal(space_id, day);
+"""
+
+MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11]
 
 
 def connect(path=None):

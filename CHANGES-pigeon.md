@@ -127,3 +127,19 @@ Side drawer: only `.nav` scrolls; `.brand` and `.side-foot` (user + logout) stay
 - `static/js/v_timeline.js` (جدید): سه تب، فیلتر نوع، آمار؛ مسیر در `static/js/main.js` (`timeline`) و منو در `static/js/nav.js` (گروه «ما»: «خط زمان»).
 - `static/app.css`: بخش «خط زمانی» انتهای فایل. `static/js/strings.js`: کلیدهای `tl_*` و `nav_timeline`. `elysium/selfcheck.py`: `DYN` برای `tl_k_`، `tl_tab_`، `nav_timeline`.
 - `tests/test_api.py`: `test_timeline`. `tests/e2e_browser.py`: مرحله‌ی 12f؛ انتخابگر مرحله‌ی چرخه `.cy-intro .actions button`.
+
+## گاوصندوق جدید، صورت فلکی مشترک، نقشه‌ی مشترک، بکاپ و مانیتور، راهنمای رمز
+- **گاوصندوق:** `static/js/v_vault.js` بازنویسی شد (در فولادی SVG با شماره‌گیر، لرزش در جواب غلط، انیمیشن باز شدن + ذرات، تایپ تدریجی راز، ویزارد ۳مرحله‌ای با پیش‌نمایش زنده‌ی نرمال‌سازی جواب و هشدار جواب ضعیف). CSS بخش «گاوصندوق» انتهای `static/app.css`؛ رشته‌ها `vlt_*`.
+- **رمز حساب:** `static/js/auth.js` (`pwMeter`): نوار قدرت + چک‌لیست زنده زیر رمز در ثبت‌نام و بازیابی؛ رشته‌های `pw_*`.
+- **صورت فلکی:** `elysium/api_constellation.py` + `SCHEMA_V9` (`stars`, `star_links`, `spaces.sky_name`)؛ `static/js/v_constellation.js` بازنویسی شد (آسمان مشترک ماندگار، ستاره‌گذاری، وصل‌کردن، نام آسمان، شهاب، اعلان `n_star`). بازیِ قدیمی در دکمه‌ی «بازی ستاره‌ها» مانده؛ نمایش تصادفی روی صفحه‌ی خانه (`main.js`) حذف شد.
+- **نقشه‌ی مشترک:** `elysium/api_places.py` + `SCHEMA_V10` (`places`)، `static/js/v_map.js`، `static/js/worldmask.js` (ماسک خشکی ۲ درجه‌ای برای نقشه‌ی نقطه‌چین بدون تایل). منو: گروه «ما» ← «نقشه‌ی ما».
+- **بکاپ و مانیتور:** `elysium/ops.py`: بکاپ روزانه‌ی gzip در `data/backups` (۷ تای آخر) از `jobs.run_all`؛ ضربان کرون؛ `GET /hooks/health?key=<CRON_SECRET>` (۲۰۰ سالم / ۵۰۳ مشکل)؛ هشدار تلگرامی به مدیر با `ELYSIUM_ADMIN_TG_ID`؛ ارسال هفتگی بکاپ به تلگرام مدیر با `ELYSIUM_BACKUP_TO_ADMIN=1`. دستورهای `python manage.py backup` و `python manage.py health`. خطای هر کار در `run_all` جدا مهار می‌شود.
+- تست‌ها: `test_constellation`, `test_places_map`, `test_ops_backup_health`؛ e2e مراحل ۹، ۱۲، ۱۲g به‌روز/جدید.
+
+## با هم: ماموریت‌های هفتگی، رؤیاها، ژورنال، مرور سال (V11)
+- `elysium/db.py`: مهاجرت V11 (جدول‌های `dreams`, `mission_done`, `journal`).
+- `elysium/missions.py` (فهرست ۲۴تایی fa/en، ۵ ماموریت در هفته، سطح‌ها)، `elysium/api_together.py` (`/api/missions`, `/api/dreams`, `/api/journal`)، `elysium/api_wrapped.py` (`/api/wrapped?year=`)؛ ثبت در `elysium/__init__.py`.
+- ژورنال: یادداشت همراه تا وقتی همان روز ننوشته‌ای قفل است و متنش به مرورگر نمی‌رسد. Wrapped فقط شمارش است.
+- فرانت: `static/js/v_missions.js`, `v_dreams.js`, `v_journal.js` (+کتابچه‌ی چاپی ماه), `v_wrapped.js`؛ مسیرها در `main.js` (VIEWS)، گروه «با هم» در `nav.js` (GROUPS)، متن‌ها در `strings.js` (بعد از `cy_just_partner`)، استایل در انتهای `static/app.css`، کلیدهای پویا در `selfcheck.py` (DYN).
+- `texts.py`: `n_star`, `n_place`, `n_dream`, `n_dream_done`, `n_mission`.
+- تست‌ها: `test_together_missions_dreams_journal`, `test_wrapped`؛ e2e گام 12h.

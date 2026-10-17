@@ -6,6 +6,20 @@ import { startOrbit } from "./orbit.js";
 let stopArt = null;
 export const stopAuthArt = () => { stopArt?.(); stopArt = null; };
 
+/** نوار قدرت رمز + چک‌لیست زنده زیر فیلد رمز (فقط راهنمایی؛ قانون واقعی را سرور اجرا می‌کند: حداقل ۱۰ نویسه) */
+export function pwMeter(input, getName = () => "") {
+  const bar = h("div", { class: "pw-bar" }, h("i")), label = h("span", { class: "pw-label" }), list = h("ul", { class: "pw-list" });
+  const rules = [["pw_len", (v) => v.length >= 10], ["pw_words", (v) => /\s/.test(v) || v.length >= 16], ["pw_mix", (v) => [/[a-z\u0600-\u06ff]/, /[A-Z]/, /\d/, /[^\w\s\u0600-\u06ff]/].filter((r) => r.test(v)).length >= 2],
+    ["pw_name", (v) => { const n = String(getName()).toLowerCase(); return !n || n.length < 3 || !v.toLowerCase().includes(n); }]];
+  const upd = () => {
+    const v = input.value, ok = rules.map(([, f]) => f(v)), score = v ? (ok[0] ? 1 : 0) + (ok[1] ? 1 : 0) + (ok[2] ? 1 : 0) + (ok[3] ? 0 : -1) + (v.length >= 14 ? 1 : 0) : 0, lvl = Math.max(0, Math.min(3, score - (ok[0] ? 0 : 1)));
+    bar.firstChild.style.width = v ? [25, 50, 75, 100][lvl] + "%" : "0%"; bar.dataset.lvl = v ? lvl : ""; label.textContent = v ? t("pw_level_" + lvl) : "";
+    list.replaceChildren(...rules.map(([k], i) => h("li", { class: ok[i] ? "ok" : "" }, ok[i] ? "✓ " : "○ ", t(k))));
+  };
+  input.addEventListener("input", upd); upd();
+  return h("div", { class: "pw-meter" }, bar, label, list, h("p", { class: "hint" }, t("pw_tip")));
+}
+
 export const COLORS = ["#F97B22", "#A8C99A", "#FFD76A", "#7CC4FF", "#D79BFF", "#FF9BC2"];
 
 export function colorPicker(value, onchange) {
@@ -81,7 +95,7 @@ export function renderAuth(root, onDone) {
     } },
       h("div", { class: "field" }, h("label", null, t("display_name")), dn),
       h("div", { class: "field" }, h("label", null, t("username")), u),
-      h("div", { class: "field" }, h("label", null, t("password")), p, h("span", { class: "hint" }, t("password_rules"))),
+      h("div", { class: "field" }, h("label", null, t("password")), p, h("span", { class: "hint" }, t("password_rules")), pwMeter(p, () => u.value)),
       h("div", { class: "field" }, h("label", null, t("star_color")), cp.el, h("span", { class: "hint" }, t("star_color_hint"))),
       h("div", { class: "field" }, h("label", null, t("invite_optional")), inv),
       err, btn);
@@ -99,7 +113,7 @@ export function renderAuth(root, onDone) {
       h("p", { class: "muted small" }, t("reset_blurb")),
       h("div", { class: "field" }, h("label", null, t("username")), u),
       h("div", { class: "field" }, h("label", null, t("recovery_code")), rc),
-      h("div", { class: "field" }, h("label", null, t("new_password")), np), err,
+      h("div", { class: "field" }, h("label", null, t("new_password")), np, pwMeter(np, () => u.value)), err,
       h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, t("save")))));
   }
 

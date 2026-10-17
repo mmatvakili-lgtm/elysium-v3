@@ -8,6 +8,8 @@
   secret        print a random secret
   set-webhook   register the Telegram webhook (+ bot commands)
   jobs          run scheduled jobs once
+  backup        make a database backup now (data/backups, last 7 kept)
+  health        print the health report
   poll          run the bot with long-polling (local development)
   users         list users
 """
@@ -68,7 +70,7 @@ def main():
         ok = not fails and not leaks
         print("\n" + ("READY TO PUBLISH." if ok else "NOT READY: fix the items marked [FAIL] above."))
         sys.exit(0 if ok else 1)
-    if cmd not in ("run", "set-webhook", "jobs", "poll", "users"):
+    if cmd not in ("run", "set-webhook", "jobs", "poll", "users", "backup", "health"):
         print(__doc__); return
     from elysium import create_app
     from elysium.config import Config
@@ -102,6 +104,15 @@ def main():
         for lang, cmds in grp.items():
             nt.tg("setMyCommands", json={"commands": [{"command": a, "description": b} for a, b in cmds], "language_code": lang, "scope": {"type": "all_group_chats"}})
         nt.tg("setMyCommands", json={"commands": [{"command": a, "description": b} for a, b in grp["en"]], "scope": {"type": "all_group_chats"}})
+    elif cmd == "backup":
+        from elysium import ops
+        print("backup:", ops.backup_now())
+        print("kept:", [b.name for b in ops.backups()])
+    elif cmd == "health":
+        with app.app_context():
+            from elysium import ops
+            from elysium.db import get_db
+            print(ops.health(get_db()))
     elif cmd == "jobs":
         with app.app_context():
             from elysium.db import get_db

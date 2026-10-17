@@ -6,9 +6,21 @@ from .notify import notify, fmt_dt
 
 
 def run_all(db):
-    from . import api_pigeon, bot_group
-    out = {"pigeons": api_pigeon.tick(db), "letters": scheduled_letters(db), "unlocked": unlocked_capsules(db), "reasons": morning_reasons(db),
-           "events": event_reminders(db), "cycle": cycle_reminders(db), "groups": bot_group.daily_posts(db)}
+    import logging
+    from . import api_pigeon, bot_group, ops
+    ops.heartbeat()
+    steps = (("pigeons", api_pigeon.tick), ("letters", scheduled_letters), ("unlocked", unlocked_capsules), ("reasons", morning_reasons),
+             ("events", event_reminders), ("cycle", cycle_reminders), ("groups", bot_group.daily_posts), ("backup", ops.maybe_backup))
+    out, failed = {}, []
+    for name, fn in steps:                 # خطای یک کار نباید بقیه را متوقف کند؛ مدیر خبردار می‌شود
+        try:
+            out[name] = fn(db)
+        except Exception as e:
+            logging.getLogger("elysium.jobs").exception("job %s failed", name)
+            out[name] = "error"
+            failed.append(f"{name}: {type(e).__name__}: {e}")
+    if failed:
+        ops.alert_admin("کار(های) زمان‌بندی‌شده خطا دادند:\n" + "\n".join(failed), "jobs")
     cleanup(db)
     return out
 
