@@ -111,3 +111,6 @@ Side drawer: only `.nav` scrolls; `.brand` and `.side-foot` (user + logout) stay
 - `elysium/bot_group.py`: پنل گروه‌بندی‌شده، منوی دسته (`menu:<نوع>`)، `fun:<نوع>:<دسته>`، دکمه‌ی «جواب» (`rv:`)، دستورهای تازه `/quiz /riddle /movie /never /mlt /challenge /fal /xo /rps`، چالش روز در پیام صبحگاهی.
 - `elysium/bot.py`: callbackهای `menu: xo: rps: rv:` به ماژول گروه می‌روند. `manage.py`: منوی دستورهای گروه (برای ثبت: `python manage.py set-webhook`).
 - `tests/test_api.py`: `test_fun_content_parity` به‌روز، `test_bot_games_v2` جدید.
+
+## چرخه: پیش‌فرض برای همراه (مردها)
+- `static/js/v_cycle.js` (`onboarding`): اگر همراه وجود دارد، دکمه‌ی اصلی «فقط وضعیت همراهم را ببینم» است و «شروع ردیابی» ghost می‌شود. متن در `strings.js` (`cy_just_partner`). `tests/e2e_browser.py` خط ۲۱۸: انتخابگر `.cy-intro button.btn`.

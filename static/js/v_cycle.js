@@ -97,7 +97,7 @@ export async function render(el, arg) {
       h("div", { class: "field" }, h("label", null, t("cy_last_start")), df.el),
       h("div", { class: "field" }, h("label", null, t("cy_typ_cycle")), cycStep, h("span", { class: "hint" }, t("cy_typ_hint"))),
       h("div", { class: "field" }, h("label", null, t("cy_typ_period")), perStep),
-      h("div", { class: "actions" }, go, S.partner ? h("a", { class: "btn ghost", href: "#/cycle/partner" }, icon("heart"), t("cy_just_partner")) : null), h("p", { class: "hint" }, t("cy_disclaimer")));
+      h("div", { class: "actions" }, ...(S.partner ? [h("a", { class: "btn", href: "#/cycle/partner" }, icon("heart"), t("cy_just_partner")), (go.classList.add("ghost"), go)] : [go])), h("p", { class: "hint" }, t("cy_disclaimer")));
   }
 
   function stepper(value, min, max, onchange) {
