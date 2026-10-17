@@ -729,3 +729,42 @@ body.has-player .aic-fab { inset-block-end: calc(164px + env(safe-area-inset-bot
 
 /* ===== گروه‌های تلگرام (تنظیمات ← تلگرام) ===== */
 .tg-group { display: grid; gap: 10px; padding: 14px; border-radius: 18px; background: var(--glass); border: 1px solid var(--stroke); }
+
+/* ---------- خط زمانی (v_timeline.js) ---------- */
+.tl-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px; text-align: center; }
+.tl-stat b { display: block; font-size: 24px; color: var(--accent); }
+.tl-stat span { font-size: 12px; color: var(--muted); }
+.tl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tl-chips .chip { padding: 6px 12px; cursor: pointer; border: 1px solid transparent; }
+.tl-chips .chip.on { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, var(--gold))); color: var(--ink); font-weight: 700; }
+.tl-up { display: grid; gap: 8px; }
+.tl-upitem, .tl-item { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 14px; color: inherit; text-decoration: none; transition: background .25s, transform .25s var(--ease); }
+.tl-upitem:hover, .tl-item:hover { background: var(--glass-hi); transform: translateX(-2px); }
+[dir="ltr"] .tl-upitem:hover, [dir="ltr"] .tl-item:hover { transform: translateX(2px); }
+.tl-dot { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; background: color-mix(in srgb, var(--k, var(--accent)) 22%, transparent); border: 1px solid color-mix(in srgb, var(--k, var(--accent)) 55%, transparent); }
+.tl-thumb { flex: none; width: 44px; height: 44px; border-radius: 12px; object-fit: cover; }
+.tl-txt { min-width: 0; display: grid; }
+.tl-txt b { font-weight: 600; overflow-wrap: anywhere; }
+.tl-txt small { color: var(--faint); font-size: 12px; }
+.tl-item.dim { opacity: .65; }
+.tl-mhead { display: flex; align-items: center; justify-content: space-between; margin-block-end: 10px; }
+.tl-mcount { font-size: 12px; color: var(--muted); background: var(--glass-hi); border-radius: 999px; padding: 2px 10px; }
+.tl-line { display: grid; gap: 14px; position: relative; }
+.tl-day { display: grid; grid-template-columns: 52px 1fr; gap: 10px; align-items: start; }
+.tl-dnum { text-align: center; font-weight: 800; font-size: 20px; line-height: 1.1; padding-block-start: 8px; }
+.tl-dnum small { display: block; font-size: 11px; font-weight: 400; color: var(--faint); }
+.tl-items { display: grid; gap: 2px; border-inline-start: 2px solid var(--stroke); padding-inline-start: 8px; }
+.k-memory { --k: #f97b22; } .k-letter { --k: #ec6a9c; } .k-event { --k: #7c9070; } .k-anniv { --k: #ffd700; } .k-milestone { --k: #ffd700; } .k-start { --k: #ffd700; }
+.k-song { --k: #5d77a2; } .k-reason { --k: #ff6b9d; } .k-keepsake { --k: #a78bfa; } .k-feeling { --k: #10b981; } .k-doodle { --k: #38bdf8; } .k-pigeon { --k: #94a3b8; }
+.tl-cell { flex-direction: column; }
+.tl-cell.sel { outline: 2px solid var(--gold); outline-offset: 2px; }
+.tl-cell.has { background: color-mix(in srgb, var(--accent) 14%, var(--glass)); }
+.tl-dots { position: absolute; inset-block-end: 4px; inset-inline: 0; display: flex; justify-content: center; gap: 3px; }
+.tl-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--k, var(--accent)); }
+.tl-months { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.tl-mcard { display: grid; gap: 8px; color: inherit; text-decoration: none; }
+.tl-bar { height: 6px; border-radius: 999px; background: var(--glass-hi); overflow: hidden; }
+.tl-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--gold)); }
+.tl-mk { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--muted); }
+.tl-thumbs { display: flex; gap: 4px; }
+.tl-thumbs img { width: 33%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }

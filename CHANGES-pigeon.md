@@ -121,3 +121,9 @@ Side drawer: only `.nav` scrolls; `.brand` and `.side-foot` (user + logout) stay
 - `elysium/api_cycle.py` (`settings_put`): فعال‌کردن ردیابی برای male ← ۴۰۹ `cycle_not_for_male`.
 - `static/js/v_cycle.js`: برای male فقط تب‌های «همراه» و «تنظیمات» (فقط پنل دیدن وضعیت همراه)؛ در معرفی لینک «من مرد هستم». `static/js/v_settings.js` (`profile`): انتخاب جنسیت. متن‌ها در `strings.js`.
 - `tests/test_api.py`: `test_cycle_gender_male`.
+
+## خط زمانی مشترک (مسیر / تقویم / ماه‌ها)
+- `elysium/api_timeline.py` (جدید) و ثبت در `elysium/__init__.py`: `GET /api/timeline`؛ ادغام شروع داستان، رویدادها و سالگردهای گذشته، خاطره، نامه، آهنگ، دلیل، یادگاری، احساس، نقاشی، کبوتر و نقاط عطف (۵۰/۱۰۰/۲۰۰/… روز) + «در راه است». نامه‌ی قفل‌شده و دلیل آشکارنشده بدون متن؛ گاوصندوق و چرخه نیست.
+- `static/js/v_timeline.js` (جدید): سه تب، فیلتر نوع، آمار؛ مسیر در `static/js/main.js` (`timeline`) و منو در `static/js/nav.js` (گروه «ما»: «خط زمان»).
+- `static/app.css`: بخش «خط زمانی» انتهای فایل. `static/js/strings.js`: کلیدهای `tl_*` و `nav_timeline`. `elysium/selfcheck.py`: `DYN` برای `tl_k_`، `tl_tab_`، `nav_timeline`.
+- `tests/test_api.py`: `test_timeline`. `tests/e2e_browser.py`: مرحله‌ی 12f؛ انتخابگر مرحله‌ی چرخه `.cy-intro .actions button`.

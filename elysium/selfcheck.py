@@ -6,7 +6,7 @@ from .config import Config, ROOT, validate
 
 OK, WARN, FAIL = "[OK]  ", "[WARN]", "[FAIL]"
 STATIC = ROOT / "static"
-DYN = {"nav_": ["home", "letters", "gallery", "time", "music", "moments", "vault", "keepsakes", "settings", "sky", "constellation", "cycle", "feelings"],
+DYN = {"tl_k_": ["start", "event", "anniv", "milestone", "memory", "letter", "song", "reason", "keepsake", "feeling", "doodle", "pigeon"], "tl_tab_": ["path", "calendar", "months"], "nav_": ["home", "letters", "gallery", "time", "music", "moments", "vault", "keepsakes", "settings", "sky", "constellation", "cycle", "feelings", "timeline"],
        "ph_": ["menstrual", "follicular", "ovulation", "luteal"], "phd_": ["menstrual", "follicular", "ovulation", "luteal"],
        "sym_": ["cramps", "headache", "backache", "bloating", "tender", "acne", "nausea", "fatigue", "cravings", "insomnia", "anxious", "irritable", "sad", "sensitive", "spotting"],
        "flow_": ["0", "1", "2", "3"], "cmood_": ["1", "2", "3", "4", "5"], "cyst_": ["period", "bright", "calm", "pms"],

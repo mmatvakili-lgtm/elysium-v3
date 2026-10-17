@@ -215,7 +215,7 @@ def main():
 
         print("12b) cycle: live ring, quick log, private by default, shared only after consent")
         A.goto(BASE + "/#/cycle/today"); A.wait_for_selector(".cy-intro", timeout=8000)
-        A.locator(".cy-intro button.btn").click(); A.wait_for_selector(".cy-ring", timeout=8000)
+        A.locator(".cy-intro .actions button").click(); A.wait_for_selector(".cy-ring", timeout=8000)
         check("cycle ring drawn after starting to track", A.locator(".cy-arc").count() == 4)
         A.locator(".cy-mood").nth(3).click(); time.sleep(.7)
         check("quick mood saved", A.locator(".cy-mood[aria-pressed=true]").count() == 1)
@@ -349,6 +349,14 @@ def main():
         check("add-to-group opens the t.me startgroup link", "t.me/e2e_bot?startgroup=grp_" in (A.evaluate("window.__opened") or ""))
         Cfg.TELEGRAM_BOT_USERNAME = ""
         c = dbconnect(); c.execute("UPDATE users SET tg_chat_id=NULL WHERE username='amir_t'"); c.close()
+
+        print("12f) timeline: path, calendar, months")
+        A.goto(BASE + "/#/timeline"); A.reload(); A.wait_for_selector(".tl-stats", timeout=10000)
+        check("timeline path shows items grouped by month", A.locator(".tl-item").count() >= 1 and A.locator(".tl-month").count() >= 1)
+        A.get_by_role("tab", name="تقویم").click(); A.wait_for_selector(".tl-cell", timeout=6000)
+        check("timeline calendar has day cells and today", A.locator(".tl-cell.today").count() == 1)
+        A.get_by_role("tab", name="ماه‌ها").click(); A.wait_for_selector(".tl-mcard", timeout=6000)
+        check("months overview has cards", A.locator(".tl-mcard").count() >= 1)
 
         print("13) 2FA, logout/login, English")
         A.goto(BASE + "/#/settings/security"); A.wait_for_selector(".panel"); A.get_by_role("button", name="فعال‌سازی").click()

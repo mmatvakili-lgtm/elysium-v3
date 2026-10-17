@@ -663,6 +663,22 @@ class T(unittest.TestCase):
         self.assertEqual(A.patch("/api/profile", {"gender": ""}).status_code, 200)
         self.assertEqual(A.put("/api/cycle/settings", {"enabled": True}).status_code, 200)
 
+    def test_timeline(self):
+        A, B = self.pair("tla", "tlb")
+        A.post("/api/events", {"title": "First trip", "emoji": "🧳", "date": (util.now() - timedelta(days=400)).date().isoformat(), "recurring": 1})
+        A.post("/api/events", {"title": "Concert", "date": (util.now() + timedelta(days=9)).date().isoformat(), "recurring": 0})
+        l = A.post("/api/letters", {"title": "Secret title", "body": "hi", "unlock_at": util.iso(util.now() + timedelta(days=3))})
+        r = B.get("/api/timeline"); self.assertEqual(r.status_code, 200)
+        j = r.json
+        kinds = {i["kind"] for i in j["items"]}
+        self.assertIn("event", kinds); self.assertIn("anniv", kinds)
+        self.assertTrue(any(u["title"] == "Concert" for u in j["upcoming"]))
+        locked = [i for i in j["items"] if i["kind"] == "letter"]
+        self.assertTrue(locked and all(i["title"] == "" for i in locked if i.get("locked")))
+        self.assertNotIn("Secret title", str(j))                       # عنوان نامه‌ی قفل‌شده برای گیرنده دیده نمی‌شود
+        self.assertEqual([i["date"] for i in j["items"]], sorted([i["date"] for i in j["items"]], reverse=True))
+        self.assertEqual(Client(self.app).get("/api/timeline").status_code, 401)
+
     def test_fun_content_parity(self):
         from elysium import fun, bot_group, bot_games
         self.assertEqual(set(fun.DB["fa"]), set(fun.DB["en"]))
