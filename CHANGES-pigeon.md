@@ -150,3 +150,9 @@ Side drawer: only `.nav` scrolls; `.brand` and `.side-foot` (user + logout) stay
 - PWA: `static/manifest.webmanifest`، `static/icon-192.png`، `static/icon-512.png`، لینک‌ها در `index.html`؛ `elysium/__init__.py` نوع MIME مانیفست.
 - `elysium/api_space.py` (`/api/export`): افزودن places، dreams، journal (فقط خودت)، stars، mission_done.
 - استایل `.lk-*` در انتهای `static/app.css`؛ متن‌های `lk_*` و `pwa_*` در `strings.js`.
+
+## ربات: ثبت سریع، ماموریت‌ها، دونفره، پیشنهاد، خلاصه‌ی هفتگی (V12)
+- `elysium/db.py`: مهاجرت V12 (`duo_answers`, `weekly_sent`).
+- `elysium/bot_quick.py` (جدید): `/dream`, `/journal` (به یادداشت امروز اضافه می‌کند)، `/star`، `/missions` (دکمه‌های `ms:<n>`)، `/duo` (سؤال روزانه؛ جواب هر نفر تا وقتی هر دو جواب ندهند دیده نمی‌شود)، `/tip` (با Gemini اگر فعال باشد، وگرنه ایده‌ی قرار)، `weekly_summary` (یکشنبه بعد از ۱۸ به وقت فضا، فقط شمارش، یک بار در هفته).
+- اتصال‌ها: `elysium/bot.py` (`on_message`: قبل از `bot_group.on_private_fun`؛ حالت `duo`؛ `handle_update`: پیشوند `ms:`)، `elysium/jobs.py` (گام `weekly`)، `manage.py` (منوی فرمان‌ها؛ بعد از pull یک بار `python manage.py set-webhook`)، `elysium/texts.py` (کلیدهای `q_*`, `ms_*`, `duo_*`, `tip_*`, `wk_*`, `n_duo`).
+- تست: `test_bot_quick_duo_weekly`.

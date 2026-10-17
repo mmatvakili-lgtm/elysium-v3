@@ -813,6 +813,46 @@ class T(unittest.TestCase):
         self._uid[0] += 1
         return self._uid[0]
 
+    def test_bot_quick_duo_weekly(self):
+        Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
+        A, B = self.pair("qa", "qb")
+        sent = lambda m="sendMessage": [o[1] for o in nt.OUTBOX if o[0] == m]
+        ca, cb_ = 8101, 8102
+        for cli, chat in ((A, ca), (B, cb_)):
+            code = cli.post("/api/telegram/link").json["code"]
+            self._tg({"update_id": self._bump(), "message": {"chat": {"id": chat, "type": "private"}, "from": {"id": chat}, "text": "/start link_" + code}})
+        nt.OUTBOX.clear(); self._tg(self._msg(ca, "/dream"))
+        self.assertIn("/dream", sent()[0]["text"])
+        self._tg(self._msg(ca, "/dream Aurora trip")); self._tg(self._msg(ca, "/star I promise")); self._tg(self._msg(ca, "/journal hello")); self._tg(self._msg(ca, "/journal again"))
+        self.assertEqual(A.get("/api/dreams").json["total"], 1)
+        self.assertEqual(len(A.get("/api/constellation").json["stars"]), 1)
+        self.assertIn("again", A.get("/api/journal").json["days"][0]["mine"]["body"])
+        # ماموریت‌ها با دکمه
+        nt.OUTBOX.clear(); self._tg(self._msg(ca, "/missions"))
+        kb = sent()[0]["reply_markup"]["inline_keyboard"]; self.assertEqual(len(kb), 5)
+        self._tg({"update_id": self._bump(), "callback_query": {"id": "c", "from": {"id": ca}, "message": {"chat": {"id": ca, "type": "private"}, "message_id": 5}, "data": "ms:0"}})
+        self.assertTrue(A.get("/api/missions").json["missions"][0]["me"])
+        # دونفره: جواب تا وقتی هر دو ندهند دیده نمی‌شود
+        nt.OUTBOX.clear(); self._tg(self._msg(ca, "/duo")); self._tg(self._msg(ca, "secret-answer-A"))
+        self.assertFalse(any("secret-answer-A" in str(o[1].get("text", "")) and o[1].get("chat_id") == cb_ for o in nt.OUTBOX))
+        nt.OUTBOX.clear(); self._tg(self._msg(cb_, "/duo")); self._tg(self._msg(cb_, "answer-B"))
+        both = [o[1] for o in nt.OUTBOX if o[0] == "sendMessage" and "secret-answer-A" in o[1].get("text", "") and "answer-B" in o[1].get("text", "")]
+        self.assertEqual({m["chat_id"] for m in both}, {ca, cb_})
+        nt.OUTBOX.clear(); self._tg(self._msg(ca, "/tip")); self.assertTrue(sent())
+        # خلاصه‌ی هفتگی فقط یک بار و فقط یکشنبه‌ی بعد از ۱۸
+        from elysium import bot_quick, util as _u
+        from datetime import datetime as _dt, timezone as _tz
+        db = connect(); real = _u.local_now
+        try:
+            _u.local_now = lambda tz: _dt(2026, 10, 18, 19, 0, tzinfo=_tz.utc)      # یکشنبه
+            nt.OUTBOX.clear(); self.assertGreaterEqual(bot_quick.weekly_summary(db), 2)
+            self.assertTrue(any("🗓" in o[1].get("text", "") for o in nt.OUTBOX))
+            self.assertEqual(bot_quick.weekly_summary(db), 0)
+            _u.local_now = lambda tz: _dt(2026, 10, 19, 19, 0, tzinfo=_tz.utc)      # دوشنبه
+            self.assertEqual(bot_quick.weekly_summary(db), 0)
+        finally:
+            _u.local_now = real
+
     def test_bot_games_v2(self):
         Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
         sent = lambda m="sendMessage": [o[1] for o in nt.OUTBOX if o[0] == m]

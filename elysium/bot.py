@@ -9,7 +9,7 @@ from flask import Blueprint, jsonify, request
 
 from .config import Config
 from .db import get_db
-from . import ai, bot_group, files, jobs, notify as nt, security as sec, services, util
+from . import ai, bot_group, bot_quick, files, jobs, notify as nt, security as sec, services, util
 from .texts import tr, all_labels, CATS
 
 bp = Blueprint("bot", __name__)
@@ -119,6 +119,8 @@ def handle_update(update):
         return bot_group.on_membership(db, update["my_chat_member"])
     if "callback_query" in update:
         cq = update["callback_query"]
+        if (cq.get("data") or "").startswith("ms:"):
+            return bot_quick.on_callback(db, cq)
         if (cq.get("message") or {}).get("chat", {}).get("type") in ("group", "supergroup") or (cq.get("data") or "").startswith(bot_group.CB_PREFIXES):
             return bot_group.on_callback(db, cq)            # دکمه‌های گروه و بازی‌ها
         return on_callback(db, cq)
@@ -162,6 +164,9 @@ def on_message(db, msg):
     if low in ("/start", "/menu", "/help"):
         set_state(db, chat_id)
         return menu(user, tr(lang, "welcome", space=space_of(db, user)["name"]))
+    if low and bot_quick.on_private(db, msg, user):
+        set_state(db, chat_id) if low != "/duo" else None
+        return
     if low and bot_group.on_private_fun(db, msg, user):          # /game /question /wyr /truth /dare /dateidea /love /match /dice /poll /ask /days /couple
         return
     if low in COMMANDS:
@@ -185,6 +190,8 @@ def on_message(db, msg):
         kb = {"inline_keyboard": [[{"text": tr(lang, "d_now"), "callback_data": "ld:now"}],
                                   [{"text": tr(lang, "d_silent"), "callback_data": "ld:silent"}]]}
         return say(user, "ask_delivery", kb)
+    if state == "duo":
+        return bot_quick.duo_answer(db, user, text)
     if state == "date":
         return save_date(db, user, text)
     if state == "echo":
