@@ -22,7 +22,9 @@
   --ease: cubic-bezier(.22, 1, .36, 1); --spring: cubic-bezier(.34, 1.56, .64, 1);
   --side: 276px;
 }
-:root[lang="fa"] { --f-display: "Aref Ruqaa", "Vazirmatn", serif; --f-read: "Noto Naskh Arabic", "Vazirmatn", serif; }
+:root[lang="fa"] { --f-display: "Vazirmatn", "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif; --f-read: "Vazirmatn", "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif; }
+:root[lang="fa"] h1, :root[lang="fa"] h2, :root[lang="fa"] h3 { font-weight: 700; letter-spacing: 0; line-height: 1.6; }
+:root[lang="fa"] .book-leaf .text { line-height: 2.1; }
 :root[data-theme="gold"] { --bg: #120e00; --bg-2: #1b1400; --accent: #FFD700; --accent-rgb: 255, 215, 0; --green: #FFCC00; --green-rgb: 255, 204, 0; --leaf: #FFE27A; --text: #FFF8E7; --muted: rgba(255, 248, 231, .64); --ink: #251a00; }
 :root[data-theme="moon"] { --bg: #070a13; --bg-2: #0c1220; --accent: #A3BFFA; --accent-rgb: 163, 191, 250; --green: #5D77A2; --green-rgb: 93, 119, 162; --leaf: #8FB3F0; --text: #E2E8F0; --muted: rgba(226, 232, 240, .62); --ink: #0b1226; }
 :root[data-theme="dawn"] { --bg: #F5EEE2; --bg-2: #EFE5D4; --accent: #E2620C; --accent-rgb: 226, 98, 12; --green: #5E7A52; --green-rgb: 94, 122, 82; --leaf: #4E7A44; --text: #2A1C0C; --muted: rgba(42, 28, 12, .62); --faint: rgba(42, 28, 12, .35);

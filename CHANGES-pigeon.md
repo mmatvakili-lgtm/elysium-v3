@@ -161,3 +161,8 @@ Side drawer: only `.nav` scrolls; `.brand` and `.side-foot` (user + logout) stay
 - `static/js/landing.js` (جدید): قهرمان صفحه نقشه‌ی نقطه‌ای جهان با نامه‌ی در پرواز بین دو شهر (از `worldmask.js` و `slerp`)؛ بخش‌ها: ویژگی‌ها (شبکه‌ی نامتقارن)، ربات تلگرام (گفت‌وگوی نمونه)، حریم خصوصی، دعوت پایانی با آسمان ستاره‌ای. دوزبانه (کلیدهای `ld_*`) و `prefers-reduced-motion` رعایت می‌شود.
 - `static/js/main.js` (`showAuth`): بازدیدکننده‌ی بدون حساب با آدرس خالی یا `#/welcome` اول لندینگ را می‌بیند؛ لینک دعوت (`#/join/…`) مستقیم به ثبت‌نام می‌رود. `static/js/auth.js`: `renderAuth(root, onDone, mode)` برای باز شدن مستقیم ثبت‌نام/ورود.
 - استایل `.ld-*` در انتهای `static/app.css`؛ تست e2e گام 12j.
+
+## فونت فارسی و رفع صفحه‌ی خالی ماموریت‌ها
+- `static/app.css`: `:root[lang="fa"]` حالا `--f-display` و `--f-read` را Vazirmatn می‌گذارد (به‌جای Aref Ruqaa و Noto Naskh) و عنوان‌ها `font-weight:700` و فاصله‌ی خط بازتر؛ متن نامه‌ها `line-height:2.1`.
+- `static/js/v_missions.js`: بعد از تیک، صفحه از سرور دوباره خوانده می‌شود (نه از پاسخ POST)، جلوه‌ها در try جدا هستند و خطای رندر به‌جای صفحه‌ی خالی پیام و دکمه‌ی «تلاش دوباره» نشان می‌دهد. `replaceChildren(..., null)` که متن «null» را وارد صفحه می‌کرد (ماموریت‌ها و ژورنال) با `.filter(Boolean)` اصلاح شد.
+- e2e: بررسی نبودن «null» و کامل‌شدن همان ماموریت توسط همراه.

@@ -18,6 +18,9 @@ export async function render(el) {
   const root = h("div", { class: "stack" }); el.replaceChildren(h("div", { class: "center" }, spinner()));
   async function load(d) {
     try { d = d || await api.get("/api/missions"); } catch (e) { el.replaceChildren(empty(errMsg(e.code, e.data))); return; }
+    try { paint(d); } catch (e) { console.error(e); el.replaceChildren(empty(errMsg("generic"), h("button", { class: "btn", onclick: () => load() }, t("retry")))); }
+  }
+  function paint(d) {
     const need = d.next_at;
     const hero = h("section", { class: "panel glass reveal ms-hero" }, ring(need ? (d.points - prevLevel(d)) / (need - prevLevel(d)) : 1, t("ms_level", { n: num(d.level) }), need ? t("ms_to_next", { n: num(need - d.points) }) : t("ms_max")),
       h("div", { class: "ms-hero-t" }, h("h2", null, t("nav_missions")), h("p", { class: "muted" }, t("ms_intro")), h("div", { class: "row" }, h("span", { class: "chip" }, "⭐ " + t("ms_points", { n: num(d.points) })), h("span", { class: "chip" }, "🏅 " + t("ms_perfect", { n: num(d.perfect_weeks) })), h("span", { class: "chip" }, "⏳ " + t("ms_days_left", { n: num(d.days_left) })))));
@@ -25,10 +28,12 @@ export async function render(el) {
     const cards = d.missions.map((m) => h("div", { class: "panel glass ms-card reveal" + (m.me && m.partner ? " both" : "") },
       h("button", { class: "ms-check" + (m.me ? " on" : ""), "aria-pressed": String(m.me), "aria-label": t("ms_done"), onclick: async (e) => {
         const r = e.currentTarget.getBoundingClientRect(); const was = m.me;
-        try { const nd = await api.post(`/api/missions/${m.id}/done`, { done: !was }); if (!was) { sfx.success?.(); vibrate(25); burst(r.left + r.width / 2, r.top + r.height / 2, { n: 16, items: ["✦", "★", "🎯"] }); } load(nd); } catch (x) { toast(errMsg(x.code, x.data), true); } } }, icon("check")),
+        try { await api.post(`/api/missions/${m.id}/done`, { done: !was }); } catch (x) { return toast(errMsg(x.code, x.data), true); }
+        try { if (!was) { sfx.success?.(); vibrate(25); burst(r.left + r.width / 2, r.top + r.height / 2, { n: 16, items: ["✦", "★", "🎯"] }); } } catch { /* جلوه‌ها نباید صفحه را خراب کنند */ }
+        load(); } }, icon("check")),
       h("div", { class: "grow" }, h("div", { class: "t" }, m.text), h("div", { class: "s" }, [m.me ? "✅ " + t("ms_you") : "○ " + t("ms_you"), d.partner ? (m.partner ? "✅ " : "○ ") + d.partner : "", m.me && m.partner ? "🎉 +1" : ""].filter(Boolean).join("   ")))));
     const badges = h("section", { class: "panel glass reveal" }, h("h3", null, t("ms_badges")), h("div", { class: "ms-badges" }, BADGES.map(([k, e, f]) => h("div", { class: "ms-badge" + (f(d) ? " on" : ""), title: t("ms_b_" + k) }, h("span", null, f(d) ? e : "🔒"), h("small", null, t("ms_b_" + k))))));
-    root.replaceChildren(hero, allDone ? h("p", { class: "ms-win" }, "🎉 " + t("ms_week_done")) : null, ...cards, badges);
+    root.replaceChildren(...[hero, allDone ? h("p", { class: "ms-win" }, "🎉 " + t("ms_week_done")) : null, ...cards, badges].filter(Boolean));
     el.replaceChildren(root);
   }
   const LV = [0, 5, 15, 30, 60, 100, 160, 240, 350, 500];

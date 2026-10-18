@@ -29,7 +29,7 @@ export async function render(el) {
       d.mine ? h("div", { class: "jr-note mine" }, h("small", null, (d.mine.mood ? d.mine.mood + " " : "") + t("jr_you")), h("p", null, d.mine.body)) : h("div", { class: "jr-note empty" }, h("small", null, t("jr_you")), h("p", { class: "muted" }, t("jr_none"))),
       d.partner ? (d.partner.locked ? h("div", { class: "jr-note locked" }, h("small", null, d.partner.who), h("p", null, "🔒 " + t("jr_locked"))) : h("div", { class: "jr-note" }, h("small", null, (d.partner.mood ? d.partner.mood + " " : "") + d.partner.who), h("p", null, d.partner.body))) : null));
     const book = D.days.some((d) => d.mine || (d.partner && !d.partner.locked)) ? h("button", { class: "btn ghost small", onclick: printBook }, icon("book"), t("jr_book")) : null;
-    root.replaceChildren(stats, composer, nav, ...(days.length ? days : [empty(t("jr_empty"))]), book ? h("div", { class: "actions" }, book) : null);
+    root.replaceChildren(...[stats, composer, nav, ...(days.length ? days : [empty(t("jr_empty"))]), book ? h("div", { class: "actions" }, book) : null].filter(Boolean));
     el.replaceChildren(root);
   }
   function printBook() {
