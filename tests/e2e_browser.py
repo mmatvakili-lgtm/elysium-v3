@@ -46,7 +46,7 @@ def check(name, cond):
 def watch(page, who):
     page.on("console", lambda m: errors.append(f"{who} console: {m.text}") if m.type == "error" and "Failed to load resource" not in m.text and "ERR_NAME_NOT_RESOLVED" not in m.text else None)
     page.on("pageerror", lambda e: errors.append(f"{who} pageerror: {e}"))
-    page.on("response", lambda r: errors.append(f"{who} HTTP {r.status} {r.url}") if (r.status >= 500 or (r.status == 404 and "/api/" in r.url)) else None)
+    page.on("response", lambda r: errors.append(f"{who} HTTP {r.status} {r.url}") if (r.status >= 500 or (r.status == 404 and "/api/" in r.url and "/api/admin/" not in r.url)) else None)
 
 
 def register(page, user, name, invite=None):
@@ -64,6 +64,7 @@ def main():
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     data = pathlib.Path(tempfile.mkdtemp())
     app = create_app({"SECRET": "e2e-" + "x" * 40, "DATA_DIR": data, "COOKIE_SECURE": False, "TRUST_PROXY": False, "BASE_URL": BASE})
+    from elysium.config import Config as _C; _C.ADMIN_USERS = {"amir_t"}; _C.ADMIN_REQUIRE_2FA = False
     sky.geocode = lambda q: [{"name": "Tehran", "admin": "Tehran", "country": "Iran", "lat": 35.69, "lon": 51.39}]
     sky.weather = lambda lat, lon: {"temp": 21, "code": 61, "kind": "rain", "is_day": True, "wind": 3}
     srv = make_server("127.0.0.1", PORT, app, threaded=True)
@@ -386,6 +387,14 @@ def main():
         A.goto(BASE + "/#/wrapped"); A.wait_for_selector(".wr-card", timeout=8000)
         A.locator(".wr-tap.next").click(); time.sleep(.4)
         check("wrapped slides advance", A.locator(".wr-prog span.on").count() >= 2)
+
+        print("12l) admin dashboard")
+        A.goto(BASE + "/#/admin"); A.wait_for_selector(".adm-grid", timeout=10000)
+        check("admin: KPIs, charts and tables rendered", A.locator(".adm-stat").count() == 6 and A.locator(".adm-bars").count() == 2 and A.locator(".adm-tr").count() >= 10)
+        txt = A.inner_text("main")
+        check("admin page shows no usernames", "amir_t" not in txt and "sara_t" not in txt)
+        B.goto(BASE + "/#/admin"); time.sleep(1.5)
+        check("non-admin sees no admin page", B.locator(".adm-grid").count() == 0)
 
         print("12k) advisor and offline shell")
         A.goto(BASE + "/#/advisor"); A.wait_for_selector(".adv-card, .panel", timeout=8000)

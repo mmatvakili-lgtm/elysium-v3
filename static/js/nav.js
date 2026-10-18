@@ -10,7 +10,7 @@ export const GROUPS = [
   { id: "mem", icon: "image", label: "grp_mem", items: [["gallery", "image", "nav_gallery"], ["gallery/galaxy", "sparkle", "nav_galaxy"], ["music", "music", "nav_music"], ["keepsakes", "gem", "nav_keepsakes"]] },
   { id: "us", icon: "heart", label: "grp_us", items: [["timeline", "calendar", "nav_timeline"], ["map", "pin", "nav_map"], ["time", "clock", "nav_time"], ["sky", "cloud", "nav_sky"], ["keepsakes/reasons", "heart", "nav_reasons"], ["constellation", "star", "nav_constellation"], ["cycle", "moon", "nav_cycle"]] },
   { id: "together", icon: "star", label: "grp_together", items: [["missions", "check", "nav_missions"], ["dreams", "sparkle", "nav_dreams"], ["journal", "book", "nav_journal"], ["advisor", "sparkle", "nav_advisor"], ["wrapped", "gem", "nav_wrapped"]] },
-  { id: "me", icon: "gear", label: "grp_me", items: [["settings/profile", "user", "nav_profile"], ["settings/look", "palette", "nav_look"], ["settings/security", "shield", "nav_security"], ["settings/telegram", "send", "nav_telegram"], ["settings/space", "home", "nav_space"]] },
+  { id: "me", icon: "gear", label: "grp_me", items: [["settings/profile", "user", "nav_profile"], ["settings/look", "palette", "nav_look"], ["settings/security", "shield", "nav_security"], ["settings/telegram", "send", "nav_telegram"], ["settings/space", "home", "nav_space"], ["admin", "shield", "nav_admin"]] },
 ];
 const DOCK = [["home", "home", "nav_home"], ["letters", "mail", "nav_letters"], ["gallery", "image", "nav_gallery"], ["moments/echo", "pen", "nav_moments"]];
 const SUBS = {};                                       // برای هر صفحه، زیرمسیرهایی که آیتم جدا دارند
@@ -34,7 +34,7 @@ export function createShell({ onLogout, onTheme, onLang, onEgg }) {
   GROUPS.forEach((g) => {
     if (g.single) { const a = h("a", { class: "nav-single", href: "#/" + g.route }, icon(g.icon), h("span", null, t(g.label))); els.links[g.route] = a; nav.append(a); return; }
     const head = h("button", { class: "nav-head", "aria-expanded": "false", onclick: () => toggle(g.id) }, icon(g.icon), h("span", null, t(g.label)), h("span", { class: "chev" }, icon("chev")), h("span", { class: "badge", hidden: true }));
-    const subs = g.items.map(([r, ic, lb], i) => { const a = h("a", { class: "nav-sub", href: "#/" + r, style: { "--i": i } }, icon(ic), h("span", null, t(lb)), h("span", { class: "badge", hidden: true })); els.links[r] = a; return a; });
+    const subs = g.items.filter(([r]) => r !== "admin" || S.user.is_admin).map(([r, ic, lb], i) => { const a = h("a", { class: "nav-sub", href: "#/" + r, style: { "--i": i } }, icon(ic), h("span", null, t(lb)), h("span", { class: "badge", hidden: true })); els.links[r] = a; return a; });
     const grp = h("div", { class: "nav-group", "data-open": "false" }, head, h("div", { class: "nav-panel" }, h("div", null, subs)));
     els.groups[g.id] = { el: grp, head, badge: head.querySelector(".badge") }; nav.append(grp);
   });

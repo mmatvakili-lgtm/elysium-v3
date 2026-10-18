@@ -45,6 +45,8 @@ class Config:
     TRUST_PROXY = _bool("ELYSIUM_TRUST_PROXY", BASE_URL.startswith("https"))   # پشت nginx/PythonAnywhere: روشن
     OPEN_REGISTRATION = _bool("ELYSIUM_OPEN_REGISTRATION", True)
     PLATFORM_INVITE = os.environ.get("ELYSIUM_PLATFORM_INVITE", "")
+    ADMIN_USERS = {x.strip().lower() for x in os.environ.get("ELYSIUM_ADMIN_USERS", "").split(",") if x.strip()}      # نام‌کاربری مدیر(ها) برای صفحه‌ی مدیریت
+    ADMIN_REQUIRE_2FA = _bool("ELYSIUM_ADMIN_REQUIRE_2FA", True)
 
     SESSION_IDLE_DAYS = 30
     SESSION_MAX_DAYS = 90

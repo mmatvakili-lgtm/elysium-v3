@@ -882,6 +882,29 @@ class T(unittest.TestCase):
         for k in ("talk", "reconnect", "love", "surprise", "bogus"):
             self.assertTrue(A.post("/api/advisor", {"kind": k, "note": "busy week"}).json["text"])
 
+    def test_admin_dashboard_privacy(self):
+        A, B = self.pair("adm", "usr")
+        A.post("/api/letters", {"title": "TOPSECRET-TITLE", "body": "TOPSECRET-BODY"})
+        A.put("/api/journal/" + util.local_today("Asia/Tehran").isoformat(), {"body": "TOPSECRET-JOURNAL"})
+        self.assertEqual(A.get("/api/admin/stats").status_code, 404)                  # مدیر نیست → وجود مسیر پنهان است
+        old = (Config.ADMIN_USERS, Config.ADMIN_REQUIRE_2FA)
+        try:
+            Config.ADMIN_USERS = {"adm_u"}; Config.ADMIN_REQUIRE_2FA = True
+            self.assertEqual(B.get("/api/admin/stats").status_code, 404)
+            self.assertTrue(A.get("/api/me").json["user"]["is_admin"]); self.assertFalse(B.get("/api/me").json["user"]["is_admin"])
+            r = A.get("/api/admin/stats"); self.assertEqual((r.status_code, r.json["error"]), (403, "admin_needs_2fa"))
+            Config.ADMIN_REQUIRE_2FA = False
+            r = A.get("/api/admin/stats"); self.assertEqual(r.status_code, 200)
+            d = r.json; raw = r.data.decode()
+            self.assertGreaterEqual(d["users"]["total"], 2); self.assertGreaterEqual(d["spaces"]["couples"], 1); self.assertEqual(len(d["series"]["signups"]), 30)
+            self.assertTrue(any(c["key"] == "letters" and c["total"] >= 1 for c in d["content"]))
+            for secret in ("TOPSECRET", "adm_u", "usr_u", "Our place", "Adm_U", "127.0.0.1"):    # هیچ نام، متن، فضا یا IP
+                self.assertNotIn(secret, raw)
+            self.assertEqual(A.post("/api/admin/backup", {"password": "bad"}).status_code, 403)
+            self.assertEqual(B.post("/api/admin/backup", {"password": PW}).status_code, 404)
+        finally:
+            Config.ADMIN_USERS, Config.ADMIN_REQUIRE_2FA = old
+
     def test_bot_games_v2(self):
         Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
         sent = lambda m="sendMessage": [o[1] for o in nt.OUTBOX if o[0] == m]

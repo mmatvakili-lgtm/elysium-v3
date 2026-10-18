@@ -173,3 +173,10 @@ Side drawer: only `.nav` scrolls; `.brand` and `.side-foot` (user + logout) stay
 - `elysium/db.py`: V13 (`reminders`). `elysium/bot_quick.py`: `/remind` (`20:30`، `2h/30m/3d`، `فردا 09:00`، `2026-11-02 18:00`؛ پیشوند `همراه`/`هردو`)، `/reminders` با دکمه‌ی حذف (`rm:`)، `reminders_due` (گام `reminders` در `jobs.py`). منوی فرمان‌ها در `manage.py` (دوباره `set-webhook`).
 - `static/sw.js`: کش «network-first» فقط برای `/`، `/index.html` و `/static/*`؛ هیچ API یا داده‌ی کاربر کش نمی‌شود. ثبت Service Worker هنگام ورود در `main.js`.
 - تست‌ها: `test_reminders_and_advisor`؛ e2e گام 12k.
+
+## Admin dashboard (aggregates only)
+- `elysium/api_admin.py` (new): `/api/admin/stats`, `/api/admin/backup`, `/api/admin/test_alert`. Non-admin gets 404; admin without 2FA gets 403 `admin_needs_2fa`; actions need password re-entry; visits and actions are audited. Only counts are returned (no usernames, names, text, files, IPs, Telegram ids).
+- `elysium/config.py`: `ADMIN_USERS`, `ADMIN_REQUIRE_2FA`. `services.user_public`: `is_admin`.
+- `static/js/v_admin.js` (new), route `admin` in `main.js`, item in `nav.js` ("me" group), strings `adm_*`, `selfcheck.py` DYN, CSS `.adm-*`.
+- Tests: `test_admin_dashboard_privacy`, e2e step 12l.
+- Setup: put `ELYSIUM_ADMIN_USERS=<your username>` in `.env`, enable 2FA on that account (or `ELYSIUM_ADMIN_REQUIRE_2FA=0`), then Reload.
