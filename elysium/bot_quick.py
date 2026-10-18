@@ -1,13 +1,14 @@
 """ربات: ثبت سریع (رؤیا، ژورنال، ستاره)، ماموریت‌های هفتگی با دکمه، «دونفره» (سؤال روزانه با پاسخ همزمان)، پیشنهاد هوشمند و خلاصه‌ی هفتگی.
 فقط در چت خصوصی با کاربرِ عضو فضا. هیچ متن خصوصی (ژورنال/پاسخ‌ها) به گروه یا به همراه پیش از شرطش نمی‌رسد."""
 import random
-from datetime import timedelta
+import re
+from datetime import datetime, timedelta
 
 from . import ai, fun, missions as M, notify as nt, security as sec, util
 from .texts import tr
 
-CMDS = {"/dream", "/journal", "/star", "/missions", "/duo", "/tip"}
-EXAMPLES = {"/dream": "/dream دیدن شفق قطبی", "/journal": "/journal امروز خیلی خوب بود", "/star": "/star قول می‌دهم همیشه کنارت باشم"}
+CMDS = {"/dream", "/journal", "/star", "/missions", "/duo", "/tip", "/remind", "/reminders"}
+EXAMPLES = {"/remind": "/remind 20:30 شام را فراموش نکن\n/remind همراه فردا 09:00 تولد مامان\n/remind 2h تماس", "/dream": "/dream دیدن شفق قطبی", "/journal": "/journal امروز خیلی خوب بود", "/star": "/star قول می‌دهم همیشه کنارت باشم"}
 MAX_DREAMS, MAX_STARS = 200, 150
 
 
@@ -34,7 +35,7 @@ def on_private(db, msg, user):
         return False
     arg = arg.strip()
     sid = user["space_id"]
-    if cmd in ("/dream", "/journal", "/star") and not arg:
+    if cmd in ("/dream", "/journal", "/star", "/remind") and not arg:
         _say(user, "q_usage", ex=EXAMPLES[cmd])
         return True
     p = _partner(db, user)
@@ -62,12 +63,16 @@ def on_private(db, msg, user):
                        (sid, user["id"], round(random.uniform(.08, .92), 3), round(random.uniform(.1, .9), 3), util.clean(arg, 120), None, "note", util.iso()))
             nt.notify(p, "n_star")
             _say(user, "q_star_ok")
+    elif cmd == "/remind":
+        add_reminder(db, user, p, arg)
     elif cmd == "/missions":
         send_missions(db, user)
     elif cmd == "/duo":
         duo_start(db, user, p)
     elif cmd == "/tip":
         tip(db, user)
+    elif cmd == "/reminders":
+        list_reminders(db, user)
     return True
 
 
@@ -187,5 +192,104 @@ def weekly_summary(db):
             txt = "\n".join([tr(lang, "wk_head", space=sp["name"]), tr(lang, "wk_line", **stats), tr(lang, "wk_streak", n=sp["streak"]), tr(lang, "wk_nice" if total >= 3 else "wk_quiet")])
             if u["tg_chat_id"] and u["tg_notify"]:
                 nt.send_text(u["tg_chat_id"], txt, nt.site_markup(tr(lang, "open_site")))
+            n += 1
+    return n
+
+
+# ------------------------------------------------------------------ یادآورها
+_DIG = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+_TARGET = {"me": "me", "من": "me", "partner": "partner", "همراه": "partner", "both": "both", "هردو": "both", "هر": "both"}
+_UNIT = {"m": 1, "min": 1, "دقیقه": 1, "h": 60, "hr": 60, "ساعت": 60, "d": 1440, "day": 1440, "روز": 1440}
+MAX_PENDING = 20
+
+
+def parse_reminder(text, tz, now=None):
+    """(هدف، موعد به UTC، متن) یا None. قالب‌ها: HH:MM | 2h/30m/3d | YYYY-MM-DD [HH:MM] | فردا/tomorrow [HH:MM]؛ اول می‌تواند me/partner/both یا من/همراه/هردو بیاید."""
+    toks = text.translate(_DIG).split()
+    target = "me"
+    if toks and toks[0].lower() in _TARGET:
+        target = _TARGET[toks.pop(0).lower()]
+        if toks and toks[0] == "دو":              # «هر دو»
+            toks.pop(0)
+    if not toks:
+        return None
+    now = now or util.local_now(tz)
+    z = now.tzinfo
+    hm = lambda t: re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", t)
+    t0 = toks[0].lower()
+    due = None
+    if hm(t0):
+        h_, m_ = map(int, t0.split(":")); due = now.replace(hour=h_, minute=m_, second=0, microsecond=0)
+        if due <= now:
+            due += timedelta(days=1)
+        toks = toks[1:]
+    elif (m := re.fullmatch(r"\+?(\d{1,4})\s*([a-z\u0600-\u06FF]+)", t0)) and m.group(2) in _UNIT:
+        due = now + timedelta(minutes=int(m.group(1)) * _UNIT[m.group(2)]); toks = toks[1:]
+    elif t0 in ("فردا", "tomorrow"):
+        base = now + timedelta(days=1); h_, m_ = 9, 0; toks = toks[1:]
+        if toks and hm(toks[0]):
+            h_, m_ = map(int, toks.pop(0).split(":"))
+        due = base.replace(hour=h_, minute=m_, second=0, microsecond=0)
+    elif re.fullmatch(r"\d{4}-\d{2}-\d{2}", t0) and util.parse_date(t0):
+        d0 = util.parse_date(t0); h_, m_ = 9, 0; toks = toks[1:]
+        if toks and hm(toks[0]):
+            h_, m_ = map(int, toks.pop(0).split(":"))
+        due = datetime(d0.year, d0.month, d0.day, h_, m_, tzinfo=z)
+    if not due or due <= now or due > now + timedelta(days=366):
+        return None
+    body_ = util.clean(" ".join(toks), 300)
+    return (target, due, body_) if body_ else None
+
+
+def add_reminder(db, user, p, arg):
+    sp = _sp(db, user)
+    res = parse_reminder(arg, sp["tz"] or user["tz"])
+    if not res:
+        return _say(user, "rm_bad")
+    target, due, text = res
+    if target != "me" and not p:
+        target = "me"
+    if db.execute("SELECT COUNT(*) c FROM reminders WHERE user_id=? AND sent=0", (user["id"],)).fetchone()["c"] >= MAX_PENDING:
+        return _say(user, "rm_full")
+    db.execute("INSERT INTO reminders(space_id,user_id,target,text,due_at,created_at) VALUES(?,?,?,?,?,?)", (user["space_id"], user["id"], target, text, util.iso(due), util.iso()))
+    _say(user, "rm_saved", when=due.strftime("%Y-%m-%d %H:%M"))
+
+
+def list_reminders(db, user):
+    rows = db.execute("SELECT * FROM reminders WHERE user_id=? AND sent=0 ORDER BY due_at LIMIT 10", (user["id"],)).fetchall()
+    if not rows:
+        return _say(user, "rm_none")
+    tz = _sp(db, user)["tz"]
+    kb = {"inline_keyboard": [[{"text": f"✖ {util.parse_iso(r['due_at']).astimezone(util.zone(tz)).strftime('%m-%d %H:%M')} {r['text'][:30]}", "callback_data": f"rm:{r['id']}"}] for r in rows]}
+    _say(user, "rm_list", kb)
+
+
+def on_reminder_callback(db, cq):
+    chat_id, mid = cq["message"]["chat"]["id"], cq["message"]["message_id"]
+    nt.tg("answerCallbackQuery", json={"callback_query_id": cq["id"]})
+    user = db.execute("SELECT * FROM users WHERE tg_chat_id=?", (chat_id,)).fetchone()
+    if not user:
+        return
+    try:
+        rid = int((cq.get("data") or "rm:x").split(":")[1])
+    except ValueError:
+        return
+    db.execute("DELETE FROM reminders WHERE id=? AND user_id=? AND sent=0", (rid, user["id"]))
+    nt.tg("deleteMessage", json={"chat_id": chat_id, "message_id": mid})
+    list_reminders(db, user)
+
+
+def reminders_due(db):
+    n = 0
+    for r in db.execute("SELECT * FROM reminders WHERE sent=0 AND due_at<=? ORDER BY due_at LIMIT 200", (util.iso(),)).fetchall():
+        db.execute("UPDATE reminders SET sent=1 WHERE id=?", (r["id"],))
+        me = db.execute("SELECT * FROM users WHERE id=?", (r["user_id"],)).fetchone()
+        if not me:
+            continue
+        pt = db.execute("SELECT * FROM users WHERE space_id=? AND id!=?", (r["space_id"], me["id"])).fetchone() if me["space_id"] else None
+        for u, mine in ((me, True), (pt, False)):
+            if not u or not u["tg_chat_id"] or (mine and r["target"] == "partner") or (not mine and r["target"] == "me"):
+                continue
+            nt.send_text(u["tg_chat_id"], tr(u["lang"], "rm_due" if mine else "rm_from", text=r["text"], name=me["display_name"]))
             n += 1
     return n

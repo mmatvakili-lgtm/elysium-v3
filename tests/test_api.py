@@ -195,7 +195,7 @@ class T(unittest.TestCase):
         self.assertEqual(B.post(f"/api/vault/{item['id']}/open", {"answer": "پاییز14"}).json["secret"], "the treasure")
 
     def test_reasons_and_streak(self):
-        A, B = self.pair("ra", "rb")
+        A, B = self.pair("remind_a", "remind_b")
         self.assertIsNone(B.get("/api/reasons/today").json["reason"])
         A.post("/api/reasons", {"title": "Your laugh", "emoji": "😂"})
         r = B.get("/api/reasons/today").json; self.assertEqual(r["reason"]["title"], "Your laugh")
@@ -852,6 +852,35 @@ class T(unittest.TestCase):
             self.assertEqual(bot_quick.weekly_summary(db), 0)
         finally:
             _u.local_now = real
+
+    def test_reminders_and_advisor(self):
+        from elysium import bot_quick
+        from datetime import datetime as _dt, timezone as _tz
+        z = util.zone("Asia/Tehran"); now = _dt(2026, 10, 18, 10, 0, tzinfo=z)
+        P = lambda t: bot_quick.parse_reminder(t, "Asia/Tehran", now)
+        r = P("20:30 dinner"); self.assertEqual((r[0], r[1].hour, r[1].day, r[2]), ("me", 20, 18, "dinner"))
+        self.assertEqual(P("09:00 early")[1].day, 19)                                  # گذشته → فردا
+        self.assertEqual(P("2h call")[1].hour, 12)
+        r = P("همراه فردا ۰۸:۱۵ تولد"); self.assertEqual((r[0], r[1].day, r[1].hour, r[1].minute), ("partner", 19, 8, 15))
+        self.assertEqual(P("both 2026-11-02 18:00 date")[0], "both")
+        self.assertIsNone(P("blah text")); self.assertIsNone(P("20:30")); self.assertIsNone(P("2020-01-01 10:00 old"))
+        Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
+        A, B = self.pair("rmd_x", "rmd_y")
+        sent = lambda m="sendMessage": [o[1] for o in nt.OUTBOX if o[0] == m]
+        ca, cb_ = 8201, 8202
+        for cli, chat in ((A, ca), (B, cb_)):
+            code = cli.post("/api/telegram/link").json["code"]
+            self._tg({"update_id": self._bump(), "message": {"chat": {"id": chat, "type": "private"}, "from": {"id": chat}, "text": "/start link_" + code}})
+        nt.OUTBOX.clear(); self._tg(self._msg(ca, "/remind both 5m hello")); self.assertIn("⏰", sent()[0]["text"])
+        nt.OUTBOX.clear(); self._tg(self._msg(ca, "/remind nonsense")); self.assertIn("/remind", sent()[0]["text"])
+        nt.OUTBOX.clear(); self._tg(self._msg(ca, "/reminders")); kb = sent()[0]["reply_markup"]["inline_keyboard"]; self.assertEqual(len(kb), 1)
+        db = connect(); db.execute("UPDATE reminders SET due_at=?", (util.iso(util.now() - timedelta(minutes=1)),))
+        nt.OUTBOX.clear(); self.assertEqual(bot_quick.reminders_due(db), 2)
+        self.assertEqual({o[1]["chat_id"] for o in nt.OUTBOX if o[0] == "sendMessage"}, {ca, cb_}); self.assertEqual(bot_quick.reminders_due(db), 0)
+        # مشاور
+        r = A.post("/api/advisor", {"kind": "date"}); self.assertEqual(r.status_code, 200); self.assertTrue(r.json["text"]); self.assertIn(r.json["source"], ("ai", "curated"))
+        for k in ("talk", "reconnect", "love", "surprise", "bogus"):
+            self.assertTrue(A.post("/api/advisor", {"kind": k, "note": "busy week"}).json["text"])
 
     def test_bot_games_v2(self):
         Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"

@@ -121,6 +121,8 @@ def handle_update(update):
         cq = update["callback_query"]
         if (cq.get("data") or "").startswith("ms:"):
             return bot_quick.on_callback(db, cq)
+        if (cq.get("data") or "").startswith("rm:"):
+            return bot_quick.on_reminder_callback(db, cq)
         if (cq.get("message") or {}).get("chat", {}).get("type") in ("group", "supergroup") or (cq.get("data") or "").startswith(bot_group.CB_PREFIXES):
             return bot_group.on_callback(db, cq)            # دکمه‌های گروه و بازی‌ها
         return on_callback(db, cq)

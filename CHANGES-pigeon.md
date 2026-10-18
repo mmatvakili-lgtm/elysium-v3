@@ -166,3 +166,10 @@ Side drawer: only `.nav` scrolls; `.brand` and `.side-foot` (user + logout) stay
 - `static/app.css`: `:root[lang="fa"]` حالا `--f-display` و `--f-read` را Vazirmatn می‌گذارد (به‌جای Aref Ruqaa و Noto Naskh) و عنوان‌ها `font-weight:700` و فاصله‌ی خط بازتر؛ متن نامه‌ها `line-height:2.1`.
 - `static/js/v_missions.js`: بعد از تیک، صفحه از سرور دوباره خوانده می‌شود (نه از پاسخ POST)، جلوه‌ها در try جدا هستند و خطای رندر به‌جای صفحه‌ی خالی پیام و دکمه‌ی «تلاش دوباره» نشان می‌دهد. `replaceChildren(..., null)` که متن «null» را وارد صفحه می‌کرد (ماموریت‌ها و ژورنال) با `.filter(Boolean)` اصلاح شد.
 - e2e: بررسی نبودن «null» و کامل‌شدن همان ماموریت توسط همراه.
+
+## مشاور رابطه، یادآورهای ربات، پوسته‌ی آفلاین (V13)
+- `elysium/api_advisor.py` (جدید، `POST /api/advisor` با `kind`: date/talk/reconnect/love/surprise و `note` اختیاری): با Gemini اگر فعال باشد، وگرنه از فهرست‌های `fun`. به مدل فقط روز با هم، پیوستگی و متن اختیاری کاربر می‌رسد. ثبت در `elysium/__init__.py`.
+- فرانت: `static/js/v_advisor.js`، مسیر در `main.js`، آیتم «مشاور رابطه» در گروه «با هم» (`nav.js`)، متن‌های `adv_*`، `selfcheck.py` (DYN: `adv_k_`).
+- `elysium/db.py`: V13 (`reminders`). `elysium/bot_quick.py`: `/remind` (`20:30`، `2h/30m/3d`، `فردا 09:00`، `2026-11-02 18:00`؛ پیشوند `همراه`/`هردو`)، `/reminders` با دکمه‌ی حذف (`rm:`)، `reminders_due` (گام `reminders` در `jobs.py`). منوی فرمان‌ها در `manage.py` (دوباره `set-webhook`).
+- `static/sw.js`: کش «network-first» فقط برای `/`، `/index.html` و `/static/*`؛ هیچ API یا داده‌ی کاربر کش نمی‌شود. ثبت Service Worker هنگام ورود در `main.js`.
+- تست‌ها: `test_reminders_and_advisor`؛ e2e گام 12k.

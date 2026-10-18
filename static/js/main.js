@@ -16,7 +16,7 @@ const VIEWS = {
   keepsakes: () => import("./v_keepsakes.js"), moments: () => import("./v_moments.js"), settings: () => import("./v_settings.js"),
   sky: () => import("./v_sky.js"), constellation: () => import("./v_constellation.js"), cycle: () => import("./v_cycle.js"), feelings: () => import("./v_feelings.js"),
   timeline: () => import("./v_timeline.js"), map: () => import("./v_map.js"),
-  missions: () => import("./v_missions.js"), dreams: () => import("./v_dreams.js"), journal: () => import("./v_journal.js"), wrapped: () => import("./v_wrapped.js"),
+  missions: () => import("./v_missions.js"), dreams: () => import("./v_dreams.js"), journal: () => import("./v_journal.js"), wrapped: () => import("./v_wrapped.js"), advisor: () => import("./v_advisor.js"),
   pigeon: () => import("./v_pigeon.js"),            // نامه با کبوتر
 };
 const BG = { ember: "#050505", gold: "#120e00", moon: "#070a13", dawn: "#F5EEE2" };
@@ -67,6 +67,7 @@ export async function start() {
     return;
   }
   stopAuthArt(); setAssets(S.config.audio); applyIdentity();
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("/sw.js").catch(() => {});      // پوسته‌ی آفلاین + اعلان
   if (!S.space) return renderOnboarding(root, start, logout);
   lastKeys = S.space.keys; firstHome = true;
   shell = createShell({ onLogout: confirmLogout, onTheme: changeTheme, onLang: switchLang, onEgg: easterEgg });

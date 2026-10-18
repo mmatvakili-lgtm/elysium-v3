@@ -10,7 +10,7 @@ def run_all(db):
     from . import api_pigeon, bot_group, bot_quick, ops
     ops.heartbeat()
     steps = (("pigeons", api_pigeon.tick), ("letters", scheduled_letters), ("unlocked", unlocked_capsules), ("reasons", morning_reasons),
-             ("events", event_reminders), ("cycle", cycle_reminders), ("groups", bot_group.daily_posts), ("weekly", bot_quick.weekly_summary), ("backup", ops.maybe_backup))
+             ("events", event_reminders), ("cycle", cycle_reminders), ("groups", bot_group.daily_posts), ("weekly", bot_quick.weekly_summary), ("reminders", bot_quick.reminders_due), ("backup", ops.maybe_backup))
     out, failed = {}, []
     for name, fn in steps:                 # خطای یک کار نباید بقیه را متوقف کند؛ مدیر خبردار می‌شود
         try:

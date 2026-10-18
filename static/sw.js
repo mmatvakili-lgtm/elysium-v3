@@ -1,6 +1,21 @@
-// Elysium — Service Worker: فقط برای اعلان گوشی (Web Push). هیچ کشی انجام نمی‌دهد.
+// Elysium — Service Worker: اعلان گوشی (Web Push) + پوسته‌ی آفلاین. فقط فایل‌های ثابت سایت (صفحه و /static/) کش می‌شوند، «network-first»؛
+// هیچ پاسخ API، نامه، عکس یا داده‌ی کاربر کش نمی‌شود، پس بعد از خروج چیز خصوصی‌ای در کش نمی‌ماند.
+const CACHE = "elysium-shell-v1";
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener("activate", (e) => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k !== CACHE && k.startsWith("elysium-shell-")) await caches.delete(k);
+  await self.clients.claim();
+})()));
+self.addEventListener("fetch", (e) => {
+  const r = e.request, u = new URL(r.url);
+  if (r.method !== "GET" || u.origin !== self.location.origin) return;
+  const shell = u.pathname === "/" || u.pathname === "/index.html" || u.pathname.startsWith("/static/");
+  if (!shell) return;
+  e.respondWith((async () => {
+    try { const net = await fetch(r); if (net.ok) (await caches.open(CACHE)).put(r, net.clone()); return net; }
+    catch { return (await caches.match(r)) || (r.mode === "navigate" ? await caches.match("/") || await caches.match("/index.html") : null) || new Response("Offline", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } }); }
+  })());
+});
 
 self.addEventListener("push", (event) => {
   let d = {};

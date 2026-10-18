@@ -387,6 +387,13 @@ def main():
         A.locator(".wr-tap.next").click(); time.sleep(.4)
         check("wrapped slides advance", A.locator(".wr-prog span.on").count() >= 2)
 
+        print("12k) advisor and offline shell")
+        A.goto(BASE + "/#/advisor"); A.wait_for_selector(".adv-card, .panel", timeout=8000)
+        A.locator(".btn", has_text="پیشنهاد بده").click(); A.wait_for_selector(".adv-text", timeout=8000)
+        check("advisor returns a suggestion", len(A.locator(".adv-text").first.inner_text()) > 10)
+        time.sleep(1.5)
+        check("service worker registered", A.evaluate("navigator.serviceWorker.getRegistrations().then(r => r.length > 0)"))
+
         print("12i) app lock PIN")
         A.goto(BASE + "/#/settings/security"); A.wait_for_selector(".panel", timeout=8000)
         A.locator(".row.spread", has_text="قفل برنامه").locator(".btn", has_text="فعال‌سازی").click()
