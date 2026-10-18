@@ -180,3 +180,7 @@ Side drawer: only `.nav` scrolls; `.brand` and `.side-foot` (user + logout) stay
 - `static/js/v_admin.js` (new), route `admin` in `main.js`, item in `nav.js` ("me" group), strings `adm_*`, `selfcheck.py` DYN, CSS `.adm-*`.
 - Tests: `test_admin_dashboard_privacy`, e2e step 12l.
 - Setup: put `ELYSIUM_ADMIN_USERS=<your username>` in `.env`, enable 2FA on that account (or `ELYSIUM_ADMIN_REQUIRE_2FA=0`), then Reload.
+
+## Sahel font, overflow, profile menu, landing back
+- `static/app.css`: `@font-face` SahelH (Black) / SahelB (Bold) from jsDelivr (rastikerdar/sahel-font v3.4.0); `:root[lang=fa]` `--f-display`/`--f-read` and `.ld[dir=rtl]` use them, Vazirmatn is the fallback. Appended block "رفع سرریز و خوانایی": `.sheet`/`.codebox` no longer overflow on phones (2FA key wraps), `.menu-pop` is opaque.
+- `static/js/main.js`: entering auth from the landing pushes `#/login`; Back returns to the landing (`authMode` + `hashchange`); after login the `#/login` entry is replaced.

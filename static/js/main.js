@@ -46,12 +46,13 @@ function serverMissing() {
     h("pre", { class: "ltr", style: { background: "rgba(0,0,0,.3)", padding: "12px", "border-radius": "12px", overflow: "auto" } }, "python manage.py run"),
     h("button", { class: "btn", onclick: start }, t("retry"))));
 }
-let landingDone = false;
+let landingDone = false, authMode = false;
+window.addEventListener("hashchange", () => { if (!authMode || !landingDone) return; const h0 = location.hash.replace(/^#\/?/, ""); if (h0 === "" || h0 === "welcome") { landingDone = false; showAuth(); } });
 function showAuth() {
-  document.title = "Elysium"; shell = null; aiChat?.unmount();
+  document.title = "Elysium"; shell = null; aiChat?.unmount(); authMode = true;
   const hs = location.hash.replace(/^#\/?/, "");
   if (!landingDone && (hs === "" || hs === "welcome")) {                  // بازدیدکننده‌ی تازه اول معرفی را می‌بیند؛ لینک دعوت (#/join/…) مستقیم به ثبت‌نام می‌رود
-    import("./landing.js").then((m) => m.renderLanding(root, { onEnter: (mode) => { landingDone = true; m.stopLanding(); location.hash = ""; renderAuth(root, start, mode); } })).catch(() => renderAuth(root, start));
+    import("./landing.js").then((m) => m.renderLanding(root, { onEnter: (mode) => { landingDone = true; m.stopLanding(); location.hash = "#/login"; renderAuth(root, start, mode); } })).catch(() => renderAuth(root, start));
     return;
   }
   import("./landing.js").then((m) => m.stopLanding()).catch(() => {});
@@ -66,6 +67,7 @@ export async function start() {
     root.replaceChildren(h("div", { class: "empty", style: { position: "relative", "z-index": 2 } }, h("p", null, errMsg(e.code)), h("button", { class: "btn", onclick: start }, t("retry"))));
     return;
   }
+  authMode = false; if (location.hash === "#/login") history.replaceState(null, "", location.pathname + location.search);
   stopAuthArt(); setAssets(S.config.audio); applyIdentity();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("/sw.js").catch(() => {});      // پوسته‌ی آفلاین + اعلان
   if (!S.space) return renderOnboarding(root, start, logout);

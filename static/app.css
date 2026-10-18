@@ -5,6 +5,10 @@
    ===================================================================== */
 /* فونت‌های محلی (اختیاری): «python tools/fetch_fonts.py» فایل fonts/fonts.css را می‌سازد؛ وگرنه از CDN بارگذاری می‌شوند. */
 
+/* ساحل (Sahel): خانواده‌های وزن‌دار برای فارسی؛ اگر CDN در دسترس نباشد وزیرمتن جایگزین می‌شود */
+@font-face { font-family: "SahelH"; font-weight: 100 900; font-display: swap; src: url("https://cdn.jsdelivr.net/gh/rastikerdar/sahel-font@v3.4.0/dist/Sahel-Black.woff2") format("woff2"), url("https://cdn.jsdelivr.net/gh/rastikerdar/sahel-font@v3.4.0/dist/Sahel-Black.woff") format("woff"); }
+@font-face { font-family: "SahelB"; font-weight: 100 900; font-display: swap; src: url("https://cdn.jsdelivr.net/gh/rastikerdar/sahel-font@v3.4.0/dist/Sahel-Bold.woff2") format("woff2"), url("https://cdn.jsdelivr.net/gh/rastikerdar/sahel-font@v3.4.0/dist/Sahel-Bold.woff") format("woff"); }
+
 :root {
   --bg: #050505; --bg-2: #0c0a08;
   --accent: #F97B22; --accent-rgb: 249, 123, 34;
@@ -22,7 +26,7 @@
   --ease: cubic-bezier(.22, 1, .36, 1); --spring: cubic-bezier(.34, 1.56, .64, 1);
   --side: 276px;
 }
-:root[lang="fa"] { --f-display: "Vazirmatn", "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif; --f-read: "Vazirmatn", "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif; }
+:root[lang="fa"] { --f-display: "SahelH", "Vazirmatn", "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif; --f-read: "SahelB", "Vazirmatn", "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif; }
 :root[lang="fa"] h1, :root[lang="fa"] h2, :root[lang="fa"] h3 { font-weight: 700; letter-spacing: 0; line-height: 1.6; }
 :root[lang="fa"] .book-leaf .text { line-height: 2.1; }
 :root[data-theme="gold"] { --bg: #120e00; --bg-2: #1b1400; --accent: #FFD700; --accent-rgb: 255, 215, 0; --green: #FFCC00; --green-rgb: 255, 204, 0; --leaf: #FFE27A; --text: #FFF8E7; --muted: rgba(255, 248, 231, .64); --ink: #251a00; }
@@ -932,7 +936,7 @@ html[data-theme=dawn] .ld-top{background:linear-gradient(180deg,rgba(245,238,226
 .ld-foot{text-align:center;padding:26px 16px 40px;color:var(--faint);font-size:.85rem}
 @media (max-width:860px){.ld-bento{grid-template-columns:1fr}.ld-tile.a,.ld-tile.b,.ld-tile.c,.ld-tile.d,.ld-tile.e,.ld-tile.f{grid-column:auto;grid-row:auto}.ld-tile.a{flex-direction:column;align-items:flex-start}.ld-tile.d .ld-mini{block-size:150px}.ld-bot{grid-template-columns:1fr}.ld-hero{align-items:end}.ld-flight{inset-block-end:16px}}
 /* لندینگ فارسی: ونت مدرن و خوانا به‌جای خط رقعه‌ی تزئینی؛ برای تعویض فقط همین متغیر را عوض کن */
-.ld[dir=rtl]{--f-landing-fa:"Vazirmatn","Noto Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif}
+.ld[dir=rtl]{--f-landing-fa:"SahelH","Vazirmatn","Noto Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif}
 .ld[dir=rtl] h1,.ld[dir=rtl] h2{font-family:var(--f-landing-fa);font-weight:800;line-height:1.45;letter-spacing:0}
 .ld[dir=rtl] .ld-hero h1{font-size:clamp(2.1rem,4.8vw,3.9rem);line-height:1.5}
 .ld[dir=rtl] .ld-sec h2{font-size:clamp(1.6rem,3.6vw,2.6rem)}
@@ -950,3 +954,19 @@ html[data-theme=dawn] .ld-top{background:linear-gradient(180deg,rgba(245,238,226
 .adm-kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-block-end:1px dashed var(--stroke)}.adm-kv span{color:var(--muted)}
 .adm-dist{display:grid;gap:6px}.adm-distrow{display:grid;grid-template-columns:84px 1fr auto;gap:10px;align-items:center;font-size:.88rem}.adm-distrow i{block-size:8px;border-radius:99px;background:linear-gradient(90deg,var(--accent) var(--w),rgba(255,255,255,.1) var(--w))}
 .adm-health{display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:14px}.adm-health svg{inline-size:20px;block-size:20px}.adm-health.ok{background:rgba(143,214,168,.14);color:var(--ok)}.adm-health.bad{background:rgba(255,107,107,.14);color:var(--danger)}.adm-health small{display:block;opacity:.85}
+
+/* ===== رفع سرریز و خوانایی ===== */
+html, body { max-inline-size: 100%; overflow-x: clip; }
+.scrim { grid-template-columns: minmax(0, 1fr); }
+.sheet { min-inline-size: 0; max-inline-size: 100%; box-sizing: border-box; overflow-x: hidden; background: color-mix(in srgb, var(--bg-2) 94%, transparent); }
+.sheet > *, .stack > *, .row > * { min-inline-size: 0; }
+.sheet .row { flex-wrap: wrap; }
+.codebox { max-inline-size: 100%; box-sizing: border-box; overflow-wrap: anywhere; word-break: break-all; direction: ltr; text-align: center; letter-spacing: .02em !important; font-size: clamp(13px, 4.2vw, 18px) !important; }
+.sheet input, .sheet textarea, .sheet select { max-inline-size: 100%; box-sizing: border-box; }
+.panel, .keep, .glass { min-inline-size: 0; }
+img, svg, video, canvas { max-inline-size: 100%; }
+pre, code { overflow-wrap: anywhere; }
+/* منوی پروفایل: کدر و خوانا */
+.menu-pop { background: var(--bg-2); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 24px 60px -12px rgba(0, 0, 0, .9), 0 0 0 1px var(--stroke); }
+.menu-pop a, .menu-pop button { color: var(--text); }
+@media (max-width: 420px) { .menu-pop { min-inline-size: min(280px, calc(100vw - 24px)); } }
