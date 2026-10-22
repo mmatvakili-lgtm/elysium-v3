@@ -73,23 +73,26 @@ def morning_reasons(db):
 
 
 def event_reminders(db):
+    """یادآور مناسبت‌ها: هر رویداد تنظیم خودش را دارد (برای چه کسی، چند روز قبل، ساعت چند)؛ هر اعلان برای هر (کاربر، تاریخ، فاصله) فقط یک بار می‌رود"""
     n = 0
     for sp in db.execute("SELECT * FROM spaces").fetchall():
-        if util.local_now(sp["tz"]).hour < 8:
-            continue
-        today = util.local_today(sp["tz"])
+        now = util.local_now(sp["tz"]); today = util.local_today(sp["tz"])
+        mem = {m["id"]: m for m in services.members(db, sp["id"])}
         for row in db.execute("SELECT * FROM events WHERE space_id=?", (sp["id"],)).fetchall():
-            if row["last_reminded"] == today.isoformat():
+            cfg = services.remind_cfg(row, list(mem))
+            if not cfg["users"] or not cfg["days"] or now.hour < cfg["hour"]:
                 continue
             v = util.event_view(row, today, sp["calendar"])
-            key = "n_event_today" if v["today"] else ("n_event_tomorrow" if v["next"] and v["next"]["days"] == 1 else None)
-            if not key:
+            left = 0 if v["today"] else (v["next"]["days"] if v["next"] else None)
+            if left is None or left not in cfg["days"]:
                 continue
+            ref = today.isoformat() if v["today"] else v["next"]["date"]
+            key = "n_event_today" if left == 0 else ("n_event_tomorrow" if left == 1 else "n_event_soon")
             title = f"{row['emoji']} {row['title']}" if row["emoji"] else row["title"]
-            db.execute("UPDATE events SET last_reminded=? WHERE id=?", (today.isoformat(), row["id"]))
-            for m in services.members(db, sp["id"]):
-                notify(m, key, title=title)
-            n += 1
+            for uid in cfg["users"]:
+                cur = db.execute("INSERT OR IGNORE INTO event_notified(event_id,user_id,ref_day,offset,created_at) VALUES(?,?,?,?,?)", (row["id"], uid, ref, left, util.iso()))
+                if cur.rowcount == 1 and notify(mem[uid], key, title=title, days=left):
+                    n += 1
     return n
 
 
@@ -153,3 +156,4 @@ def cleanup(db):
     db.execute("DELETE FROM ai_history WHERE created_at<?", (util.iso(util.now() - timedelta(days=1)),))
     db.execute("DELETE FROM audit WHERE created_at<?", (util.iso(util.now() - timedelta(days=180)),))
     db.execute("DELETE FROM cycle_notified WHERE created_at<?", (util.iso(util.now() - timedelta(days=150)),))
+    db.execute("DELETE FROM event_notified WHERE created_at<?", (util.iso(util.now() - timedelta(days=400)),))
