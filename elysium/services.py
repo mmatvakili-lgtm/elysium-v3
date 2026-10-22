@@ -20,7 +20,7 @@ def user_public(u, me=False):
         out.update({"username": u["username"], "lang": u["lang"], "theme": u["theme"] if u["theme"] in THEMES else "ember",
                     "gender": u["gender"], "has_location": u["lat"] is not None, "night_owl": bool(u["night_owl"]),
                     "totp_enabled": bool(u["totp_enabled"]), "tg_linked": bool(u["tg_chat_id"]),
-                    "tg_notify": bool(u["tg_notify"]), "mood_alerts": bool(u["mood_alerts"]),
+                    "tg_notify": bool(u["tg_notify"]), "mood_alerts": bool(u["mood_alerts"]), "notify_hour": u["notify_hour"], "weekly_hour": u["weekly_hour"],
                     "is_admin": u["username"].lower() in Config.ADMIN_USERS})
     return out
 

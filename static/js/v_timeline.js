@@ -147,7 +147,7 @@ export async function render(el, arg) {
       const paint = () => box.replaceChildren(...items.map((v) => h("button", { type: "button", class: "chip" + (set.has(v) ? " on" : ""), "aria-pressed": String(set.has(v)), onclick: () => { set.has(v) ? set.delete(v) : set.add(v); paint(); } }, label(v))));
       paint(); return box;
     };
-    const hour = h("select", null, [...Array(24).keys()].map((x) => h("option", { value: String(x), selected: x === (rm?.hour ?? 9) }, (x < 10 ? num(0) : "") + num(x) + ":" + num(0) + num(0))));
+    const hour = h("select", null, [...Array(24).keys()].map((x) => h("option", { value: String(x), selected: x === (rm?.hour ?? S.user.notify_hour ?? 9) }, (x < 10 ? num(0) : "") + num(x) + ":" + num(0) + num(0))));
     const remindBox = h("div", { class: "stack occ-remind" },
       h("div", { class: "field" }, h("label", null, t("ev_remind_who")), chips(pid ? [me, pid] : [me], users, (v) => (v === me ? t("ev_remind_me") : S.partner?.display_name || t("ev_remind_partner")))),
       h("div", { class: "field" }, h("label", null, t("ev_remind_days")), chips(REMIND_DAYS, days, (d) => (d ? t("ev_remind_dayn", { n: num(d) }) : t("ev_remind_day0")))),

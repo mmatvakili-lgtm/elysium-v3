@@ -613,6 +613,26 @@ class T(unittest.TestCase):
         A.post("/api/events", {"title": "Matin birthday", "date": d5, "recurring": 2})
         self.assertIn(d5, [p["date"] for p in A.get("/api/timeline").json["planned"] if p["title"] == "Matin birthday"])
 
+    def test_notify_hours(self):
+        from datetime import datetime as _dt, timezone as _tz
+        from unittest import mock
+        from elysium import bot_quick
+        A, B = self.pair("hra", "hrb")
+        self.assertEqual((A.get("/api/me").json["user"]["notify_hour"], A.get("/api/me").json["user"]["weekly_hour"]), (9, 18))
+        self.assertEqual(A.req("patch", "/api/profile", json={"notify_hour": 24}).status_code, 400)
+        self.assertEqual(A.req("patch", "/api/profile", json={"weekly_hour": "x"}).status_code, 400)
+        r = A.req("patch", "/api/profile", json={"notify_hour": 20, "weekly_hour": 21}); self.assertEqual((r.json["user"]["notify_hour"], r.json["user"]["weekly_hour"]), (20, 21))
+        self.assertTrue(jobs._in_window(20, 20) and jobs._in_window(23, 20) and not jobs._in_window(19, 20) and not jobs._in_window(9, 20))
+        self.assertTrue(jobs._in_window(9, 9) and not jobs._in_window(21, 9))
+        sun = _dt(2026, 10, 18, 19, 0, tzinfo=_tz.utc)
+        db = connect()
+        with mock.patch.object(util, "local_now", lambda tz: sun):
+            n0 = bot_quick.weekly_summary(db)                       # A ساعت ۲۱ را خواسته و هنوز نرسیده؛ B پیش‌فرض ۱۸ دارد
+        self.assertGreaterEqual(n0, 1)
+        db.execute("UPDATE users SET weekly_hour=18 WHERE username='hra_u'")
+        with mock.patch.object(util, "local_now", lambda tz: sun):
+            self.assertGreaterEqual(bot_quick.weekly_summary(db), 1)   # حالا A هم می‌گیرد
+
     def test_cycle_reminders(self):
         from datetime import datetime
         from unittest import mock

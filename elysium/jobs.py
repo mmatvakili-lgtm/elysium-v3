@@ -59,10 +59,16 @@ def unlocked_capsules(db):
     return n
 
 
+def _in_window(hour, start):
+    """پیام‌های روزانه از ساعتی که کاربر انتخاب کرده تا ۱۲ ساعت بعد (حداکثر تا نیمه‌شب) فرستاده می‌شوند"""
+    start = 9 if start is None else start
+    return start <= hour < min(24, start + 12)
+
+
 def morning_reasons(db):
     n = 0
     for u in db.execute("SELECT * FROM users WHERE tg_chat_id IS NOT NULL AND tg_notify=1 AND space_id IS NOT NULL").fetchall():
-        if not 9 <= util.local_now(u["tz"]).hour < 21:
+        if not _in_window(util.local_now(u["tz"]).hour, u["notify_hour"]):
             continue
         r, new = services.reveal_today(db, u)
         if r and new:
@@ -111,7 +117,7 @@ def cycle_reminders(db):
                          WHERE s.enabled=1 AND u.tg_chat_id IS NOT NULL""").fetchall()
     for u in rows:
         now = util.local_now(u["tz"])
-        if not 9 <= now.hour < 21:
+        if not _in_window(now.hour, u["notify_hour"]):
             continue
         today = now.date()
         state = cycle.compute(cycle.load_periods(db, u["id"]), today, u)

@@ -1,5 +1,10 @@
 export const STR = {
   fa: {
+    tg_hour_daily: "ساعت پیام‌های روزانه",
+    tg_hour_daily_hint: "دلیل امروز و یادآوری‌های چرخه از این ساعت به بعد (تا ۱۲ ساعت) برایت می‌آید.",
+    tg_hour_weekly: "ساعت خلاصه‌ی هفتگی (یکشنبه‌ها)",
+    tg_hour_weekly_hint: "خلاصه‌ی هفته یکشنبه‌ها از این ساعت به بعد فرستاده می‌شود.",
+    e_bad_hour: "ساعت باید بین ۰ تا ۲۳ باشد.",
     ev_remind: "یادآوری",
     ev_remind_on: "برایم یادآوری بفرست",
     ev_remind_who: "برای چه کسی؟",
@@ -581,6 +586,11 @@ export const STR = {
     ld2_end2: "وقتی می‌توانید نزدیک‌تر باشید، چرا منتظر بمانید؟",
   },
   en: {
+    tg_hour_daily: "Time of daily messages",
+    tg_hour_daily_hint: "Today's reason and cycle reminders arrive from this hour on (for 12 hours).",
+    tg_hour_weekly: "Weekly summary time (Sundays)",
+    tg_hour_weekly_hint: "The weekly summary is sent on Sundays from this hour on.",
+    e_bad_hour: "The hour must be between 0 and 23.",
     ev_remind: "Reminder",
     ev_remind_on: "Send me a reminder",
     ev_remind_who: "Remind whom?",
