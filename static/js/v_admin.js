@@ -1,5 +1,5 @@
 // صفحه‌ی مدیریت: فقط شمارش و وضعیت سرور. هیچ نام، متن، فایل، IP یا داده‌ی خصوصی کاربران اینجا نیست (سرور هم نمی‌فرستد).
-import { h, icon, num, spinner, empty, toast, sheet, fmtDateTime } from "./ui.js";
+import { h, icon, num, spinner, empty, toast, sheet, fmtDateTime, pwField } from "./ui.js";
 import { t, errMsg } from "./i18n.js";
 import { api } from "./api.js";
 
@@ -20,7 +20,7 @@ const dist = (obj, labelFn) => { const tot = Object.values(obj).reduce((a, b) =>
 function confirmSheet(title, run) {
   const p = h("input", { type: "password", autocomplete: "current-password", required: true });
   const s = sheet(title, h("form", { class: "stack", onsubmit: async (e) => { e.preventDefault(); try { await run(p.value); s.close(); } catch (x) { toast(errMsg(x.code, x.data), true); } } },
-    h("p", { class: "muted" }, t("confirm_password")), h("div", { class: "field" }, p), h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, t("confirm")))));
+    h("p", { class: "muted" }, t("confirm_password")), h("div", { class: "field" }, pwField(p)), h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, t("confirm")))));
 }
 
 export async function render(el) {

@@ -1,7 +1,6 @@
-import { h, icon, toast, sheet, copyText } from "./ui.js";
+import { h, icon, toast, sheet, copyText, pwField } from "./ui.js";
 import { t, setLang, lang, errMsg } from "./i18n.js";
 import { api, ApiError, S } from "./api.js";
-import { startOrbit } from "./orbit.js";
 
 let stopArt = null;
 export const stopAuthArt = () => { stopArt?.(); stopArt = null; };
@@ -68,7 +67,7 @@ export function renderAuth(root, onDone, mode0 = "login") {
       } catch (ex) { err.textContent = errMsg(ex.code, ex.data); } finally { btn.disabled = false; }
     } },
       h("div", { class: "field" }, h("label", null, t("username")), u),
-      h("div", { class: "field" }, h("label", null, t("password")), p),
+      h("div", { class: "field" }, h("label", null, t("password")), pwField(p)),
       need2fa ? h("div", { class: "field" }, h("label", null, t("code_2fa")), code, h("span", { class: "hint" }, t("code_2fa_hint"))) : null,
       err, btn,
       h("button", { type: "button", class: "btn ghost small", onclick: resetSheet }, t("forgot")));
@@ -95,7 +94,7 @@ export function renderAuth(root, onDone, mode0 = "login") {
     } },
       h("div", { class: "field" }, h("label", null, t("display_name")), dn),
       h("div", { class: "field" }, h("label", null, t("username")), u),
-      h("div", { class: "field" }, h("label", null, t("password")), p, h("span", { class: "hint" }, t("password_rules")), pwMeter(p, () => u.value)),
+      h("div", { class: "field" }, h("label", null, t("password")), pwField(p), h("span", { class: "hint" }, t("password_rules")), pwMeter(p, () => u.value)),
       h("div", { class: "field" }, h("label", null, t("star_color")), cp.el, h("span", { class: "hint" }, t("star_color_hint"))),
       h("div", { class: "field" }, h("label", null, t("invite_optional")), inv),
       err, btn);
@@ -113,17 +112,27 @@ export function renderAuth(root, onDone, mode0 = "login") {
       h("p", { class: "muted small" }, t("reset_blurb")),
       h("div", { class: "field" }, h("label", null, t("username")), u),
       h("div", { class: "field" }, h("label", null, t("recovery_code")), rc),
-      h("div", { class: "field" }, h("label", null, t("new_password")), np, pwMeter(np, () => u.value)), err,
+      h("div", { class: "field" }, h("label", null, t("new_password")), pwField(np), pwMeter(np, () => u.value)), err,
       h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, t("save")))));
   }
 
   draw();
-  stopAuthArt(); const artCanvas = h("canvas", { "aria-hidden": "true" });
-  root.replaceChildren(h("div", { class: "auth" },
-    h("div", { class: "auth-art" }, artCanvas, h("p", { class: "glowtext" }, t("art_line"))),
-    h("div", { class: "auth-form" }, box,
-      h("button", { class: "btn ghost small", style: { "margin-block-start": "28px" }, onclick: () => { setLang(lang() === "fa" ? "en" : "fa"); renderAuth(root, onDone, mode); } }, lang() === "fa" ? "English" : "فارسی"))));
-  requestAnimationFrame(() => { stopArt = startOrbit(artCanvas, () => ({ together: true, hasPartner: true, colors: [COLORS[0], COLORS[1]] })); });
+  stopAuthArt();
+  const nebEl = h("div", { class: "sky-neb", "aria-hidden": "true" }), planetEl = h("div", { class: "sky-planet", "aria-hidden": "true" }), slideEl = h("div", { class: "sky-slide", role: "img", "aria-label": t("sky_label") });
+  const brand = h("div", { class: "auth-brand" }, icon("star"), h("span", null, "ELYSIUM"));
+  root.replaceChildren(h("div", { class: "auth auth7" },
+    h("div", { class: "auth-art" }, nebEl, planetEl, slideEl, h("p", { class: "auth-line" }, t("art_line"))),
+    h("div", { class: "auth-form" }, brand, box,
+      h("button", { class: "btn ghost small", style: { "margin-block-start": "22px" }, onclick: () => { setLang(lang() === "fa" ? "en" : "fa"); renderAuth(root, onDone, mode); } }, lang() === "fa" ? "English" : "فارسی"))));
+  let dead = false;
+  import("./v7.js").then(({ Art, Cosmos, Slide }) => {
+    if (dead) return;
+    Art.nebula(nebEl, { seed: 7, pal: "ember", w: 480, h: 300, dens: 1, stars: 0, bright: .6 });
+    planetEl.append(Cosmos.planet({ kind: "ember", size: 170, seed: 5, tilt: -14 , speed: 1.5}));
+    Slide(slideEl, { labels: ["ا", "س"], colors: ["249,123,34", "168,201,154"] }); slideEl.setState("together");
+    stopArt = () => { dead = true; slideEl.stop?.(); };
+  });
+  stopArt = () => { dead = true; };
 }
 
 export function recoveryList(codes) {

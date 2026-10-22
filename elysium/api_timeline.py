@@ -31,7 +31,24 @@ def _anniversaries(d, today, calendar, recurring, title, emoji, eid):
         occ = util.from_cal(year, sm, day, calendar)
         if occ <= today:
             out.append({"id": f"a{eid}-{year}", "date": occ.isoformat(), "kind": "anniv", "title": title, "emoji": emoji or "🎉",
-                        "years": (year - sy) if recurring == 1 else 0, "route": "#/time"})
+                        "years": (year - sy) if recurring == 1 else 0, "route": "#/timeline/events"})
+    return out
+
+
+def _future_occurrences(d, today, calendar, recurring, years_ahead=3):
+    """تاریخ‌های آینده‌ی یک رویداد (تکرارشونده: چند سال بعد؛ یک‌بارمصرف: همان روز)"""
+    out = []
+    if not recurring:
+        if d > today:
+            out.append((d, 0))
+        return out
+    sy, sm, sd = util.to_cal(d, calendar)
+    ty, _, _ = util.to_cal(today, calendar)
+    for year in range(max(ty, sy + 1), ty + years_ahead + 1):
+        day = min(sd, util.days_in_month(calendar, year, sm))
+        occ = util.from_cal(year, sm, day, calendar)
+        if occ > today:
+            out.append((occ, (year - sy) if recurring == 1 else 0))
     return out
 
 
@@ -43,7 +60,7 @@ def timeline():
     tz, cal = sp["tz"], sp["calendar"]
     today = util.local_today(tz)
     names = {u["id"]: u["display_name"] for u in services.members(get_db(), sid)}
-    items, upcoming = [], []
+    items, upcoming, planned = [], [], []
 
     def add(kind, id_, ts=None, day=None, **kw):
         d = day or _local_date(ts, tz)
@@ -58,22 +75,28 @@ def timeline():
             row = {"id": f"d{n}", "date": dd.isoformat(), "kind": "milestone", "title": n, "emoji": "✨", "route": "#/home"}
             if dd <= today:
                 items.append(row)
-            elif len(upcoming) < 6:
-                upcoming.append({**row, "days": (dd - today).days})
-                break
+            else:
+                planned.append({**row, "id": f"pd{n}", "days": (dd - today).days})
+                if len(upcoming) < 6 and not upcoming:
+                    upcoming.append({**row, "days": (dd - today).days})
+                if sum(1 for x in planned if x["kind"] == "milestone") >= 3:
+                    break
 
     for r in q("SELECT * FROM events WHERE space_id=?", (sid,)):
         d = util.parse_date(r["date"])
         if not d:
             continue
         if d <= today:
-            add("event", r["id"], day=d.isoformat(), title=r["title"], emoji=r["emoji"] or "📌", route="#/time")
+            add("event", r["id"], day=d.isoformat(), title=r["title"], emoji=r["emoji"] or "📌", route="#/timeline/events")
         if r["recurring"]:
             items.extend(_anniversaries(d, today, cal, r["recurring"], r["title"], r["emoji"], r["id"]))
+        for occ, yrs in _future_occurrences(d, today, cal, r["recurring"]):
+            planned.append({"id": f"pe{r['id']}-{occ.isoformat()}", "date": occ.isoformat(), "kind": "event" if not yrs else "anniv", "title": r["title"],
+                            "emoji": r["emoji"] or "📌", "years": yrs, "days": (occ - today).days, "route": "#/timeline/events"})
         v = util.event_view(r, today, cal)
         if v["next"] and not v["today"]:
             upcoming.append({"id": f"e{r['id']}", "date": v["next"]["date"], "kind": "event", "title": r["title"], "emoji": r["emoji"] or "📌",
-                             "days": v["next"]["days"], "years": v["next"]["years"], "route": "#/time"})
+                             "days": v["next"]["days"], "years": v["next"]["years"], "route": "#/timeline/events"})
 
     for m in q("SELECT * FROM memories WHERE space_id=? ORDER BY id DESC LIMIT ?", (sid, CAP)):
         add("memory", m["id"], ts=m["created_at"], day=util.parse_date(m["memory_date"]).isoformat() if util.parse_date(m["memory_date"]) else None,
@@ -86,6 +109,20 @@ def timeline():
             who=names.get(l["author_id"], ""), mine=l["author_id"] == me, route="#/letters")
         if l["unlock_at"] and not locked and not util.in_future(l["unlock_at"]) and _local_date(l["unlock_at"], tz) != _local_date(l["created_at"], tz):
             add("letter", f"{l['id']}u", ts=l["unlock_at"], title=l["title"], emoji="🔓", who=names.get(l["author_id"], ""), mine=l["author_id"] == me, route="#/letters", unlocked=True)
+
+    for l in q("SELECT * FROM letters WHERE space_id=? AND (author_id=? OR notified=1 OR notify_at<=?) AND unlock_at IS NOT NULL", (sid, me, util.iso())):
+        if util.in_future(l["unlock_at"]):
+            ud = _local_date(l["unlock_at"], tz)
+            locked = services.letter_locked_for(l, me)
+            if ud and ud > today.isoformat():
+                planned.append({"id": f"pl{l['id']}", "date": ud, "kind": "letter", "title": "" if locked else l["title"], "locked": bool(locked), "emoji": "🔒",
+                                "days": (util.parse_date(ud) - today).days, "route": "#/letters"})
+
+    for p in q("SELECT * FROM pigeons WHERE space_id=? AND fate='deliver' AND arrive_at>?", (sid, util.iso())):
+        ad = _local_date(p["arrive_at"], tz)
+        if ad and ad > today.isoformat():
+            planned.append({"id": f"pp{p['id']}", "date": ad, "kind": "pigeon", "title": f"{p['from_city'] or ''} → {p['to_city'] or ''}".strip(" →"), "emoji": "🕊",
+                            "days": (util.parse_date(ad) - today).days, "route": "#/pigeon"})
 
     for s in q("SELECT * FROM songs WHERE space_id=? ORDER BY id DESC LIMIT ?", (sid, CAP)):
         add("song", s["id"], ts=s["created_at"], title=s["title"], emoji="🎧", who=names.get(s["uploader_id"], ""), mine=s["uploader_id"] == me, route="#/music")
@@ -116,5 +153,6 @@ def timeline():
     counts = {}
     for i in items:
         counts[i["kind"]] = counts.get(i["kind"], 0) + 1
-    return jsonify({"items": items, "upcoming": upcoming[:5], "today": today.isoformat(), "started_on": started.isoformat() if started else None,
+    planned.sort(key=lambda i: (i["days"], i["id"]))
+    return jsonify({"items": items, "upcoming": upcoming[:5], "planned": planned[:200], "today": today.isoformat(), "started_on": started.isoformat() if started else None,
                     "calendar": cal, "counts": counts, "days_together": (today - started).days if started and started <= today else None})

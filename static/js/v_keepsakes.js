@@ -38,7 +38,7 @@ async function reasons(box) {
       h("div", { class: "section-title" }, h("h3", null, t("reasons_mine", { n: d.mine.length }))),
       d.mine.length ? h("div", { class: "list" }, d.mine.map((r) => h("div", { class: "item" }, h("span", null, r.emoji), h("div", { class: "grow" }, h("div", { class: "t" }, r.title), h("div", { class: "s" }, r.revealed ? t("revealed") : t("not_revealed"))),
         iconBtn("trash", t("delete"), async () => { await api.del("/api/reasons/" + r.id); load(); })))) : empty(t("reasons_empty")),
-      d.received.length ? h("div", null, h("div", { class: "section-title" }, h("h3", null, t("reasons_received"))), h("div", { class: "list" }, d.received.map((r) => h("div", { class: "item" }, h("span", null, r.emoji), h("div", { class: "grow" }, h("div", { class: "t" }, r.title), r.body ? h("div", { class: "s" }, r.body) : null))))) : null);
+      d.received.length ? h("div", null, h("div", { class: "section-title" }, h("h3", null, t("reasons_received"))), h("div", { class: "list" }, d.received.map((r) => h("div", { class: "item" }, h("span", null, r.emoji), h("div", { class: "grow" }, h("div", { class: "t" }, r.title), r.body ? h("div", { class: "s" }, r.body) : null))))) : document.createComment(""));
   };
   await load();
 }

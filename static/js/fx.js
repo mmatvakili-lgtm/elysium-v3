@@ -4,7 +4,7 @@ const coarse = matchMedia("(pointer: coarse)").matches;
 const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const rgbOf = (n, d) => (css(n) || d).split(",").map((x) => parseInt(x, 10));
 let palette = { a: [249, 123, 34], g: [124, 144, 112], t: [254, 232, 176] };
-export function refreshPalette() { palette = { a: rgbOf("--accent-rgb", "249,123,34"), g: rgbOf("--green-rgb", "124,144,112"), t: [254, 232, 176] }; }
+export function refreshPalette() { paintNebula(); palette = { a: rgbOf("--accent-rgb", "249,123,34"), g: rgbOf("--green-rgb", "124,144,112"), t: [254, 232, 176] }; }
 const P = { x: 0, y: 0, active: false, last: 0 };
 // ---- حالت کارایی: auto (تشخیص دستگاه ضعیف) | full | lite
 export const perfPref = () => { try { return localStorage.getItem("elysium_perf") || "auto"; } catch { return "auto"; } };
@@ -144,11 +144,45 @@ export function rainOverlay(kind) {                               // مثل «ra
   f(); rainStop = () => { alive = false; cv.remove(); };
 }
 
+// ---------------------------------------------------------------- سحابی نقاشی‌شده (v7)
+const NEB = { ember: "ember", gold: "ember", moon: "moon" };
+let nebEl = null, nebKey = "";
+function paintNebula() {
+  if (!nebEl) return;
+  const th = document.documentElement.dataset.theme || "ember", key = th + (isLite() ? "L" : "");
+  if (key === nebKey) return; nebKey = key; nebEl.replaceChildren();
+  if (!NEB[th]) return;                                           // تم روشن: بدون سحابی
+  import("./v7.js").then(({ Art }) => Art.nebula(nebEl, { seed: 3, pal: NEB[th], w: isLite() ? 320 : 640, h: isLite() ? 200 : 400, dens: .85, stars: 0, bright: .62 }));
+}
+
 // ---------------------------------------------------------------- راه‌اندازی
+let revTimer = 0;
+/** هر عنصر .reveal که بعداً (بعد از ساخت صفحه) به DOM اضافه شود هم آشکار می‌شود */
+const ART = [[".kn-hero", "violet", 141], [".sky-arena", "violet", 111], [".wr-card", "ember", 121], [".adm-stat", "moon", 131], [".pg-hero", "violet", 11], [".vlt-hero", "moon", 21], [".ms-hero", "ember", 31], [".dr-top", "violet", 41], [".tl-stats", "green", 51], [".cy-intro", "ember", 61], [".cy-hero", "violet", 71], [".adv-card", "moon", 81], [".lt-lock", "moon", 91], [".occ-next", "ember", 101]];
+const artCache = new Map();
+/** پس‌زمینه‌ی سحابی ملایم برای کارت‌های بالای صفحات (یک‌بار ساخته می‌شود و کپی می‌شود) */
+function paintArt() {
+  const todo = []; for (const [sel, pal, seed] of ART) document.querySelectorAll(sel + ":not([data-art])").forEach((el) => todo.push([el, pal, seed]));
+  if (!todo.length) return;
+  import("./v7.js").then(({ Art }) => {
+    for (const [el, pal, seed] of todo) {
+      if (el.dataset.art) continue; el.dataset.art = "1";
+      let src = artCache.get(pal + seed);
+      if (!src) { const tmp = document.createElement("div"); Art.nebula(tmp, { seed, pal, w: 360, h: 180, dens: 1.15, stars: 40, bright: 1.25 }); src = tmp.firstChild; artCache.set(pal + seed, src); }
+      const c = document.createElement("canvas"); c.width = 360; c.height = 180; c.className = "art-bg"; c.setAttribute("aria-hidden", "true"); c.getContext("2d").drawImage(src, 0, 0);
+      el.classList.add("has-art"); el.prepend(c);
+    }
+  });
+}
+let artTimer = 0;
+function autoReveal() {
+  new MutationObserver(() => { clearTimeout(revTimer); revTimer = setTimeout(() => reveal(document), 60); clearTimeout(artTimer); artTimer = setTimeout(paintArt, 80); }).observe(document.body, { childList: true, subtree: true });
+}
 export function initFx() {
   if (document.getElementById("fx-bg")) return;
+  autoReveal();
   const bg = document.createElement("div"); bg.id = "fx-bg"; const cv = document.createElement("canvas"); bg.append(cv);
-  const neb = document.createElement("div"); neb.className = "nebula"; neb.innerHTML = "<i></i><i></i><i></i>";
+  const neb = document.createElement("div"); neb.className = "nebula"; nebEl = neb;
   const cl = document.createElement("div"); cl.className = "cursor-light";
   const vg = document.createElement("div"); vg.className = "vignette"; const gr = document.createElement("div"); gr.className = "grain";
   document.body.prepend(gr); document.body.prepend(vg); document.body.prepend(cl); document.body.prepend(bg); document.body.prepend(neb);

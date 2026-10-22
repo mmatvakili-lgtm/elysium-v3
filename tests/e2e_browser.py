@@ -101,9 +101,9 @@ def main():
         A.locator("form input[type=text]").first.fill("خانه"); A.locator("form button[type=submit]").click(); A.wait_for_selector(".codebox")
         code = A.locator(".codebox").first.inner_text()
         register(B, "sara_t", "سارا"); B.get_by_role("tab", name="پیوستن با کد").click()
-        B.locator("form input").first.fill(code); B.locator("form button[type=submit]").click(); B.wait_for_selector(".sky canvas")
-        A.reload(); A.wait_for_selector(".sky canvas"); time.sleep(1.2)
-        check("home hero (3D orbit canvas) renders for both", A.locator(".sky canvas").count() == 1 and B.locator(".sky canvas").count() == 1)
+        B.locator("form input").first.fill(code); B.locator("form button[type=submit]").click(); B.wait_for_selector(".sky-slide canvas")
+        A.reload(); A.wait_for_selector(".sky-slide canvas"); time.sleep(1.2)
+        check("home hero (planet + slide orbit canvases) renders for both", A.locator(".sky-planet canvas").count() == 1 and A.locator(".sky-slide canvas").count() == 2 and B.locator(".sky-planet canvas").count() == 1 and B.locator(".sky-slide canvas").count() == 2)
         colors = {A.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--me').trim()").lower(), A.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--them').trim()").lower()}
         check("the two stars have different colours", len(colors) == 2)
 
@@ -124,30 +124,30 @@ def main():
         A.locator(".book-foot .icon-btn").last.click(); time.sleep(1.0)
         check("page turn works", "on" in (A.locator(".dots i").nth(1).get_attribute("class") or ""))
         A.keyboard.press("Escape"); time.sleep(.8)
-        B.goto(BASE + "/#/letters"); B.reload(); B.wait_for_selector(".letter-row"); B.locator(".letter-row").first.click(); B.wait_for_selector(".book-leaf")
+        B.goto(BASE + "/#/letters"); B.reload(); B.wait_for_selector(".lt-row"); B.locator(".lt-row").first.click(); B.wait_for_selector(".lt-open"); B.locator(".lt-open").click(); B.wait_for_selector(".book-leaf")
         for _ in range(8):
-            if B.locator(".react").count(): break
+            if B.locator(".rx-btn").count(): break
             B.locator(".book-foot .icon-btn").last.click(); time.sleep(.8)
-        B.get_by_role("button", name="heart").click(); time.sleep(.6)
-        check("reaction recorded on the last page", B.get_by_role("button", name="heart").get_attribute("aria-pressed") == "true")
+        B.locator(".rx-btn").first.click(); time.sleep(.6)
+        check("reaction recorded on the last page", B.locator(".rx-btn").first.get_attribute("aria-pressed") == "true")
 
         print("6) gallery, 3D galaxy")
         A.goto(BASE + "/#/gallery"); A.wait_for_selector(".filters"); A.get_by_role("button", name="خاطره‌ی تازه").click()
         with A.expect_file_chooser() as fc:
             A.locator(".drop").click()
         fc.value.set_files(str(img)); A.locator(".sheet textarea").fill("اولین عکس"); A.locator(".sheet .btn", has_text="ذخیره").click()
-        A.wait_for_selector(".tile img"); A.locator(".tile").first.click(); A.wait_for_selector(".viewer img")
+        A.wait_for_selector(".mem-row img"); A.wait_for_selector(".mem-big img"); A.locator(".mem-big img").click(); A.wait_for_selector(".viewer img")
         check("photo uploaded and opened in viewer", A.locator(".viewer img").evaluate("i => i.naturalWidth") > 0)
         A.keyboard.press("Escape"); A.goto(BASE + "/#/gallery/galaxy"); A.wait_for_selector(".galaxy .card")
         check("3D memory galaxy shows the photo", A.locator(".galaxy .card").count() >= 1)
 
         print("7) events + confirm dialog")
-        A.goto(BASE + "/#/time"); A.wait_for_selector(".ev"); n0 = A.locator(".ev").count()
-        A.get_by_role("button", name="رویداد تازه").click(); A.locator(".sheet input[type=text]").first.fill("اولین قرار")
+        A.goto(BASE + "/#/timeline/events"); A.wait_for_selector(".occ-add"); n0 = A.locator(".occ-row").count()
+        A.locator(".occ-add").click(); A.locator(".sheet input[type=text]").first.fill("اولین قرار")
         A.locator(".sheet .btn", has_text="ذخیره").click(); time.sleep(.8)
-        check("event added", A.locator(".ev").count() == n0 + 1)
-        A.locator(".ev").first.locator("button[aria-label='حذف']").click(); A.locator(".sheet .btn.danger").click(); time.sleep(.8)
-        check("delete after confirm works", A.locator(".ev").count() == n0)
+        check("event added", A.locator(".occ-row").count() == n0 + 1)
+        A.locator(".occ-row").first.locator("button[aria-label='حذف']").click(); A.locator(".sheet .btn.danger").click(); time.sleep(.8)
+        check("delete after confirm works", A.locator(".occ-row").count() == n0)
 
         print("8) echoes (text + voice) and canvas (drawing + photo)")
         A.goto(BASE + "/#/moments/echo"); A.wait_for_selector(".composer textarea"); A.locator(".composer textarea").fill("سلام از امیر"); A.keyboard.press("Enter"); A.wait_for_selector(".bubble")
@@ -205,7 +205,7 @@ def main():
         check("two stars placed on the shared sky", A.locator(".sky-star").count() == 2)
         A.get_by_role("button", name="وصل‌کردن ستاره‌ها").click(); A.locator(".sky-star").nth(0).click(); A.locator(".sky-star").nth(1).click(); time.sleep(1)
         check("stars connected", "۱ خط" in A.inner_text(".sky2-title ~ p") or "1 خط" in A.inner_text(".sky2-title ~ p"))
-        A.goto(BASE + "/#/home"); A.wait_for_selector(".sky canvas")
+        A.goto(BASE + "/#/home"); A.wait_for_selector(".sky-slide canvas")
         for _ in range(7):
             A.locator(".brand").click(); time.sleep(.15)
         A.wait_for_selector(".sheet .ritual"); check("7 clicks on the logo -> easter egg", "هفت بار" in A.inner_text(".sheet"))
@@ -336,7 +336,7 @@ def main():
         check("chat history survives reload (browser only)", A.locator(".aic-msg.me").count() == 1)
         A.keyboard.press("Escape"); time.sleep(.3)
         check("Escape closes the assistant", A.locator(".aic.open").count() == 0)
-        B.reload(); B.wait_for_selector(".aic-fab", timeout=10000); B.locator(".aic-fab").click(); B.wait_for_selector(".aic.open .aic-panel"); time.sleep(.6)
+        B.reload(); B.wait_for_selector(".aic-fab", timeout=10000); B.locator(".aic-fab").click(); B.wait_for_selector(".aic.open .aic-panel"); time.sleep(1.6)
         box = B.locator(".aic-panel").bounding_box(); vw, vh = 390, 844
         check("mobile: panel fully inside the viewport", box and box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= vw + 1 and box["y"] + box["height"] <= vh + 1)
         B.keyboard.press("Escape")
@@ -356,8 +356,8 @@ def main():
         print("12f) timeline: path, calendar, months")
         A.goto(BASE + "/#/timeline"); A.reload(); A.wait_for_selector(".tl-stats", timeout=10000)
         check("timeline path shows items grouped by month", A.locator(".tl-item").count() >= 1 and A.locator(".tl-month").count() >= 1)
-        A.get_by_role("tab", name="تقویم").click(); A.wait_for_selector(".tl-cell", timeout=6000)
-        check("timeline calendar has day cells and today", A.locator(".tl-cell.today").count() == 1)
+        A.get_by_role("tab", name="تقویم").click(); A.wait_for_selector(".cal7 [role=gridcell]", timeout=6000)
+        check("timeline calendar has day cells and today", A.locator(".cal7 .td").count() == 1)
         A.get_by_role("tab", name="ماه‌ها").click(); A.wait_for_selector(".tl-mcard", timeout=6000)
         check("months overview has cards", A.locator(".tl-mcard").count() >= 1)
 
@@ -417,7 +417,7 @@ def main():
 
         print("12j) landing page")
         L = mk(390, 800, True); L.goto(BASE); L.wait_for_selector(".ld-hero"); time.sleep(3.2)
-        check("landing: headline, map canvas, bento tiles", L.locator(".ld h1").count() == 1 and L.locator(".ld-map").count() == 1 and L.locator(".ld-tile").count() == 6)
+        check("landing: headline, hero planet, 6 chapters, 6 FAQ, no tile grid", L.locator(".ld h1").count() == 1 and L.locator(".ld-pbig canvas").count() == 1 and L.locator(".ld-ch").count() == 6 and L.locator("details.ld-q").count() == 6 and L.locator(".ld-bento, .ld-tile").count() == 0)
         check("landing: no horizontal scroll on mobile", L.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"))
         L.screenshot(path="/tmp/ld_mobile.png"); L.locator(".ld-sec").first.scroll_into_view_if_needed()
         D = mk(1280, 800); D.goto(BASE); D.wait_for_selector(".ld-hero"); time.sleep(3.2); D.screenshot(path="/tmp/ld_desktop.png")
@@ -433,7 +433,7 @@ def main():
         A.keyboard.press("Escape")
         A.locator(".side-foot .icon-btn").click(); A.locator(".sheet .btn", has_text="تأیید").click(); A.wait_for_selector(".ld-hero"); A.locator(".ld-hero .ld-btn.ghost").first.click(); A.wait_for_selector(".auth")
         inp = A.locator("form input"); inp.nth(0).fill("amir_t"); inp.nth(1).fill(PW); A.locator("form button[type=submit]").click()
-        A.wait_for_selector(".sky canvas"); check("logout and login again", True)
+        A.wait_for_selector(".sky-slide canvas"); check("logout and login again", True)
         A.locator(".top-bar .menu-wrap .icon-btn").click(); time.sleep(.6); A.locator(".menu-pop button", has_text="English").click(); A.wait_for_selector("html[dir=ltr]", timeout=8000)
         check("English switches to LTR", A.evaluate("document.documentElement.dir") == "ltr")
         b.close()

@@ -3,24 +3,63 @@ import { t, errMsg } from "./i18n.js";
 import { api, S } from "./api.js";
 import * as player from "./player.js";
 
+const KINDS = ["night", "dusk", "city", "sunset", "dawn"];
+const covers = new Map();
+const hash = (s) => { let x = 2166136261; for (const c of String(s)) { x ^= c.charCodeAt(0); x = Math.imul(x, 16777619) >>> 0; } x ^= x >>> 15; return x >>> 0; };
+/** جلد آهنگ: صحنهٔ نقاشی‌شدهٔ رویه‌ای که با نام آهنگ ثابت می‌ماند */
+async function coverURL(song, size) {
+  const key = song.id + ":" + size; if (covers.has(key)) return covers.get(key);
+  const { Art } = await import("./v7.js"), box = document.createElement("div"), x = hash(song.title + (song.artist || ""));
+  Art.scene(box, { kind: KINDS[x % KINDS.length], seed: 10 + (x % 40), w: size, h: size });
+  const url = box.querySelector("canvas").toDataURL("image/jpeg", .85); covers.set(key, url); return url;
+}
+const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+
 export async function render(el) {
-  let songs = [];
-  const list = h("div");
-  const load = async () => { songs = (await api.get("/api/songs")).songs; draw(); };
+  let songs = [], sel = 0;
+  const a = document.getElementById("player");
+  document.body.classList.add("on-music");
+  const list = h("div", { class: "stack", style: { gap: "10px" } });
+  const bigCover = h("div", { class: "mu-cover art" }), ttl = h("h2", { class: "mu-title" }), art = h("div", { class: "muted" }), stt = h("div", { class: "small muted center" }), tc = h("span", { class: "ltr" }, "0:00"), td = h("span", { class: "ltr" }, "0:00");
+  const pf = h("i"), pbar = h("div", { class: "mu-bar", role: "slider", "aria-label": t("seek"), tabindex: "0", onclick: (e) => { const r = pbar.getBoundingClientRect(); if (a.duration && player.current()) a.currentTime = ((document.documentElement.dir === "rtl" ? r.right - e.clientX : e.clientX - r.left) / r.width) * a.duration; } }, pf);
+  const pp = h("button", { type: "button", class: "icon-btn mu-play", onclick: () => { if (!songs.length) return; player.current() ? player.toggle() : player.play(songs, sel); } });
+  const tag = h("span", { class: "tag mu-tag" }, h("i", { class: "pdot on" }), S.partner ? t("nav_p_on", { name: S.partner.display_name }) : "");
+  const bars = h("div", { class: "mu-bars", "aria-hidden": "true" }, Array.from({ length: 36 }, (_, i) => h("i", { style: { height: 14 + Math.abs(((i * 37) % 60) - 30) * 1.4 + "px", opacity: .45 + ((i * 13) % 50) / 100, "animation-delay": "-" + ((i * 83) % 900) + "ms" } })));
+  const playerCard = h("section", { class: "panel mu-card", "aria-label": t("nav_music") }, bigCover,
+    h("div", { class: "stack", style: { gap: "12px" } }, S.partner ? tag : null, ttl, art, pbar, h("div", { class: "small muted row spread" }, tc, td),
+      h("div", { class: "row", style: { "justify-content": "center", gap: "14px" } }, iconBtn("prev", t("prev"), () => player.step(-1), "ring mu-sk"), pp, iconBtn("next", t("next"), () => player.step(1), "ring mu-sk")), stt));
+  const wave = h("section", { class: "panel mu-wave" }, h("div", null, h("b", null, t("mu7_wave")), h("div", { class: "small muted" }, t("mu7_wave_sub"))), bars);
+  const root = h("div", { class: "split r mu" }, h("div", { class: "stack" }, playerCard, wave), h("div", { class: "stack", style: { gap: "10px" } }, h("div", { class: "row spread wrap" }, h("span", { class: "seg" }, h("button", { "aria-selected": "true" }, t("mu7_pl"))),
+    h("div", { class: "row" }, h("button", { class: "btn ghost small", onclick: () => songs.length && player.play(songs, Math.floor(Math.random() * songs.length)) }, icon("play"), t("shuffle")), h("button", { class: "btn small", onclick: () => add(load) }, icon("plus"), t("add_song")))), list));
+  const paintCard = async () => {
+    const cur = player.current(), s = cur || songs[sel];
+    pp.replaceChildren(icon(a.paused || !cur ? "play" : "pause")); pp.setAttribute("aria-label", t(a.paused || !cur ? "play" : "pause"));
+    root.classList.toggle("playing", !!cur && !a.paused);
+    stt.textContent = !s ? t("music_empty") : cur && !a.paused ? t("mu7_playing") : t("mu7_stopped");
+    if (!s) { ttl.textContent = t("mu7_pick"); art.textContent = ""; bigCover.replaceChildren(); return; }
+    ttl.textContent = s.title; art.textContent = s.artist || "";
+    if (bigCover.dataset.id !== String(s.id)) { bigCover.dataset.id = s.id; const url = await coverURL(s, 420); if (bigCover.dataset.id === String(s.id)) bigCover.replaceChildren(h("img", { src: url, alt: "" })); }
+  };
+  const tick = () => { const d = a.duration || 0; pf.style.inlineSize = d && player.current() ? (a.currentTime / d) * 100 + "%" : "0"; tc.textContent = fmt(player.current() ? a.currentTime : 0); td.textContent = fmt(d); };
   const draw = () => {
     const cur = player.current();
-    list.replaceChildren(songs.length ? h("div", { class: "list" }, songs.map((s, i) => h("div", { class: "item" + (cur?.id === s.id ? " playing" : "") },
-      h("button", { class: "icon-btn", "aria-label": t("play"), onclick: () => (cur?.id === s.id ? player.toggle() : player.play(songs, i)) }, icon(cur?.id === s.id && player.isPlaying() ? "pause" : "play")),
-      h("div", { class: "grow" }, h("div", { class: "t" }, s.title), h("div", { class: "s" }, s.artist || "")),
-      s.liked_by_partner ? h("span", { class: "dot", style: { "--c": "var(--them)" }, title: t("partner_likes") }) : null,
-      h("button", { class: "icon-btn", "aria-pressed": String(s.liked), "aria-label": t("like"), onclick: async () => { Object.assign(s, (await api.post(`/api/songs/${s.id}/like`)).song); draw(); }, style: { color: s.liked ? "var(--me)" : "" } }, icon("heart")),
-      s.mine ? iconBtn("trash", t("delete"), async () => { if (await confirmBox(t("delete_song_q"))) { await api.del("/api/songs/" + s.id); load(); } }) : null))) : empty(t("music_empty")));
+    if (cur) sel = Math.max(0, songs.findIndex((s) => s.id === cur.id));
+    list.replaceChildren(...(songs.length ? songs.map((s, i) => {
+      const img = h("span", { class: "mu-th art" }); coverURL(s, 100).then((u) => img.replaceChildren(h("img", { src: u, alt: "" })));
+      return h("div", { class: "mu-trk" + (i === sel ? " on" : "") },
+        h("button", { type: "button", class: "mu-pick", "aria-current": String(i === sel), onclick: () => { sel = i; cur?.id === s.id ? player.toggle() : player.play(songs, i); } }, img, h("span", { class: "grow" }, h("b", null, s.title), h("small", { class: "muted" }, s.artist || ""))),
+        s.liked_by_partner ? h("span", { class: "dot", style: { "--c": "var(--them)" }, title: t("partner_likes") }) : null,
+        h("button", { class: "icon-btn", "aria-pressed": String(s.liked), "aria-label": t("like"), onclick: async () => { Object.assign(s, (await api.post(`/api/songs/${s.id}/like`)).song); draw(); }, style: { color: s.liked ? "var(--me)" : "" } }, icon("heart")),
+        s.mine ? iconBtn("trash", t("delete"), async () => { if (await confirmBox(t("delete_song_q"))) { await api.del("/api/songs/" + s.id); load(); } }) : null);
+    }) : [empty(t("music_empty"))]));
+    paintCard(); tick();
   };
+  const load = async () => { songs = (await api.get("/api/songs")).songs; draw(); };
   const off = player.onChange(draw);
-  el.replaceChildren(h("div", { class: "row spread wrap" }, h("button", { class: "btn ghost small", onclick: () => songs.length && player.play(songs, Math.floor(Math.random() * songs.length)) }, icon("play"), t("shuffle")),
-    h("button", { class: "btn small", onclick: () => add(load) }, icon("plus"), t("add_song"))), list);
+  a.addEventListener("timeupdate", tick); a.addEventListener("loadedmetadata", tick);
+  el.replaceChildren(root);
   await load();
-  return off;
+  return () => { off(); a.removeEventListener("timeupdate", tick); a.removeEventListener("loadedmetadata", tick); document.body.classList.remove("on-music"); };
 }
 
 function add(done) {

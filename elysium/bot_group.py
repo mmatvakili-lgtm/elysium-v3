@@ -9,7 +9,7 @@ import logging
 
 from .config import Config
 from .db import get_db
-from . import ai, bot_games, files, fun, notify as nt, security as sec, services, util
+from . import ai, duel, files, fun, notify as nt, security as sec, services, util
 from .texts import tr
 
 log = logging.getLogger("elysium.botgroup")
@@ -30,7 +30,7 @@ G = {
                     "اگه یکی از اعضای یه فضای Elysium اینجاست، با /link گروه رو به فضاش وصل کنه تا روزشمار، خاطره، آهنگ و پیام صبحگاهی هم فعال بشه."),
         "welcome_linked": "سلام! گروه به فضای «{space}» وصل شد. 🌙\nبازی‌ها: /game\nروزشمار: /days\nپیام صبحگاهی: /daily\nراهنما: /help\nقطع اتصال: /unlink",
         "help_free": ("🌙 دستورها (برای همه):\n/game — پنل همه‌ی بازی‌ها\n\n💬 گفت‌وگو: /question /wyr /truth /dare /never /mlt\n"
-                      "🧠 مسابقه: /quiz /riddle /movie\n🎮 بازی: /xo (دوز) /rps (سنگ‌کاغذ‌قیچی) /dice\n✨ سرگرمی: /fal /challenge /love /dateidea /match\n"
+                      "🧠 مسابقه: /quiz /riddle /movie\n🎮 بازی دونفره: /xo (دوز) /rps (سنگ‌کاغذ‌قیچی) /dice (تاس)\n✨ سرگرمی: /fal /challenge /love /dateidea /match\n"
                       "/poll سؤال | گزینه۱ | گزینه۲ — نظرسنجی\n\nبعضی دستورها دسته می‌پذیرن؛ مثلاً /question deep یا /quiz iran\n\n"
                       "برای وصل‌کردن گروه به فضای Elysium: /link"),
         "help_member": ("\n\n🌌 ویژه‌ی اعضای فضا:\n/days — روزشمار\n/couple — وضعیت فضا\n/reason — یکی از دلیل‌های شیشه\n/memory — یه خاطره\n/song — یه آهنگ\n"
@@ -65,7 +65,7 @@ G = {
                     "If a member of an Elysium space is here, they can send /link to connect this group to their space (counters, memories, songs and a morning message)."),
         "welcome_linked": "Hi! This group is now connected to “{space}”. 🌙\nGames: /game\nCounters: /days\nMorning message: /daily\nHelp: /help\nDisconnect: /unlink",
         "help_free": ("🌙 Commands (for everyone):\n/game — all games panel\n\n💬 Talk: /question /wyr /truth /dare /never /mlt\n"
-                      "🧠 Contests: /quiz /riddle /movie\n🎮 Games: /xo (tic-tac-toe) /rps (rock-paper-scissors) /dice\n✨ Fun: /fal /challenge /love /dateidea /match\n"
+                      "🧠 Contests: /quiz /riddle /movie\n🎮 Two-player games: /xo (tic-tac-toe) /rps (rock-paper-scissors) /dice (dice)\n✨ Fun: /fal /challenge /love /dateidea /match\n"
                       "/poll question | option1 | option2 — a poll\n\nSome commands take a category, e.g. /question deep or /quiz iran\n\n"
                       "To connect this group to your Elysium space: /link"),
         "help_member": ("\n\n🌌 For space members:\n/days — counters\n/couple — space status\n/reason — one of the jar's reasons\n/memory — a memory\n/song — a song\n"
@@ -97,7 +97,7 @@ G = {
     },
 }
 GAMES = ("question", "wyr", "truth", "dare", "never", "mlt", "quiz", "riddle", "movie", "challenge", "dateidea", "love", "fal", "match", "dice", "xo", "rps")
-CB_PREFIXES = ("fun:", "menu:", "xo:", "rps:", "rv:")
+CB_PREFIXES = ("fun:", "menu:", "dd:", "rv:")
 DICE = ("🎲", "🎯", "🏀", "⚽", "🎳", "🎰")
 
 
@@ -208,11 +208,13 @@ def send_fun(ctx, kind, cat=None, arg=""):
     if kind == "match":
         return send_match(ctx)
     if kind == "dice":
+        if ctx["member"]:
+            return duel.start(ctx, "dice")
         return nt.tg("sendDice", json={"chat_id": cid, "emoji": "🎲"})
-    if kind == "xo":
-        return bot_games.send_xo(cid, lang, ctx["private"])
-    if kind == "rps":
-        return bot_games.send_rps(cid, lang)
+    if kind in ("xo", "rps"):
+        return duel.start(ctx, kind)
+    if kind in ("truth", "dare") and ctx["member"]:
+        return duel.start(ctx, "tod")
     if kind in ("riddle", "movie"):
         lst = fun.items(kind, lang)
         i = __import__("random").randrange(len(lst))
@@ -446,6 +448,8 @@ def cmd_poll(ctx, arg):
 
 
 def cmd_dice(ctx, arg):
+    if ctx["member"]:
+        return duel.start(ctx, "dice")
     emo = next((e for e in DICE if e in arg), "🎲")
     nt.tg("sendDice", json={"chat_id": ctx["chat_id"], "emoji": emo})
 
@@ -512,15 +516,13 @@ def on_callback(db, cq):
     chat = msg.get("chat") or {}
     nt.tg("answerCallbackQuery", json={"callback_query_id": cq["id"]})
     kind, _, what = (cq.get("data") or "").partition(":")
-    if kind not in ("fun", "menu", "xo", "rps", "rv") or not chat:
+    if kind not in ("fun", "menu", "dd", "rv") or not chat:
         return
     if not sec.hit(f"tgg:{chat['id']}", 60, 60):
         return
     ctx = _ctx(db, chat, cq.get("from"))
-    if kind == "xo":
-        return bot_games.on_xo(cq, ctx["lang"], ctx["private"])
-    if kind == "rps":
-        return bot_games.on_rps(cq, ctx["lang"])
+    if kind == "dd":
+        return duel.on_callback(db, cq, ctx)
     if kind == "rv":
         return reveal(db, cq, ctx["lang"])
     game, _, cat = what.partition(":")

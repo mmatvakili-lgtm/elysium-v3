@@ -1,35 +1,30 @@
-// خط زمانی مشترک: «مسیر» (محور عمودی ماه‌به‌ماه)، «تقویم» (نقطه‌های هر روز) و «ماه‌ها» (نمای کلی سفر شما).
-// داده از /api/timeline می‌آید؛ نامه‌ی قفل‌شده و دلیل‌های آشکارنشده بدون متن هستند و گاوصندوق و چرخه اصلاً نیستند.
-import { h, icon, empty, num, fmtDate, spinner } from "./ui.js";
+// زمان: یک صفحه برای همه‌ی زمان‌بندی‌ها؛ «مسیر» (محور ماه‌به‌ماه)، «تقویم» (نقطه‌های هر روز و برنامه‌ها)، «ماه‌ها» (نمای کلی سفر شما)
+// و «مناسبت‌ها» (شمارش معکوس مناسبت بعدی، فهرست و افزودن/ویرایش/حذف). داده از /api/timeline و /api/events می‌آید؛ نامه‌ی قفل‌شده و دلیل‌های آشکارنشده بدون متن هستند.
+import { h, icon, iconBtn, empty, sheet, toast, confirmBox, num, fmtDate, elapsedText, spinner } from "./ui.js";
 import { t, lang, errMsg } from "./i18n.js";
 import { api, S } from "./api.js";
-import { g2j, j2g } from "./cal.js";
+import { dateField } from "./cal.js";
+import { calendarCard, dateOf, toCal, ymKey, monthLabel } from "./calview.js";
 import { reveal } from "./fx.js";
 
 const KINDS = ["memory", "letter", "event", "anniv", "milestone", "song", "reason", "keepsake", "feeling", "doodle", "pigeon"];
-const pad = (n) => String(n).padStart(2, "0");
-const dateOf = (iso) => new Date(iso + "T12:00:00");
-const toCal = (iso, cal) => { const [y, m, d] = iso.split("-").map(Number); return cal === "jalali" ? g2j(y, m, d) : [y, m, d]; };
-const fromCal = (y, m, d, cal) => { if (cal !== "jalali") return `${y}-${pad(m)}-${pad(d)}`; const [gy, gm, gd] = j2g(y, m, d); return `${gy}-${pad(gm)}-${pad(gd)}`; };
-function monthLen(cal, y, m) {
-  if (cal !== "jalali") return new Date(y, m, 0).getDate();
-  if (m <= 6) return 31;
-  if (m <= 11) return 30;
-  const [jy, jm, jd] = g2j(...j2g(y, 12, 30).map(Number));
-  return jy === y && jm === 12 && jd === 30 ? 30 : 29;
-}
-const ymKey = (iso, cal) => { const [y, m] = toCal(iso, cal); return `${y}-${pad(m)}`; };
-const monthLabel = (key, cal) => { const [y, m] = key.split("-").map(Number); return fmtDate(fromCal(y, m, 1, cal), { month: "long", year: "numeric" }); };
+const TABS = ["path", "calendar", "months", "events"];
+const KC = { 1: ["#ff5a8a", "heart"], 2: ["#F97B22", "gift"], 0: ["#FFD76A", "star"] };
 
 export async function render(el, arg) {
   const cal = S.space?.calendar || "gregorian", fa = lang() === "fa";
-  const TABS = ["path", "calendar", "months"];
-  let tab = TABS.includes(arg) ? arg : "path", D = null, filter = null, ym = null, pickedDay = null;
+  let tab = TABS.includes(arg) ? arg : "path", D = null, events = [], filter = null, pickedDay = null, tick = 0;
   const seg = h("div", { class: "seg", role: "tablist" }, TABS.map((k) => h("button", { role: "tab", "aria-selected": String(tab === k), onclick: () => { location.hash = "#/timeline/" + k; } }, t("tl_tab_" + k))));
   const body = h("div", { class: "stack", style: { "margin-block-start": "14px" } });
   el.replaceChildren(seg, h("div", { class: "center" }, spinner()));
-  try { D = await api.get("/api/timeline"); } catch (e) { el.replaceChildren(empty(errMsg(e.code, e.data))); return; }
+  try { [D, events] = await Promise.all([api.get("/api/timeline"), api.get("/api/events").then((r) => r.events || []).catch(() => [])]); }
+  catch (e) { el.replaceChildren(empty(errMsg(e.code, e.data))); return; }
+  const today = () => D.today || new Date().toISOString().slice(0, 10);
   const shown = () => D.items.filter((i) => !filter || i.kind === filter);
+  async function reload() {
+    try { const [d, ev] = await Promise.all([api.get("/api/timeline"), api.get("/api/events")]); D = d; events = ev.events || []; paint(); }
+    catch (e) { toast(errMsg(e.code, e.data), true); }
+  }
 
   // ---------- متن یک مورد
   const title = (i) => {
@@ -40,17 +35,17 @@ export async function render(el, arg) {
     if (i.kind === "reason" && i.hidden) return t("tl_hidden_reason");
     return i.title || t("tl_k_" + i.kind);
   };
-  const row = (i) => h("a", { class: "tl-item k-" + i.kind + (i.locked || i.hidden ? " dim" : ""), href: i.route || "#/home" },
+  const row = (i) => h("a", { class: "tl-item k-" + i.kind + (i.locked || i.hidden ? " dim" : ""), href: i.route || "#/timeline/events" },
     i.thumb ? h("img", { class: "tl-thumb", src: i.thumb, alt: "", loading: "lazy" }) : h("span", { class: "tl-dot", "aria-hidden": "true" }, i.emoji || "•"),
     h("span", { class: "tl-txt" }, h("b", null, title(i)), h("small", null, [t("tl_k_" + i.kind), i.who && i.kind !== "milestone" ? i.who : "", fmtDate(i.date, { dateStyle: "medium" })].filter(Boolean).join(" · "))));
 
-  // ---------- بالای صفحه: آمار + پیش‌رو + فیلتر
+  // ---------- بالای صفحه: آمار + پیش‌رو + فیلتر (برای همه‌ی نماها جز مناسبت‌ها)
   function top() {
     const c = D.counts, stat = (v, l) => h("div", { class: "tl-stat" }, h("b", null, num(v)), h("span", null, t(l)));
     const stats = h("section", { class: "panel glass reveal tl-stats" }, D.days_together != null ? stat(D.days_together, "tl_days_together") : null,
       stat(c.memory || 0, "tl_st_memories"), stat(c.letter || 0, "tl_st_letters"), stat(c.song || 0, "tl_st_songs"));
     const up = D.upcoming.length ? h("section", { class: "panel glass reveal" }, h("h3", null, t("tl_upcoming")),
-      h("div", { class: "tl-up" }, D.upcoming.map((u) => h("a", { class: "tl-upitem", href: u.route || "#/time" }, h("span", { class: "tl-dot" }, u.emoji || "✨"),
+      h("div", { class: "tl-up" }, D.upcoming.map((u) => h("a", { class: "tl-upitem", href: u.route || "#/timeline/events" }, h("span", { class: "tl-dot" }, u.emoji || "✨"),
         h("span", { class: "tl-txt" }, h("b", null, u.kind === "milestone" ? t("tl_milestone", { n: num(u.title) }) : u.years ? t("tl_anniv_n", { n: num(u.years), title: u.title }) : u.title),
           h("small", null, t("tl_in_days", { n: num(u.days) }) + " · " + fmtDate(u.date, { dateStyle: "medium" })))))) ) : null;
     const chips = h("div", { class: "tl-chips", role: "group", "aria-label": t("tl_filter") }, [null, ...KINDS.filter((k) => c[k])].map((k) =>
@@ -70,28 +65,22 @@ export async function render(el, arg) {
         h("div", { class: "tl-items" }, its.map(row)))))));
   }
 
-  // ---------- تقویم
+  // ---------- تقویم (گذشته، برنامه‌ریزی‌شده‌ی آینده و مناسبت‌ها)
   function calendarView() {
-    const by = new Map();
-    shown().forEach((i) => (by.get(i.date) || by.set(i.date, []).get(i.date)).push(i));
-    if (!ym) { const [y, m] = toCal(D.today, cal); ym = { y, m }; }
-    const first = fromCal(ym.y, ym.m, 1, cal), len = monthLen(cal, ym.y, ym.m);
-    const off = fa ? (dateOf(first).getDay() + 1) % 7 : (dateOf(first).getDay() + 6) % 7;
-    const dowBase = fa ? "2024-01-06" : "2024-01-01";
-    const dows = Array.from({ length: 7 }, (_, i) => { const d = dateOf(dowBase); d.setDate(d.getDate() + i); return h("div", { class: "cy-dow" }, new Intl.DateTimeFormat(fa ? "fa-IR" : "en-GB", { weekday: "narrow" }).format(d)); });
-    const cells = Array.from({ length: off }, () => h("div", { class: "cy-cell off" }));
-    for (let d = 1; d <= len; d++) {
-      const iso = fromCal(ym.y, ym.m, d, cal), its = by.get(iso) || [], kinds = [...new Set(its.map((x) => x.kind))].slice(0, 3);
-      cells.push(h("button", { class: "cy-cell tl-cell" + (its.length ? " has" : "") + (iso === D.today ? " today" : "") + (iso === pickedDay ? " sel" : "") + (iso > D.today ? " future" : ""), "aria-label": fmtDate(iso, { dateStyle: "full" }),
-        onclick: () => { pickedDay = iso === pickedDay ? null : iso; paint(); } }, num(d), its.length ? h("span", { class: "tl-dots" }, kinds.map((k) => h("i", { class: "k-" + k }))) : null));
-    }
-    const shift = (n) => { let m = ym.m + n, y = ym.y; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } ym = { y, m }; pickedDay = null; paint(); };
-    const dayList = pickedDay ? h("section", { class: "panel glass reveal" }, h("h3", null, fmtDate(pickedDay, { dateStyle: "full" })), (by.get(pickedDay) || []).length ? h("div", { class: "tl-items" }, by.get(pickedDay).map(row)) : h("p", { class: "muted" }, t("tl_day_empty"))) : null;
-    return [h("section", { class: "panel glass reveal" },
-      h("div", { class: "row spread cy-monthbar" }, h("button", { class: "icon-btn", "aria-label": t("prev"), onclick: () => shift(-1) }, icon(fa ? "right" : "left")),
-        h("strong", null, fmtDate(first, { month: "long", year: "numeric" })), h("button", { class: "icon-btn", "aria-label": t("next"), onclick: () => shift(1) }, icon(fa ? "left" : "right"))),
-      h("div", { class: "cy-cal" }, dows, cells),
-      h("div", { class: "actions" }, h("button", { class: "btn ghost small", onclick: () => { ym = null; pickedDay = D.today; paint(); } }, t("today")))), dayList];
+    const by = new Map(), add = (i, future) => (by.get(i.date) || by.set(i.date, []).get(i.date)).push({ ...i, future });
+    shown().forEach((i) => add(i, false));
+    (D.planned || []).filter((p) => !filter || p.kind === filter).forEach((p) => add(p, true));
+    const cc = calendarCard({ cal, today: D.today, markers: () => by, selected: () => pickedDay, onPick: (iso) => { pickedDay = iso; paintDay(); } });
+    const dayBox = h("div", { class: "stack" });
+    const paintDay = () => {
+      const its = pickedDay ? by.get(pickedDay) || [] : [];
+      dayBox.replaceChildren(...(pickedDay ? [h("section", { class: "panel glass" }, h("h3", null, fmtDate(pickedDay, { dateStyle: "full" })), its.length ? h("div", { class: "tl-items" }, its.map(row)) : h("p", { class: "muted" }, t("occ_day_empty")))] : []));
+    };
+    paintDay();
+    const plan = (D.planned || []).slice(0, 8);
+    const planned = plan.length ? h("section", { class: "panel glass" }, h("h3", null, t("occ_planned")), h("div", { class: "tl-items" }, plan.map((p) => h("a", { class: "tl-item k-" + p.kind, href: p.route || "#/timeline/events" },
+      h("span", { class: "tl-dot", "aria-hidden": "true" }, p.emoji || "•"), h("span", { class: "tl-txt" }, h("b", null, title(p)), h("small", null, t("tl_in_days", { n: num(p.days) }) + " · " + fmtDate(p.date, { dateStyle: "medium" }))))))) : null;
+    return [cc.el, dayBox, planned];
   }
 
   // ---------- ماه‌ها: کارت هر ماه با شمار و تصویر
@@ -111,11 +100,57 @@ export async function render(el, arg) {
     }))];
   }
 
+  // ---------- مناسبت‌ها: شمارش معکوس، فهرست، افزودن/ویرایش/حذف (همان امکانات قبلی صفحه‌ی زمان)
+  function eventRow(e) {
+    const [col, ic] = KC[e.kind] ?? KC[0], days = e.next ? e.next.days : null;
+    return h("div", { class: "occ-row", style: { "--c": col } },
+      h("span", { class: "occ-ic" }, icon(ic)),
+      h("div", { class: "grow" }, h("div", { class: "t" }, (e.emoji ? e.emoji + " " : "") + e.title + (e.next && e.next.years ? " (" + t("anniv_n", { n: num(e.next.years) }) + ")" : "")),
+        h("div", { class: "s" }, [fmtDate(e.date, { day: "numeric", month: "long" }), !e.next && e.elapsed ? elapsedText(e.elapsed) : ""].filter(Boolean).join(" · "))),
+      days != null ? h("span", { class: "tag occ-tag" }, e.today ? t("today") : t("occ_left", { n: num(days) })) : null,
+      iconBtn("edit", t("edit"), () => edit(e)), iconBtn("trash", t("delete"), async () => { if (await confirmBox(t("delete_event_q"))) { await api.del("/api/events/" + e.id); reload(); } }));
+  }
+  function nextCard() {
+    const card = h("section", { class: "panel occ-next" });
+    clearInterval(tick);
+    const up = events.filter((e) => e.next && !e.today).sort((a, b) => a.next.days - b.next.days)[0] || events.find((e) => e.today);
+    if (!up) { card.replaceChildren(h("span", { class: "tag" }, t("occ_next")), h("p", { class: "muted" }, t("occ_none"))); return card; }
+    const date = up.next?.date || up.date, tgt = new Date(date + "T00:00:00");
+    const cell = (u, l) => h("div", null, h("b", { "data-u": u }, num(0)), h("small", null, t(l)));
+    const cnt = h("div", { class: "cnt", role: "timer" }, cell("d", "days_unit"), cell("h", "occ_h"), cell("m", "occ_m"));
+    const upd = () => { let ms = Math.max(0, tgt - Date.now()); const d = Math.floor(ms / 864e5); ms -= d * 864e5; const hh = Math.floor(ms / 36e5); ms -= hh * 36e5;
+      cnt.querySelector("[data-u=d]").textContent = num(d); cnt.querySelector("[data-u=h]").textContent = num(hh); cnt.querySelector("[data-u=m]").textContent = num(Math.floor(ms / 6e4)); };
+    upd(); tick = setInterval(upd, 30000);
+    card.replaceChildren(h("span", { class: "tag" }, t("occ_next")), h("div", { class: "occ-big" }, (up.emoji ? up.emoji + " " : "") + up.title), h("div", { class: "small muted", style: { "margin-block-end": "10px" } }, fmtDate(date, { dateStyle: "long" })), cnt);
+    return card;
+  }
+  function eventsView() {
+    const list = h("div", { class: "stack", style: { gap: "12px" } }, ...(events.length ? [...events].sort((a, b) => (a.next ? a.next.days : 1e9) - (b.next ? b.next.days : 1e9)).map(eventRow) : [empty(t("time_empty"))]));
+    return [nextCard(), list, h("button", { class: "btn ghost occ-add", onclick: () => edit(null) }, icon("plus"), t("occ_new")), h("p", { class: "muted small" }, t("calendar_is", { c: t("cal_" + cal) }))];
+  }
+  function edit(e) {
+    const title_ = h("input", { type: "text", maxlength: 80, value: e?.title || "", required: true }), emoji = h("input", { type: "text", maxlength: 4, value: e?.emoji || "", placeholder: "💞" });
+    const df = dateField(S.space.calendar, e?.date || null);
+    const kind = h("select", null, [["1", "ev_kind_1"], ["2", "ev_kind_2"], ["0", "ev_kind_0"]].map(([v, k]) => h("option", { value: v, selected: e ? String(e.kind) === v : v === "1" }, t(k))));
+    const err = h("p", { class: "error" });
+    const s = sheet(e ? t("edit") : t("add_event"), h("form", { class: "stack", onsubmit: async (ev) => {
+      ev.preventDefault(); err.textContent = "";
+      const b = { title: title_.value, emoji: emoji.value, date: df.value, recurring: +kind.value };
+      try { e ? await api.put("/api/events/" + e.id, b) : await api.post("/api/events", b); s.close(); reload(); } catch (x) { err.textContent = errMsg(x.code); }
+    } }, h("div", { class: "field" }, h("label", null, t("title")), title_), h("div", { class: "field" }, h("label", null, t("emoji")), emoji),
+      h("div", { class: "field" }, h("label", null, t("date")), df.el), h("div", { class: "field" }, h("label", null, t("ev_kind")), kind, h("span", { class: "hint" }, t("ev_kind_hint"))),
+      err, h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, t("save")))));
+  }
+
   function paint() {
+    clearInterval(tick);
     seg.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-selected", String(TABS[i] === tab)));
-    body.replaceChildren(...(tab === "path" ? [...top(), ...pathView()] : tab === "calendar" ? [...top(), ...calendarView()] : [...top(), ...monthsView()]));
+    const parts = tab === "events" ? eventsView()
+      : [...top(), ...(tab === "path" ? pathView() : tab === "calendar" ? calendarView() : monthsView())];
+    body.replaceChildren(...parts);
     reveal(body);
   }
   el.replaceChildren(seg, body);
   paint();
+  return () => clearInterval(tick);
 }

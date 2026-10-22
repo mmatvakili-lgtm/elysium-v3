@@ -1,4 +1,4 @@
-import { h, icon, iconBtn, avatar, sheet, toast, confirmBox, fmtDateTime, copyText, pick, spinner } from "./ui.js";
+import { h, icon, iconBtn, avatar, sheet, toast, confirmBox, fmtDateTime, copyText, pick, spinner, pwField } from "./ui.js";
 import { t, errMsg, setLang } from "./i18n.js";
 import { api, S, refreshMe } from "./api.js";
 import { colorPicker, recoveryList } from "./auth.js";
@@ -15,7 +15,7 @@ function askPassword(message = t("confirm_password")) {
   return new Promise((res) => {
     const p = h("input", { type: "password", autocomplete: "current-password", required: true });
     const s = sheet(t("security_check"), h("form", { class: "stack", onsubmit: (e) => { e.preventDefault(); res(p.value); s.close(); } },
-      h("p", { class: "muted" }, message), h("div", { class: "field" }, p), h("div", { class: "actions" }, h("button", { class: "btn ghost", type: "button", onclick: () => { res(null); s.close(); } }, t("cancel")), h("button", { class: "btn", type: "submit" }, t("confirm")))), { onclose: () => res(null) });
+      h("p", { class: "muted" }, message), h("div", { class: "field" }, pwField(p)), h("div", { class: "actions" }, h("button", { class: "btn ghost", type: "button", onclick: () => { res(null); s.close(); } }, t("cancel")), h("button", { class: "btn", type: "submit" }, t("confirm")))), { onclose: () => res(null) });
   });
 }
 async function guarded(fn) { const pw = await askPassword(); if (pw == null) return; try { return await fn(pw); } catch (e) { toast(errMsg(e.code, e.data), true); } }
@@ -64,7 +64,8 @@ export async function render(el, arg) {
   // ---------- ظاهر و حال‌وهوا ----------
   function appearance() {
     const u = S.user, cp = colorPicker(u.color);
-    const themes = h("div", { class: "theme-grid", role: "radiogroup" }, THEMES.map(([id, a, b]) => h("button", { class: "theme-card", role: "radio", "aria-checked": String(u.theme === id), style: { "--a": a, "--b": b }, onclick: () => { changeTheme(id); draw(); } }, h("i"), h("span", { class: "small" }, t("theme_" + id)))));
+    const themes = h("div", { class: "theme-grid", role: "radiogroup" }, THEMES.map(([id, a, b]) => h("button", { class: "theme-card", role: "radio", "aria-checked": String(u.theme === id), style: { "--a": a, "--b": b }, onclick: () => { changeTheme(id); draw(); } }, h("i", { class: "th-neb", "data-th": id }), h("span", { class: "th-name" }, t("theme_" + id)))));
+    import("./v7.js").then(({ Art }) => { const P = { ember: "ember", gold: "green", moon: "moon", dawn: "violet" }; themes.querySelectorAll(".th-neb").forEach((n, i) => Art.nebula(n, { seed: 3 + i * 4, pal: P[n.dataset.th], w: 320, h: 190, dens: 1, stars: 60, bright: .8 })); });
     const rain = localStorage.getItem("elysium_rain") !== "0";
     return h("div", { class: "stack" },
       section(t("theme"), themes),
@@ -114,7 +115,7 @@ export async function render(el, arg) {
   async function security() {
     const u = S.user, box = h("div", { class: "stack" });
     const old = h("input", { type: "password", autocomplete: "current-password", placeholder: t("password"), "aria-label": t("password") }), nw = h("input", { type: "password", autocomplete: "new-password", placeholder: t("new_password"), "aria-label": t("new_password") });
-    box.append(h("div", { class: "field" }, h("label", null, t("password")), old, nw, h("span", { class: "hint" }, t("password_rules"))),
+    box.append(h("div", { class: "field" }, h("label", null, t("password")), pwField(old), pwField(nw), h("span", { class: "hint" }, t("password_rules"))),
       h("button", { class: "btn ghost small", onclick: async () => { try { await api.post("/api/password/change", { old_password: old.value, new_password: nw.value }); old.value = nw.value = ""; toast(t("password_changed")); } catch (e) { toast(errMsg(e.code, e.data), true); } } }, t("change_password")));
     // 2FA
     box.append(h("hr", { style: { border: 0, "border-block-start": "1px solid var(--line)" } }), h("div", { class: "row spread" }, h("div", null, h("div", { class: "t" }, t("twofa")), h("div", { class: "hint" }, u.totp_enabled ? t("twofa_on") : t("twofa_off"))),

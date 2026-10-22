@@ -13,7 +13,9 @@ from . import pigeon as P
 
 bp = Blueprint("content", __name__, url_prefix="/api")
 CATS = ("love", "funny", "miss", "daily")
-REACTIONS = ("heart", "hug", "cry", "smile")
+REACTION_EMOJI = {"heart": "💓", "hug": "🫂", "cry": "🥺", "smile": "😊", "kiss": "😘", "laugh": "😂", "miss": "🌙", "fire": "🔥",
+                  "wow": "🤩", "proud": "🥹", "sad": "💔", "grateful": "🙏", "shy": "🙈", "sleepy": "😴"}
+REACTIONS = tuple(REACTION_EMOJI)
 MIME_BY_EXT = {"jpg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp", "mp4": "video/mp4",
                "mov": "video/quicktime", "webm": "video/webm", "mp3": "audio/mpeg", "m4a": "audio/mp4",
                "ogg": "audio/ogg", "wav": "audio/wav"}
@@ -48,7 +50,7 @@ def _letter_row(lid):
 
 
 def _reactions(lid):
-    return [{"user_id": r["user_id"], "kind": r["kind"]} for r in q("SELECT user_id,kind FROM letter_reactions WHERE letter_id=?", (lid,))]
+    return [{"user_id": r["user_id"], "kind": r["kind"], "note": r["note"] or ""} for r in q("SELECT user_id,kind,note FROM letter_reactions WHERE letter_id=?", (lid,))]
 
 
 def _pigeon_mini(pg):
@@ -193,14 +195,21 @@ def letter_react(lid):
     kind = body().get("kind")
     if not l or l["author_id"] == g.user["id"] or kind not in REACTIONS or services.letter_locked_for(l, g.user["id"]):
         return sec.err("not_found", 404)
-    ex = one("SELECT 1 FROM letter_reactions WHERE letter_id=? AND user_id=? AND kind=?", (lid, g.user["id"], kind))
-    if ex:
+    note = str(body().get("note") or "").strip()[:140]
+    ex = one("SELECT note FROM letter_reactions WHERE letter_id=? AND user_id=? AND kind=?", (lid, g.user["id"], kind))
+    if ex and not (note and note != (ex["note"] or "")):
         run("DELETE FROM letter_reactions WHERE letter_id=? AND user_id=? AND kind=?", (lid, g.user["id"], kind))
     else:
-        run("INSERT INTO letter_reactions(letter_id,user_id,kind,created_at) VALUES(?,?,?,?)", (lid, g.user["id"], kind, util.iso()))
+        if ex:
+            run("UPDATE letter_reactions SET note=? WHERE letter_id=? AND user_id=? AND kind=?", (note, lid, g.user["id"], kind))
+        else:
+            run("INSERT INTO letter_reactions(letter_id,user_id,kind,note,created_at) VALUES(?,?,?,?,?)", (lid, g.user["id"], kind, note, util.iso()))
         author = one("SELECT * FROM users WHERE id=?", (l["author_id"],))
-        emoji = {"heart": "💓", "hug": "🫂", "cry": "🥺", "smile": "😊"}[kind]
-        notify(author, "n_reaction", name=g.user["display_name"], title=l["title"], emoji=emoji)
+        emoji = REACTION_EMOJI[kind]
+        if note:
+            notify(author, "n_reaction_note", name=g.user["display_name"], title=l["title"], emoji=emoji, note=note)
+        else:
+            notify(author, "n_reaction", name=g.user["display_name"], title=l["title"], emoji=emoji)
     return ok(reactions=_reactions(lid))
 
 

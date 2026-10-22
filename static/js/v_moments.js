@@ -1,3 +1,4 @@
+import { brushPicker } from "./brush.js";
 import { h, icon, iconBtn, empty, toast, confirmBox, ago, fmtDateTime } from "./ui.js";
 import { t, errMsg } from "./i18n.js";
 import { api, S } from "./api.js";
@@ -64,7 +65,7 @@ async function doodles(box) {
   const drawModes = () => modes.replaceChildren(...["draw", "photo", "video"].map((k) => h("button", { role: "tab", "aria-selected": String(mode === k), onclick: () => { mode = k; drawModes(); paintPane(); } }, t("dm_" + k))));
   const loadHist = async () => {
     const { doodles: list } = await api.get("/api/doodles");
-    hist.replaceChildren(...list.map((d) => h("div", { class: "tile", style: { background: d.kind === "drawing" ? "#fff" : "var(--glass)" } },
+    hist.replaceChildren(...list.map((d) => h("div", { class: "tile", style: { background: d.kind === "drawing" ? "#14122b" : "var(--glass)" } },
       d.kind === "video" ? h("video", { src: d.url, controls: true, playsinline: true, preload: "metadata" }) : h("img", { src: d.url, alt: d.caption || t("doodle"), loading: "lazy" }),
       d.mine ? h("button", { class: "icon-btn fav", "aria-label": t("delete"), onclick: async () => { if (await confirmBox(t("delete_q"))) { await api.del("/api/doodles/" + d.id); loadHist(); } } }, icon("trash")) : h("span", { class: "dot kind", style: { "--c": S.partner?.color || "var(--them)" } }))));
   };
@@ -75,17 +76,17 @@ async function doodles(box) {
   function paintPane() { pane.replaceChildren(mode === "draw" ? drawPane() : mediaPane(mode)); }
 
   function drawPane() {
-    const SIZE = 900, cv = h("canvas", { width: SIZE, height: SIZE, "aria-label": t("canvas") }), ctx = cv.getContext("2d");
+    const SIZE = 900, BG = "#14122b", cv = h("canvas", { width: SIZE, height: SIZE, "aria-label": t("canvas") }), ctx = cv.getContext("2d");
     const strokes = []; let cur = null, color = S.user.color, width = 8, erase = false;
-    const palette = [S.user.color, S.partner?.color, "#24234A", "#FFFFFF", "#FF5E78", "#FFC46B", "#7FE0C0", "#7CC4FF", "#B07CFF"].filter(Boolean);
-    const redraw = () => { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, SIZE, SIZE); ctx.lineCap = ctx.lineJoin = "round"; for (const s of strokes) { ctx.strokeStyle = s.c; ctx.lineWidth = s.w; ctx.beginPath(); s.p.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); if (s.p.length === 1) ctx.lineTo(s.p[0][0] + 0.1, s.p[0][1]); ctx.stroke(); } };
+    const palette = [S.user.color, S.partner?.color, "#FFFFFF", "#F4E9D8", "#FF5E78", "#FFC46B", "#7FE0C0", "#7CC4FF", "#B07CFF"].filter(Boolean);
+    const redraw = () => { ctx.fillStyle = BG; ctx.fillRect(0, 0, SIZE, SIZE); ctx.lineCap = ctx.lineJoin = "round"; for (const s of strokes) { ctx.strokeStyle = s.c; ctx.lineWidth = s.w; ctx.beginPath(); s.p.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); if (s.p.length === 1) ctx.lineTo(s.p[0][0] + 0.1, s.p[0][1]); ctx.stroke(); } };
     const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * SIZE / r.width, (e.clientY - r.top) * SIZE / r.height]; };
-    cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); cur = { c: erase ? "#fff" : color, w: erase ? width * 3 : width, p: [pos(e)] }; strokes.push(cur); redraw(); });
+    cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); cur = { c: erase ? BG : color, w: erase ? width * 2 : width, p: [pos(e)] }; strokes.push(cur); redraw(); });
     cv.addEventListener("pointermove", (e) => { if (!cur) return; cur.p.push(pos(e)); redraw(); });
     const up = () => { cur = null; }; cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up); redraw();
-    const tools = h("div", { class: "tools" }), caption = h("input", { type: "text", maxlength: 200, placeholder: t("caption_ph") });
+    const tools = h("div", { class: "tools fl-rail dd-rail" }), caption = h("input", { type: "text", maxlength: 200, placeholder: t("caption_ph") });
     const drawTools = () => tools.replaceChildren(...palette.map((c) => h("button", { class: "swatch", style: { "--c": c }, "aria-label": c, "aria-checked": String(!erase && c === color), role: "radio", onclick: () => { color = c; erase = false; drawTools(); } })),
-      h("input", { type: "range", min: 2, max: 40, value: width, "aria-label": t("brush"), oninput: (e) => { width = +e.target.value; } }),
+      brushPicker({ value: width, min: 2, max: 64, color: () => (erase ? "#888" : color), onChange: (n) => { width = n; } }),
       iconBtn("eraser", t("eraser"), () => { erase = !erase; drawTools(); }, erase ? "rec" : ""), iconBtn("undo", t("undo"), () => { strokes.pop(); redraw(); }), iconBtn("trash", t("clear"), () => { strokes.length = 0; redraw(); }));
     drawTools();
     const sendBtn = h("button", { class: "btn", onclick: async () => {
@@ -93,7 +94,7 @@ async function doodles(box) {
       const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
       if (await send(new File([blob], "doodle.png", { type: "image/png" }), caption.value, "drawing")) { strokes.length = 0; redraw(); caption.value = ""; }
       sendBtn.disabled = false; } }, icon("send"), t("send"));
-    return h("div", null, h("div", { class: "canvas-wrap" }, cv), tools, h("div", { class: "row" }, h("div", { class: "grow" }, caption), sendBtn));
+    return h("div", null, h("div", { class: "fl-studio dd-studio" }, h("div", { class: "canvas-wrap dd-board" }, cv), tools), h("div", { class: "row", style: { marginBlockStart: "14px" } }, h("div", { class: "grow" }, caption), sendBtn));
   }
   function mediaPane(kind) {
     let file = null; const prev = h("div"), caption = h("input", { type: "text", maxlength: 200, placeholder: t("caption_ph") });

@@ -9,9 +9,9 @@ const CATS = ["love", "funny", "miss", "daily"];
 const CAT_EM = { love: "❤️", funny: "😂", miss: "🥺", daily: "🌟" };
 
 export async function render(el, arg) {
-  let filter = "all", mems = [], gx = null;
+  let filter = "all", mems = [], gx = null, sel = 0;
   const mode = arg === "galaxy" ? "galaxy" : "grid";
-  const bar = h("div", { class: "filters", role: "toolbar" }), grid = h("div", { class: "grid" }), stage = h("div");
+  const bar = h("div", { class: "filters", role: "toolbar" }), grid = h("div", { class: "mem-wrap" }), stage = h("div");
   const modeSeg = h("div", { class: "seg", role: "tablist" }, ["grid", "galaxy"].map((k) => h("button", { role: "tab", "aria-selected": String(mode === k), onclick: () => { location.hash = k === "galaxy" ? "#/gallery/galaxy" : "#/gallery"; } }, t("view_" + k))));
   const load = async () => { mems = (await api.get("/api/memories")).memories; draw(); };
   const draw = () => {
@@ -20,10 +20,17 @@ export async function render(el, arg) {
     gx?.stop(); gx = null;
     if (mode === "galaxy" && rows.length) { gx = galaxy(rows, (idx) => viewer(rows, idx, load)); stage.replaceChildren(gx.el); }
     else stage.replaceChildren(grid);
-    grid.replaceChildren(...rows.map((m, i) => h("button", { class: "tile reveal", "aria-label": m.story || t("memory"), onclick: () => viewer(rows, i, load) },
-      m.kind === "audio" ? h("div", { class: "empty" }, icon("mic")) : h("img", { src: m.thumb || m.url, alt: "", loading: "lazy" }),
-      m.favorite ? h("span", { class: "fav" }, icon("heart")) : null, m.kind === "video" ? h("span", { class: "kind" }, icon("video")) : null)));
-    empt.hidden = rows.length > 0; if (mode === "grid") reveal(grid);
+    if (sel >= rows.length) sel = 0;
+    const listEl = h("div", { class: "mem-list" }, rows.map((m, i) => h("button", { class: "lt-row mem-row", "aria-current": String(i === sel), "aria-label": m.story || t("memory"), onclick: () => { sel = i; draw(); } },
+      m.kind === "audio" ? h("span", { class: "mem-th empty" }, icon("mic")) : h("img", { class: "mem-th", src: m.thumb || m.url, alt: "", loading: "lazy" }),
+      h("span", { class: "grow" }, h("b", null, (m.story || t("memory")).slice(0, 60)), h("small", { class: "muted" }, m.memory_date ? fmtDate(m.memory_date) : CAT_EM[m.category] + " " + t("cat_" + m.category))),
+      m.favorite ? h("span", { class: "fav" }, icon("heart")) : null)));
+    const cur = rows[sel], big = cur ? h("div", { class: "card mem-big" },
+      cur.kind === "video" ? h("video", { src: cur.url, controls: true, playsinline: true }) : cur.kind === "audio" ? h("audio", { src: cur.url, controls: true }) : h("img", { src: cur.url, alt: cur.story || "", onclick: () => viewer(rows, sel, load) }),
+      h("div", { class: "mem-info" }, h("h3", null, cur.story || t("memory")), h("p", { class: "muted small" }, [cur.memory_date ? fmtDate(cur.memory_date) : "", CAT_EM[cur.category] + " " + t("cat_" + cur.category)].filter(Boolean).join(" · ")),
+        h("button", { class: "btn ghost small", onclick: () => viewer(rows, sel, load) }, icon("image"), t("memory")))) : null;
+    grid.replaceChildren(h("div", { class: "split l mem-split" }, listEl, big));
+    empt.hidden = rows.length > 0; 
   };
   const empt = h("div", null, empty(t("gallery_empty")));
   el.replaceChildren(h("div", { class: "row spread wrap" }, modeSeg, h("button", { class: "btn small", onclick: () => upload(load) }, icon("plus"), t("add_memory"))), bar, stage, empt);

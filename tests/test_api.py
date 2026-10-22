@@ -161,6 +161,10 @@ class T(unittest.TestCase):
         self.assertEqual(B.get(f"/api/letters/{lid}").json["letter"]["body"], "open later")
         self.assertEqual(A.post(f"/api/letters/{lid}/react", {"kind": "heart"}).status_code, 404)
         self.assertEqual(B.post(f"/api/letters/{lid}/react", {"kind": "hug"}).status_code, 200)
+        r = B.post(f"/api/letters/{lid}/react", {"kind": "miss", "note": "دلم برات تنگ شد"})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(("miss", "دلم برات تنگ شد"), [(x["kind"], x["note"]) for x in r.json["reactions"]])
+        self.assertEqual(B.post(f"/api/letters/{lid}/react", {"kind": "bogus"}).status_code, 404)
         self.assertEqual(B.delete(f"/api/letters/{lid}").status_code, 404)
         self.assertEqual(A.post("/api/letters", {"title": "x", "body": "y", "unlock_at": "2000-01-01T00:00:00Z"}).json["error"], "bad_unlock_time")
         sch = A.post("/api/letters", {"title": "later", "body": "z", "delivery": "scheduled",
@@ -879,8 +883,18 @@ class T(unittest.TestCase):
         self.assertEqual({o[1]["chat_id"] for o in nt.OUTBOX if o[0] == "sendMessage"}, {ca, cb_}); self.assertEqual(bot_quick.reminders_due(db), 0)
         # مشاور
         r = A.post("/api/advisor", {"kind": "date"}); self.assertEqual(r.status_code, 200); self.assertTrue(r.json["text"]); self.assertIn(r.json["source"], ("ai", "curated"))
-        for k in ("talk", "reconnect", "love", "surprise", "bogus"):
-            self.assertTrue(A.post("/api/advisor", {"kind": k, "note": "busy week"}).json["text"])
+        for k in ("talk", "reconnect", "love", "surprise", "conflict", "apology", "gratitude", "weekend", "bogus"):
+            self.assertTrue(A.post("/api/advisor", {"kind": k, "note": "busy week", "tone": "playful"}).json["text"])
+        # ادامه‌ی گفت‌وگو، لحن نامعتبر، و ذخیره‌ها
+        r = A.post("/api/advisor", {"kind": "date", "tone": "nope", "followup": "کم‌خرج‌تر کن", "history": [{"role": "ai", "text": "یک ایده"}, {"role": "x", "text": ""}]})
+        self.assertEqual(r.status_code, 200); self.assertTrue(r.json["text"])
+        self.assertEqual(A.post("/api/advisor/saved", {"kind": "apology", "text": "  "}).status_code, 400)
+        sv = A.post("/api/advisor/saved", {"kind": "gratitude", "text": "ممنون از امروز", "source": "curated"}); self.assertEqual(sv.status_code, 200)
+        items = A.get("/api/advisor/saved").json["items"]; self.assertEqual(items[0]["text"], "ممنون از امروز"); self.assertTrue(items[0]["mine"])
+        self.assertFalse(B.get("/api/advisor/saved").json["items"][0]["mine"])
+        self.assertEqual(B.delete("/api/advisor/saved/%d" % items[0]["id"]).status_code, 404)
+        self.assertEqual(A.delete("/api/advisor/saved/%d" % items[0]["id"]).status_code, 200)
+        self.assertEqual(A.get("/api/advisor/saved").json["items"], [])
 
     def test_admin_dashboard_privacy(self):
         A, B = self.pair("adm", "usr")
@@ -934,17 +948,93 @@ class T(unittest.TestCase):
         nt.OUTBOX.clear(); self._tg(cb("fun:question:deep")); self.assertTrue(sent())
         nt.OUTBOX.clear(); self._tg(cb("fun:question:bogus")); self.assertEqual(sent(), [])
         nt.OUTBOX.clear(); self._tg(cb("menu:all")); self.assertTrue(sent())
-        # دوز: خصوصی (مقابل ربات) و گروهی
-        nt.OUTBOX.clear(); self._tg(cb("xo:b:.........:4", 7001, "private"))
-        e = sent("editMessageText")[0]; self.assertIn("⭕", "".join(b["text"] for r in e["reply_markup"]["inline_keyboard"] for b in r))
-        nt.OUTBOX.clear(); self._tg(cb("xo:p:.........:0"))
-        self.assertEqual(sent("editMessageText")[0]["reply_markup"]["inline_keyboard"][0][0]["text"], "❌")
-        nt.OUTBOX.clear(); self._tg(cb("xo:p:XX.OO....:2"))
-        self.assertIn("🏆", sent("editMessageText")[0]["text"])
-        nt.OUTBOX.clear(); self._tg(cb("xo:p:XXXOO....:5")); self.assertEqual(sent("editMessageText"), [])        # بازی تمام‌شده
-        nt.OUTBOX.clear(); self._tg(cb("xo:b:ZZZ:1")); self.assertEqual(nt.OUTBOX and sent("editMessageText"), [] if nt.OUTBOX else [])
-        nt.OUTBOX.clear(); self._tg(cb("rps:r")); self.assertIn("🆚", sent()[0]["text"])
-        nt.OUTBOX.clear(); self._tg(self._gmsg(G2, 7001, "/xo")); self.assertEqual(len(sent()[0]["reply_markup"]["inline_keyboard"]), 3)
+
+    def test_know_quiz(self):
+        A, B = self.pair("kna", "knb")
+        r = A.post("/api/know/rounds", {})
+        self.assertEqual(r.status_code, 200)
+        rd = r.json["round"]; self.assertEqual(len(rd["questions"]), 8); self.assertEqual(rd["mine_role"], "subject")
+        self.assertEqual(A.post("/api/know/rounds", {}).json["error"], "know_open")
+        self.assertNotIn("answers", B.get("/api/know").json["rounds"][0])
+        self.assertEqual(B.post(f"/api/know/rounds/{rd['id']}/guess", {"guesses": [0] * 8}).status_code, 409)
+        self.assertEqual(A.post(f"/api/know/rounds/{rd['id']}/answer", {"answers": [0, 1]}).json["error"], "know_bad_answers")
+        ans = [0, 1, 2, 3, 0, 1, 2, 3]
+        self.assertEqual(A.post(f"/api/know/rounds/{rd['id']}/answer", {"answers": ans}).status_code, 200)
+        self.assertEqual(A.post(f"/api/know/rounds/{rd['id']}/answer", {"answers": ans}).json["error"], "know_bad_state")
+        g = B.get("/api/know").json
+        self.assertEqual(g["open"], rd["id"]); self.assertNotIn("answers", g["rounds"][0])
+        guesses = ans[:5] + [3, 3, 3]
+        res = B.post(f"/api/know/rounds/{rd['id']}/guess", {"guesses": guesses}).json["round"]
+        self.assertEqual(res["score"], 6); self.assertEqual(res["status"], "done")
+        self.assertEqual(B.get("/api/know").json["open"], None)
+        self.assertEqual(A.get("/api/know").json["rounds"][0]["guesses"], guesses)
+        self.assertEqual(B.get("/api/know").json["avg"], 75)
+        c = B.post("/api/know/custom", {"text": "رنگ چایی که دوست دارم؟", "options": ["پررنگ", "کمرنگ"]}).json["custom"]
+        self.assertEqual(B.post("/api/know/custom", {"text": "ab", "options": ["x", "y"]}).json["error"], "know_custom_bad")
+        self.assertEqual(A.delete(f"/api/know/custom/{c['id']}").status_code, 404)
+        self.assertEqual(B.delete(f"/api/know/custom/{c['id']}").status_code, 200)
+
+    def test_fun_content_more(self):
+        from elysium import fun
+        for kind in ("question", "wyr", "truth", "dare", "never", "mlt", "riddle", "movie", "challenge"):
+            for lang in ("fa", "en"):
+                data = fun.DB[lang][kind]
+                lists = list(data.values()) if isinstance(data, dict) else [data]
+                for lst in lists:
+                    self.assertEqual(len(lst), len(set(map(str, lst))), (lang, kind))
+            self.assertEqual(set(fun.DB["fa"][kind]) if isinstance(fun.DB["fa"][kind], dict) else 0, set(fun.DB["en"][kind]) if isinstance(fun.DB["en"][kind], dict) else 0)
+        for kind in ("truth", "dare", "question"):
+            self.assertTrue(len(fun.items(kind, "fa")) >= 20 and len(fun.items(kind, "en")) >= 20)
+        for lang in ("fa", "en"):
+            got = {fun.pick("truth", lang) for _ in range(12)}
+            self.assertGreaterEqual(len(got), 8)
+
+    def test_duel_two_player(self):
+        Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
+        self.pair("dua", "dub")
+        sql("UPDATE users SET tg_chat_id=9101 WHERE username='dua_u'"); sql("UPDATE users SET tg_chat_id=9102 WHERE username='dub_u'")
+        sent = lambda m="sendMessage": [o[1] for o in nt.OUTBOX if o[0] == m]
+        cb = lambda data, frm: {"update_id": self._bump(), "callback_query": {"id": "c", "from": {"id": frm, "first_name": "x"},
+                                 "message": {"chat": {"id": frm, "type": "private"}, "message_id": 5}, "data": data}}
+
+        def start(cmd):
+            nt.OUTBOX.clear(); self._tg(self._msg(9101, cmd))
+            inv = [m for m in sent() if m.get("chat_id") == 9102][0]
+            did = inv["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
+            nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:j", 9102))
+            return did
+        # دوز: الف (X) برنده می‌شود؛ حرکت خارج نوبت و خانه‌ی پر نادیده گرفته می‌شود
+        did = start("/xo")
+        self.assertEqual(len(sent()[0]["reply_markup"]["inline_keyboard"]), 3)
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:3", 9102)); self.assertEqual(sent("editMessageText"), [])
+        for who, cell in ((9101, 0), (9102, 3), (9101, 1), (9102, 4), (9101, 2)):
+            nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:{cell}", who))
+        self.assertIn("🏆", sent("editMessageText")[-1]["text"])
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:5", 9102)); self.assertEqual(sent("editMessageText"), [])      # تمام‌شده
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:n", 9101)); self.assertIn("⬜", "".join(b["text"] for r in sent("editMessageText")[0]["reply_markup"]["inline_keyboard"] for b in r))  # دور بعد
+        # سنگ‌کاغذ‌قیچی: انتخاب‌ها مخفی‌اند تا هر دو انتخاب کنند
+        did = start("/rps")
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:r", 9101))
+        self.assertNotIn("🆚", " ".join(m["text"] for m in sent("editMessageText")))
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:s", 9102))
+        self.assertIn("🆚", sent("editMessageText")[-1]["text"])
+        # تاس
+        did = start("/dice")
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:d", 9101)); self._tg(cb(f"dd:{did}:d", 9102))
+        self.assertIn("🆚", sent("editMessageText")[-1]["text"])
+        # جرئت یا حقیقت: نوبت‌ها به‌ترتیب، سؤال تکراری نمی‌آید و فقط نوبت‌دار انتخاب می‌کند
+        did = start("/truth")
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:t", 9102)); self.assertEqual(sent("editMessageText"), [])
+        asked, turn, other = set(), 9101, 9102
+        for i in range(4):
+            nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:{'t' if i % 2 == 0 else 'c'}", turn))
+            asked.add(sent("editMessageText")[-1]["text"])
+            nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:a", turn)); self.assertEqual(sent("editMessageText"), [])
+            nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:a", other)); self.assertTrue(sent("editMessageText"))
+            turn, other = other, turn
+        self.assertEqual(len(asked), 4)
+        # غیرعضو نمی‌تواند بپیوندد یا بازی کند
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:d", 9199)); self.assertEqual(sent("editMessageText"), [])
 
     def _gmsg(self, chat, sender, text, ctype="supergroup"):
         self._uid[0] += 1
