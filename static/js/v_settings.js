@@ -1,4 +1,4 @@
-import { h, icon, iconBtn, avatar, sheet, toast, confirmBox, fmtDateTime, copyText, pick, spinner, pwField } from "./ui.js";
+import { h, icon, iconBtn, avatar, sheet, toast, confirmBox, fmtDateTime, copyText, pick, spinner, pwField, num } from "./ui.js";
 import { t, errMsg, setLang } from "./i18n.js";
 import { api, S, refreshMe } from "./api.js";
 import { colorPicker, recoveryList } from "./auth.js";
@@ -149,6 +149,12 @@ export async function render(el, arg) {
     if (!S.config.telegram_bot) return section("Telegram", h("p", { class: "muted" }, t("bot_missing")));
     if (u.tg_linked) {
       kids.push(h("p", { class: "muted" }, t("tg_linked")), sw(t("tg_notify"), u.tg_notify, (v) => api.patch("/api/profile", { tg_notify: v })));
+      const hourSel = (key, label, hint) => {
+        const sel = h("select", { "aria-label": label }, [...Array(24).keys()].map((x) => h("option", { value: String(x), selected: x === u[key] }, (x < 10 ? num(0) : "") + num(x) + ":" + num(0) + num(0))));
+        sel.addEventListener("change", async () => { try { const r = await api.patch("/api/profile", { [key]: +sel.value }); Object.assign(S.user, r.user); toast(t("saved")); } catch (e) { toast(errMsg(e.code, e.data), true); } });
+        return h("div", { class: "field" }, h("label", null, label), sel, h("span", { class: "hint" }, hint));
+      };
+      kids.push(hourSel("notify_hour", t("tg_hour_daily"), t("tg_hour_daily_hint")), hourSel("weekly_hour", t("tg_hour_weekly"), t("tg_hour_weekly_hint")));
       if (S.config.ai_available && S.space.ai_enabled) kids.push(sw(t("mood_alerts"), u.mood_alerts, (v) => api.patch("/api/profile", { mood_alerts: v }), t("mood_hint")));
       kids.push(h("button", { class: "btn danger small", onclick: async () => { await api.post("/api/telegram/unlink"); draw(); } }, t("disconnect")));
     } else {

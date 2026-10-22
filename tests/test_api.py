@@ -584,6 +584,55 @@ class T(unittest.TestCase):
         self.assertEqual(B.get("/api/cycle").json["settings"]["share_level"], 0)
         self.assertEqual(C.get("/api/cycle/partner").json["shared"], False)
 
+    def test_event_reminders_and_future_planned(self):
+        from datetime import datetime
+        from unittest import mock
+        A, B = self.pair("evra", "evrb")
+        sql("UPDATE users SET tg_chat_id=5101 WHERE username='evra_u'"); sql("UPDATE users SET tg_chat_id=5102 WHERE username='evrb_u'")
+        ids = {r["username"]: r["id"] for r in connect().execute("SELECT id,username FROM users WHERE username IN ('evra_u','evrb_u')")}
+        a, b = ids["evra_u"], ids["evrb_u"]
+        now = datetime(2026, 10, 10, 12, 0, tzinfo=util.UTC); keys = lambda: sorted((o[1]["chat_id"], o[1]["key"]) for o in nt.OUTBOX if o[0] == "notify")
+        # فقط برای خودم، ۳ روز قبل و همان روز
+        eid = A.post("/api/events", {"title": "Birthday", "date": "2026-10-13", "recurring": 2, "remind": {"users": [a], "days": [3, 0], "hour": 9}}).json["id"]
+        ev = [e for e in A.get("/api/events").json["events"] if e["id"] == eid][0]
+        self.assertEqual((ev["remind"]["users"], ev["remind"]["days"], ev["remind"]["hour"]), ([a], [0, 3], 9))
+        with mock.patch.object(util, "local_now", lambda tz: now), mock.patch.object(util, "local_today", lambda tz: now.date()), self.app.app_context():
+            nt.OUTBOX.clear(); self.assertEqual(jobs.event_reminders(get_db()), 1); self.assertEqual(keys(), [(5101, "n_event_soon")])
+            nt.OUTBOX.clear(); self.assertEqual(jobs.event_reminders(get_db()), 0)                    # دوباره نمی‌رود
+            # برای هر دو، فقط یک روز قبل؛ ساعت هنوز نرسیده → چیزی نمی‌رود
+            sql("UPDATE events SET date='2026-10-11' WHERE id=?", eid)
+            B.put("/api/events/%d" % eid, {"title": "Birthday", "date": "2026-10-11", "recurring": 2, "remind": {"users": [a, b], "days": [1], "hour": 20}}); nt.OUTBOX.clear()
+            self.assertEqual(jobs.event_reminders(get_db()), 0)
+            B.put("/api/events/%d" % eid, {"title": "Birthday", "date": "2026-10-11", "recurring": 2, "remind": {"users": [a, b], "days": [1], "hour": 9}})
+            self.assertEqual(jobs.event_reminders(get_db()), 2); self.assertEqual(keys(), [(5101, "n_event_tomorrow"), (5102, "n_event_tomorrow")])
+        # ورودی نامعتبر یا خالی = یادآور خاموش؛ کاربر غریبه نادیده گرفته می‌شود
+        B.put("/api/events/%d" % eid, {"title": "Birthday", "date": "2026-10-11", "recurring": 2, "remind": {"users": [999999], "days": [1]}})
+        self.assertEqual([e for e in A.get("/api/events").json["events"] if e["id"] == eid][0]["remind"]["users"], [])
+        # رویدادِ امسال که هنوز نرسیده باید در برنامه‌ی آینده‌ی خط زمان بیاید (مثل تولد ۳ آبان)
+        d5 = (util.local_today("Asia/Tehran") + timedelta(days=5)).isoformat()
+        A.post("/api/events", {"title": "Matin birthday", "date": d5, "recurring": 2})
+        self.assertIn(d5, [p["date"] for p in A.get("/api/timeline").json["planned"] if p["title"] == "Matin birthday"])
+
+    def test_notify_hours(self):
+        from datetime import datetime as _dt, timezone as _tz
+        from unittest import mock
+        from elysium import bot_quick
+        A, B = self.pair("hra", "hrb")
+        self.assertEqual((A.get("/api/me").json["user"]["notify_hour"], A.get("/api/me").json["user"]["weekly_hour"]), (9, 18))
+        self.assertEqual(A.req("patch", "/api/profile", json={"notify_hour": 24}).status_code, 400)
+        self.assertEqual(A.req("patch", "/api/profile", json={"weekly_hour": "x"}).status_code, 400)
+        r = A.req("patch", "/api/profile", json={"notify_hour": 20, "weekly_hour": 21}); self.assertEqual((r.json["user"]["notify_hour"], r.json["user"]["weekly_hour"]), (20, 21))
+        self.assertTrue(jobs._in_window(20, 20) and jobs._in_window(23, 20) and not jobs._in_window(19, 20) and not jobs._in_window(9, 20))
+        self.assertTrue(jobs._in_window(9, 9) and not jobs._in_window(21, 9))
+        sun = _dt(2026, 10, 18, 19, 0, tzinfo=_tz.utc)
+        db = connect()
+        with mock.patch.object(util, "local_now", lambda tz: sun):
+            n0 = bot_quick.weekly_summary(db)                       # A ساعت ۲۱ را خواسته و هنوز نرسیده؛ B پیش‌فرض ۱۸ دارد
+        self.assertGreaterEqual(n0, 1)
+        db.execute("UPDATE users SET weekly_hour=18 WHERE username='hra_u'")
+        with mock.patch.object(util, "local_now", lambda tz: sun):
+            self.assertGreaterEqual(bot_quick.weekly_summary(db), 1)   # حالا A هم می‌گیرد
+
     def test_cycle_reminders(self):
         from datetime import datetime
         from unittest import mock

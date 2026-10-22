@@ -343,21 +343,29 @@ def events_list():
 @bp.post("/events")
 @sec.in_space
 def event_create():
-    f = _event_fields(body())
+    d = body()
+    f = _event_fields(d)
     if not f:
         return sec.err("bad_event")
-    eid = run("INSERT INTO events(space_id,title,emoji,date,recurring,created_by,created_at) VALUES(?,?,?,?,?,?,?)",
-              (g.user["space_id"], f[0], f[1] or None, f[2], f[3], g.user["id"], util.iso()))
+    ids = [m["id"] for m in services.members(get_db(), g.user["space_id"])]
+    rm = services.parse_remind(d.get("remind"), ids) or (None, None, 9)       # بدون remind = رفتار قدیمی (هر دو، همان روز و یک روز قبل)
+    eid = run("INSERT INTO events(space_id,title,emoji,date,recurring,created_by,created_at,remind_users,remind_days,remind_hour) VALUES(?,?,?,?,?,?,?,?,?,?)",
+              (g.user["space_id"], f[0], f[1] or None, f[2], f[3], g.user["id"], util.iso(), *rm))
     return ok(id=eid)
 
 
 @bp.put("/events/<int:eid>")
 @sec.in_space
 def event_edit(eid):
-    f = _event_fields(body())
+    d = body()
+    f = _event_fields(d)
     if not f or not one("SELECT 1 FROM events WHERE id=? AND space_id=?", (eid, g.user["space_id"])):
         return sec.err("bad_event")
     run("UPDATE events SET title=?,emoji=?,date=?,recurring=?,last_reminded=NULL WHERE id=?", (f[0], f[1] or None, f[2], f[3], eid))
+    ids = [m["id"] for m in services.members(get_db(), g.user["space_id"])]
+    rm = services.parse_remind(d.get("remind"), ids)
+    if rm:
+        run("UPDATE events SET remind_users=?,remind_days=?,remind_hour=? WHERE id=?", (*rm, eid))
     return ok()
 
 

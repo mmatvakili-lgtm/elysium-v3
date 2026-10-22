@@ -174,20 +174,22 @@ def tip(db, user):
 
 # ------------------------------------------------------------------ خلاصه‌ی هفتگی (کار زمان‌بندی)
 def weekly_summary(db):
+    """خلاصه‌ی هفتگی: هر کاربر یکشنبه از ساعتی که خودش انتخاب کرده (پیش‌فرض ۱۸) می‌گیرد؛ برای هر کاربر و هفته فقط یک بار"""
     n = 0
     for sp in db.execute("SELECT * FROM spaces").fetchall():
-        now = util.local_now(sp["tz"])
-        if now.isoweekday() != 7 or now.hour < 18:
-            continue
-        week = M.week_key(now.date())
-        if db.execute("SELECT 1 FROM weekly_sent WHERE space_id=? AND week=?", (sp["id"], week)).fetchone():
-            continue
-        db.execute("INSERT OR REPLACE INTO weekly_sent(space_id,week) VALUES(?,?)", (sp["id"], week))
-        since = util.iso(util.now() - timedelta(days=7))
-        c = lambda tbl: db.execute(f"SELECT COUNT(*) c FROM {tbl} WHERE space_id=? AND created_at>=?", (sp["id"], since)).fetchone()["c"]
-        stats = dict(letters=c("letters"), memories=c("memories"), journal=c("journal"), missions=c("mission_done"), dreams=c("dreams"))
-        total = sum(stats.values())
+        stats = None
         for u in db.execute("SELECT * FROM users WHERE space_id=?", (sp["id"],)).fetchall():
+            now = util.local_now(u["tz"] or sp["tz"])
+            if now.isoweekday() != 7 or now.hour < (18 if u["weekly_hour"] is None else u["weekly_hour"]):
+                continue
+            week = M.week_key(now.date())
+            if db.execute("INSERT OR IGNORE INTO cycle_notified(user_id,kind,ref_day,created_at) VALUES(?,?,?,?)", (u["id"], "weekly", week, util.iso())).rowcount != 1:
+                continue
+            if stats is None:
+                since = util.iso(util.now() - timedelta(days=7))
+                c = lambda tbl: db.execute(f"SELECT COUNT(*) c FROM {tbl} WHERE space_id=? AND created_at>=?", (sp["id"], since)).fetchone()["c"]
+                stats = dict(letters=c("letters"), memories=c("memories"), journal=c("journal"), missions=c("mission_done"), dreams=c("dreams"))
+            total = sum(stats.values())
             lang = u["lang"] if u["lang"] in ("fa", "en") else "fa"
             txt = "\n".join([tr(lang, "wk_head", space=sp["name"]), tr(lang, "wk_line", **stats), tr(lang, "wk_streak", n=sp["streak"]), tr(lang, "wk_nice" if total >= 3 else "wk_quiet")])
             if u["tg_chat_id"] and u["tg_notify"]:

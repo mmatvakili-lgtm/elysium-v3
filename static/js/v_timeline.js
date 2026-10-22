@@ -10,6 +10,7 @@ import { reveal } from "./fx.js";
 const KINDS = ["memory", "letter", "event", "anniv", "milestone", "song", "reason", "keepsake", "feeling", "doodle", "pigeon"];
 const TABS = ["path", "calendar", "months", "events"];
 const KC = { 1: ["#ff5a8a", "heart"], 2: ["#F97B22", "gift"], 0: ["#FFD76A", "star"] };
+const REMIND_DAYS = [0, 1, 2, 3, 5, 7, 10, 14, 21, 30];      // ۰ = همان روز
 
 export async function render(el, arg) {
   const cal = S.space?.calendar || "gregorian", fa = lang() === "fa";
@@ -101,12 +102,16 @@ export async function render(el, arg) {
   }
 
   // ---------- مناسبت‌ها: شمارش معکوس، فهرست، افزودن/ویرایش/حذف (همان امکانات قبلی صفحه‌ی زمان)
+  const remindSummary = (e) => {
+    const r = e.remind; if (!r || !r.users.length || !r.days.length) return "";
+    return "🔔 " + [...r.days].sort((a, b) => b - a).map((d) => (d ? t("ev_remind_dayn", { n: num(d) }) : t("ev_remind_day0"))).join("، ");
+  };
   function eventRow(e) {
     const [col, ic] = KC[e.kind] ?? KC[0], days = e.next ? e.next.days : null;
     return h("div", { class: "occ-row", style: { "--c": col } },
       h("span", { class: "occ-ic" }, icon(ic)),
       h("div", { class: "grow" }, h("div", { class: "t" }, (e.emoji ? e.emoji + " " : "") + e.title + (e.next && e.next.years ? " (" + t("anniv_n", { n: num(e.next.years) }) + ")" : "")),
-        h("div", { class: "s" }, [fmtDate(e.date, { day: "numeric", month: "long" }), !e.next && e.elapsed ? elapsedText(e.elapsed) : ""].filter(Boolean).join(" · "))),
+        h("div", { class: "s" }, [fmtDate(e.date, { day: "numeric", month: "long" }), !e.next && e.elapsed ? elapsedText(e.elapsed) : "", remindSummary(e)].filter(Boolean).join(" · "))),
       days != null ? h("span", { class: "tag occ-tag" }, e.today ? t("today") : t("occ_left", { n: num(days) })) : null,
       iconBtn("edit", t("edit"), () => edit(e)), iconBtn("trash", t("delete"), async () => { if (await confirmBox(t("delete_event_q"))) { await api.del("/api/events/" + e.id); reload(); } }));
   }
@@ -133,12 +138,30 @@ export async function render(el, arg) {
     const df = dateField(S.space.calendar, e?.date || null);
     const kind = h("select", null, [["1", "ev_kind_1"], ["2", "ev_kind_2"], ["0", "ev_kind_0"]].map(([v, k]) => h("option", { value: v, selected: e ? String(e.kind) === v : v === "1" }, t(k))));
     const err = h("p", { class: "error" });
+    // ---- یادآور: برای چه کسی، چند روز قبل (چندتایی)، چه ساعتی
+    const me = S.user.id, pid = S.partner?.id, rm = e?.remind;
+    const hasOld = !!(rm && rm.users.length && rm.days.length);
+    const users = new Set(hasOld ? rm.users : (pid ? [me, pid] : [me])), days = new Set(hasOld ? rm.days : [1, 0]);
+    const chips = (items, set, label) => {
+      const box = h("div", { class: "tl-chips", role: "group" });
+      const paint = () => box.replaceChildren(...items.map((v) => h("button", { type: "button", class: "chip" + (set.has(v) ? " on" : ""), "aria-pressed": String(set.has(v)), onclick: () => { set.has(v) ? set.delete(v) : set.add(v); paint(); } }, label(v))));
+      paint(); return box;
+    };
+    const hour = h("select", null, [...Array(24).keys()].map((x) => h("option", { value: String(x), selected: x === (rm?.hour ?? S.user.notify_hour ?? 9) }, (x < 10 ? num(0) : "") + num(x) + ":" + num(0) + num(0))));
+    const remindBox = h("div", { class: "stack occ-remind" },
+      h("div", { class: "field" }, h("label", null, t("ev_remind_who")), chips(pid ? [me, pid] : [me], users, (v) => (v === me ? t("ev_remind_me") : S.partner?.display_name || t("ev_remind_partner")))),
+      h("div", { class: "field" }, h("label", null, t("ev_remind_days")), chips(REMIND_DAYS, days, (d) => (d ? t("ev_remind_dayn", { n: num(d) }) : t("ev_remind_day0")))),
+      h("div", { class: "field" }, h("label", null, t("ev_remind_hour")), hour), h("span", { class: "hint" }, t("ev_remind_hint")));
+    const chk = h("input", { type: "checkbox", id: "ev-remind-on" }); chk.checked = e ? hasOld : true; remindBox.hidden = !chk.checked;
+    chk.addEventListener("change", () => { remindBox.hidden = !chk.checked; });
     const s = sheet(e ? t("edit") : t("add_event"), h("form", { class: "stack", onsubmit: async (ev) => {
       ev.preventDefault(); err.textContent = "";
-      const b = { title: title_.value, emoji: emoji.value, date: df.value, recurring: +kind.value };
+      const on = chk.checked && users.size && days.size;
+      const b = { title: title_.value, emoji: emoji.value, date: df.value, recurring: +kind.value, remind: { users: on ? [...users] : [], days: on ? [...days] : [], hour: +hour.value } };
       try { e ? await api.put("/api/events/" + e.id, b) : await api.post("/api/events", b); s.close(); reload(); } catch (x) { err.textContent = errMsg(x.code); }
     } }, h("div", { class: "field" }, h("label", null, t("title")), title_), h("div", { class: "field" }, h("label", null, t("emoji")), emoji),
       h("div", { class: "field" }, h("label", null, t("date")), df.el), h("div", { class: "field" }, h("label", null, t("ev_kind")), kind, h("span", { class: "hint" }, t("ev_kind_hint"))),
+      h("label", { class: "row occ-remind-on", for: "ev-remind-on" }, chk, h("b", null, t("ev_remind_on"))), remindBox,
       err, h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, t("save")))));
   }
 

@@ -319,6 +319,12 @@ def profile_update():
     for k in ("tg_notify", "mood_alerts", "night_owl"):
         if k in d:
             sets.append(f"{k}=?"); args.append(1 if d[k] else 0)
+    for k in ("notify_hour", "weekly_hour"):                # ساعت پیام‌های خودکار (۰ تا ۲۳)
+        if k in d:
+            hv = d[k]
+            if not isinstance(hv, int) or isinstance(hv, bool) or not 0 <= hv <= 23:
+                return sec.err("bad_hour")
+            sets.append(f"{k}=?"); args.append(hv)
     if sets:
         run(f"UPDATE users SET {','.join(sets)} WHERE id=?", (*args, g.user["id"]))
     u = one("SELECT * FROM users WHERE id=?", (g.user["id"],))

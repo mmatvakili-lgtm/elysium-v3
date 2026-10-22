@@ -44,7 +44,7 @@ def _future_occurrences(d, today, calendar, recurring, years_ahead=3):
         return out
     sy, sm, sd = util.to_cal(d, calendar)
     ty, _, _ = util.to_cal(today, calendar)
-    for year in range(max(ty, sy + 1), ty + years_ahead + 1):
+    for year in range(max(ty, sy), ty + years_ahead + 1):      # از سال خودِ رویداد هم (تولدی که امسال هنوز نرسیده)
         day = min(sd, util.days_in_month(calendar, year, sm))
         occ = util.from_cal(year, sm, day, calendar)
         if occ > today:

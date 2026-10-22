@@ -169,7 +169,7 @@ export async function render(el) {
   }
   async function load() {
     try { D = await api.get("/api/places"); } catch (e) { arena.replaceChildren(empty(errMsg(e.code, e.data))); return; }
-    if (!G) { try { G = await loadGeo(); } catch { G = null; } }
+    if (!G) { try { G = await loadGeo(); } catch { G = null; toast(t("map_geo_fail"), true); } }
     markCountries();
     const stat = (v, l) => h("div", { class: "tl-stat" }, h("b", null, num(v)), h("span", null, t(l)));
     stats.replaceChildren(stat(D.been, "map_st_been"), stat(D.wish, "map_st_wish"), stat(D.countries, "map_st_countries"));

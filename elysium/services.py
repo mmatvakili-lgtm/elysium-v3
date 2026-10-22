@@ -1,4 +1,5 @@
 """منطق مشترک بین API، ربات و کارهای زمان‌بندی‌شده."""
+import json
 import random
 from datetime import timedelta
 
@@ -19,7 +20,7 @@ def user_public(u, me=False):
         out.update({"username": u["username"], "lang": u["lang"], "theme": u["theme"] if u["theme"] in THEMES else "ember",
                     "gender": u["gender"], "has_location": u["lat"] is not None, "night_owl": bool(u["night_owl"]),
                     "totp_enabled": bool(u["totp_enabled"]), "tg_linked": bool(u["tg_chat_id"]),
-                    "tg_notify": bool(u["tg_notify"]), "mood_alerts": bool(u["mood_alerts"]),
+                    "tg_notify": bool(u["tg_notify"]), "mood_alerts": bool(u["mood_alerts"]), "notify_hour": u["notify_hour"], "weekly_hour": u["weekly_hour"],
                     "is_admin": u["username"].lower() in Config.ADMIN_USERS})
     return out
 
@@ -115,10 +116,42 @@ def counts_unread(db, user):
     return {"letters": letters, "echoes": echoes, "doodles": doodles, "feelings": feelings}
 
 
+REMIND_DAYS = (0, 1, 2, 3, 5, 7, 10, 14, 21, 30)      # چند روز قبل می‌شود یادآوری گرفت (۰ = همان روز)
+
+
+def remind_cfg(row, member_ids):
+    """تنظیم یادآور یک رویداد: چه کسانی، چند روز قبل، ساعت چند. ستون خالی = رفتار قدیمی (هر دو نفر، همان روز و یک روز قبل)"""
+    try:
+        users = json.loads(row["remind_users"]) if row["remind_users"] is not None else list(member_ids)
+        days = json.loads(row["remind_days"]) if row["remind_days"] else [0, 1]
+    except (ValueError, TypeError):
+        users, days = list(member_ids), [0, 1]
+    hour = row["remind_hour"] if row["remind_hour"] is not None else 9
+    return {"users": [u for u in users if u in member_ids], "days": sorted({d for d in days if d in REMIND_DAYS}), "hour": hour}
+
+
+def parse_remind(raw, member_ids):
+    """ورودی یادآور از کاربر → (users_json, days_json, hour)؛ None اگر فرستاده نشده باشد. کاربر یا روزِ خالی = یادآور خاموش"""
+    if not isinstance(raw, dict):
+        return None
+    users = [u for u in (raw.get("users") or []) if isinstance(u, int) and not isinstance(u, bool) and u in member_ids][:2]
+    days = sorted({d for d in (raw.get("days") or []) if isinstance(d, int) and not isinstance(d, bool) and d in REMIND_DAYS})
+    h = raw.get("hour")
+    hour = h if isinstance(h, int) and not isinstance(h, bool) and 0 <= h <= 23 else 9
+    if not users or not days:
+        users, days = [], []
+    return json.dumps(sorted(set(users))), json.dumps(days), hour
+
+
 def sorted_events(db, sp, tz):
     today = util.local_today(tz)
     rows = db.execute("SELECT * FROM events WHERE space_id=?", (sp["id"],)).fetchall()
-    views = [util.event_view(r, today, sp["calendar"]) for r in rows]
+    ids = [m["id"] for m in members(db, sp["id"])]
+    views = []
+    for r in rows:
+        v = util.event_view(r, today, sp["calendar"])
+        v["remind"] = remind_cfg(r, ids)
+        views.append(v)
 
     def key(v):
         if v["today"]:
