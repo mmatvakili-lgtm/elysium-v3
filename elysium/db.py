@@ -502,7 +502,69 @@ CREATE TABLE reminders(
 CREATE INDEX idx_reminders_due ON reminders(sent, due_at);
 """
 
-MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13]
+# V14: ریاکشن نامه می‌تواند یک جملهٔ کوتاه «حس دقیق» هم داشته باشد
+SCHEMA_V14 = """
+ALTER TABLE letter_reactions ADD COLUMN note TEXT NOT NULL DEFAULT '';
+"""
+
+# V15: بازی‌های دونفره‌ی ربات (دوز، سنگ‌کاغذ‌قیچی، تاس) بین دو عضو فضا
+SCHEMA_V15 = """
+CREATE TABLE duels(
+  id INTEGER PRIMARY KEY,
+  space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  p1 INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  p2 INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  state TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'waiting',
+  msgs TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX idx_duels_space ON duels(space_id, id);
+"""
+
+# V16: «چقدر منو می‌شناسی؟»: سؤال‌های سفارشی و دور‌های آزمون (جواب‌دهنده ← حدس‌زننده)
+SCHEMA_V16 = """
+CREATE TABLE know_custom(
+  id INTEGER PRIMARY KEY,
+  space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  options TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE know_rounds(
+  id INTEGER PRIMARY KEY,
+  space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  subject_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  guesser_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'answer',
+  questions TEXT NOT NULL,
+  answers TEXT,
+  guesses TEXT,
+  score INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  done_at TEXT
+);
+CREATE INDEX idx_know_space ON know_rounds(space_id, id);
+"""
+
+SCHEMA_V17 = """
+CREATE TABLE advisor_saved(
+  id INTEGER PRIMARY KEY,
+  space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  text TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'curated',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_advisor_space ON advisor_saved(space_id, id);
+"""
+
+MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17]
 
 
 def connect(path=None):

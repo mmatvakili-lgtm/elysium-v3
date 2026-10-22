@@ -6,7 +6,8 @@ import { t, errMsg } from "./i18n.js";
 import { api, S } from "./api.js";
 import { localToUtc } from "./cal.js";
 
-const REACTS = [["heart", "💓"], ["hug", "🫂"], ["cry", "🥺"], ["smile", "😊"]];
+const REACTS = [["heart", "💓"], ["hug", "🫂"], ["kiss", "😘"], ["smile", "😊"], ["laugh", "😂"], ["shy", "🙈"], ["proud", "🥹"], ["grateful", "🙏"], ["miss", "🌙"], ["cry", "🥺"], ["sad", "💔"], ["wow", "🤩"], ["fire", "🔥"], ["sleepy", "😴"]];
+const RX_LABEL = () => ({ heart: t("rx_heart"), hug: t("rx_hug"), kiss: t("rx_kiss"), smile: t("rx_smile"), laugh: t("rx_laugh"), shy: t("rx_shy"), proud: t("rx_proud"), grateful: t("rx_grateful"), miss: t("rx_miss"), cry: t("rx_cry"), sad: t("rx_sad"), wow: t("rx_wow"), fire: t("rx_fire"), sleepy: t("rx_sleepy") });
 const who = (l) => (l.mine ? S.user : S.partner) || S.user;
 let tickers = [];
 
@@ -21,24 +22,47 @@ export async function render(el, arg, ctx) {
 }
 const toLocalInput = (iso) => { const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
+const ROUGH = () => { const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"); s.setAttribute("width", "0"); s.setAttribute("height", "0"); s.style.position = "absolute"; s.setAttribute("aria-hidden", "true");
+  s.innerHTML = "<defs><filter id='rough' x='-5%' y='-5%' width='110%' height='110%'><feTurbulence type='fractalNoise' baseFrequency='.02' numOctaves='3' seed='4' result='t'/><feDisplacementMap in='SourceGraphic' in2='t' scale='22' result='d'/><feTurbulence type='fractalNoise' baseFrequency='.55 .55' numOctaves='4' seed='9' result='g'/><feDiffuseLighting in='g' lighting-color='#fff1c8' surfaceScale='1.4' result='l'><feDistantLight azimuth='45' elevation='65'/></feDiffuseLighting><feComposite in='l' in2='d' operator='in' result='lc'/><feBlend in='lc' in2='d' mode='multiply'/></filter></defs>"; return s; };
+const status = (l) => l.locked ? ["locked", "lt_f_locked", "lock", "var(--leaf)"] : l.scheduled_for ? ["sealed", "lt_f_sealed", "clock", "var(--gold)"]
+  : l.mine ? (l.read_at ? ["read", "lt_st_read", "check", "var(--faint)"] : ["unread", "lt_st_unread", "mail", "var(--accent)"])
+  : l.read_at ? ["read", "lt_st_read", "check", "var(--faint)"] : ["unread", "lt_st_unread", "mail", "var(--accent)"];
+
 async function list(el, ctx) {
-  let tab = "inbox";
-  const body = h("div"); const seg = h("div", { class: "seg", role: "tablist" });
+  let tab = "inbox", filt = "all", cur = null, token = 0;
   const { letters } = await api.get("/api/letters");
+  const seg = h("div", { class: "seg", role: "tablist" }), fseg = h("div", { class: "seg", role: "group" }), listEl = h("div", { class: "stack", style: { gap: "10px" } });
+  const pane = h("div", { class: "lt-pane" });
+  const rows = () => letters.filter((l) => (tab === "sent" ? l.mine : !l.mine)).filter((l) => filt === "all" || status(l)[0] === filt);
   const draw = () => {
-    seg.replaceChildren(...["inbox", "sent"].map((k) => h("button", { role: "tab", "aria-selected": String(tab === k), onclick: () => { tab = k; draw(); } }, t("tab_" + k))));
-    const rows = letters.filter((l) => (tab === "sent" ? l.mine : !l.mine));
-    body.replaceChildren(rows.length ? h("div", { class: "list" }, rows.map(row)) : empty(t(tab === "inbox" ? "no_inbox" : "no_sent")));
+    seg.replaceChildren(...["inbox", "sent"].map((k) => h("button", { role: "tab", "aria-selected": String(tab === k), onclick: () => { tab = k; cur = null; draw(); } }, t("tab_" + k))));
+    fseg.replaceChildren(...[["all", t("lt_f_all")], ["unread", t("lt_f_unread")], ["sealed", t("lt_f_sealed")], ["locked", t("lt_f_locked")]].map(([f, lb]) => h("button", { type: "button", "aria-pressed": String(filt === f), onclick: () => { filt = f; cur = null; draw(); } }, lb)));
+    const rs = rows();
+    if (!rs.find((l) => l.id === cur)) cur = (rs.find((l) => !l.locked) || rs[0])?.id ?? null;
+    listEl.replaceChildren(...(rs.length ? rs.map(row) : [empty(t(tab === "inbox" ? "no_inbox" : "no_sent"))]));
+    showPane();
   };
-  const row = (l) => h("a", { class: "item letter-row" + (!l.mine && !l.read_at && !l.locked ? " unread" : ""), href: "#/letters/" + l.id },
-    h("span", { class: "bar", style: { "--c": who(l).color } }),
-    h("div", { class: "grow" }, h("div", { class: "t" }, l.locked ? icon("lock") : null, l.title),
-      h("div", { class: "s" }, l.locked ? t("locked_until", { when: fmtDateTime(l.unlock_at) }) : l.scheduled_for ? t("scheduled_for", { when: fmtDateTime(l.scheduled_for) }) : l.preview)),
-    l.pigeon ? h("span", { class: "pg-chip " + ({ flying: "live", lost: "bad", delivered: "ok" }[l.pigeon.status]) }, "🕊 " + t({ flying: "pg_chip_flying", lost: "pg_chip_lost", delivered: "pg_chip_arrived" }[l.pigeon.status])) : null,
-    h("div", { class: "small muted" }, ago(l.created_at)),
-    l.reactions.length ? h("span", null, [...new Set(l.reactions.map((r) => REACTS.find((x) => x[0] === r.kind)?.[1]))].join("")) : null);
+  const row = (l) => { const [, lab, ic, col] = status(l);
+    return h("button", { type: "button", class: "lt-row", "aria-current": String(l.id === cur), style: { "--sc": col }, onclick: () => { cur = l.id; draw(); }, ondblclick: () => ctx.go("letters/" + l.id) },
+      h("span", { class: "lt-ic" }, icon(ic)),
+      h("span", { class: "grow" }, h("b", null, l.title), h("small", { class: "muted" }, l.locked ? t("locked_until", { when: fmtDateTime(l.unlock_at) }) : l.scheduled_for ? t("scheduled_for", { when: fmtDateTime(l.scheduled_for) }) : ago(l.created_at))),
+      l.pigeon ? h("span", { class: "pg-chip " + ({ flying: "live", lost: "bad", delivered: "ok" }[l.pigeon.status]) }, "🕊") : null,
+      h("span", { class: "lt-st" }, h("i", { class: "dot", style: { "--c": col } }), t(lab))); };
+  async function showPane() {
+    const my = ++token, l = letters.find((x) => x.id === cur);
+    if (!l) return pane.replaceChildren(h("div", { class: "paper" }, h("div", { class: "bgp" }), h("div", { class: "txt muted" }, t("lt_pick"))));
+    if (l.locked) return pane.replaceChildren(h("div", { class: "panel lt-lock" }, h("div", { class: "lt-lockic" }, icon("lock")), h("h2", null, t("capsule_sealed")), h("p", { class: "muted" }, t("capsule_opens", { when: fmtDateTime(l.unlock_at) })), h("a", { class: "btn", href: "#/letters/" + l.id }, icon("book"), t("open_book"))));
+    let d = l; try { d = (await api.get("/api/letters/" + l.id)).letter; } catch { /* همان خلاصه */ }
+    if (my !== token) return;
+    const heart = !l.mine ? h("button", { type: "button", class: "lt-seal", "aria-label": "❤", onclick: async (e) => { try { const r = e.currentTarget.getBoundingClientRect(); await api.post(`/api/letters/${l.id}/react`, { kind: "heart" }); sfx.chime(); burst(r.left + r.width / 2, r.top, { n: 14, items: ["💓"] }); } catch (x) { toast(errMsg(x.code), true); } } }, icon("heart")) : h("span", { class: "lt-seal", "aria-hidden": "true" }, icon("mail"));
+    pane.replaceChildren(h("div", { class: "paper open" }, h("div", { class: "bgp" }), h("div", { class: "txt" }, h("h2", null, d.title), h("div", { class: "lt-body" }, d.body || l.preview || ""), h("div", { class: "lt-by" }, t("lt_by", { name: who(l).display_name }))), heart,
+      h("a", { class: "lt-open", href: "#/letters/" + l.id }, icon("book"), t("open_book"))));
+  }
   draw();
-  el.replaceChildren(h("div", { class: "row spread wrap" }, seg, h("div", { class: "row wrap" }, h("a", { class: "btn small ghost", href: "#/pigeon/new" }, icon("bird"), t("pg_mode_pigeon")), h("a", { class: "btn small", href: "#/letters/new" }, icon("plus"), t("write_letter")))), body);
+  el.replaceChildren(ROUGH(), h("div", { class: "split lt" },
+    h("div", { class: "stack" }, h("section", { class: "panel lt-filter" }, seg, fseg), listEl,
+      h("a", { class: "btn lg", href: "#/letters/new" }, t("write_letter"), icon("edit")),
+      h("a", { class: "btn ghost", href: "#/pigeon/new" }, icon("bird"), t("pg_mode_pigeon"))), pane));
 }
 
 async function read(el, id, ctx) {
@@ -50,12 +74,19 @@ async function read(el, id, ctx) {
   }
   const author = who(l); let book = null;
   const footer = () => {
-    if (l.mine) return l.reactions.length ? h("div", { class: "stack center", style: { "inline-size": "100%" } }, h("p", { class: "muted small" }, t("their_reaction")), h("div", { class: "reacts" }, [...new Set(l.reactions.map((r) => REACTS.find((x) => x[0] === r.kind)?.[1]))].map((e) => h("span", { class: "react" }, e))))
+    const lab = RX_LABEL();
+    if (l.mine) return l.reactions.length ? h("div", { class: "stack center rx-got", style: { "inline-size": "100%" } }, h("p", { class: "muted small" }, t("their_reaction")),
+      h("div", { class: "rx-list" }, l.reactions.map((r) => { const em = REACTS.find((x) => x[0] === r.kind)?.[1]; return h("div", { class: "rx-bub" }, h("span", { class: "rx-em" }, em), h("span", null, h("b", null, lab[r.kind]), r.note ? h("small", null, "«" + r.note + "»") : null)); })))
       : h("p", { class: "muted small" }, l.read_at ? t("seen_at", { when: fmtDateTime(l.read_at) }) : t("not_seen_yet"));
-    return h("div", { class: "stack center", style: { "inline-size": "100%" } }, h("p", { class: "muted small" }, t("react_prompt")), h("div", { class: "reacts" }, REACTS.map(([k, em]) =>
-      h("button", { class: "react", "aria-pressed": String(l.reactions.some((r) => r.kind === k)), "aria-label": k, onclick: async (e) => {
-        try { const r = e.currentTarget.getBoundingClientRect(); l.reactions = (await api.post(`/api/letters/${id}/react`, { kind: k })).reactions; if (l.reactions.some((x) => x.kind === k)) { sfx.chime(); vibrate(30); burst(r.left + r.width / 2, r.top, { n: 14, items: [em] }); } book.repaint(); }
-        catch (x) { toast(errMsg(x.code), true); } } }, em))));
+    const mineSet = () => l.reactions.filter((r) => r.user_id === S.user.id);
+    const note = h("input", { type: "text", maxlength: 140, placeholder: t("rx_note_ph"), class: "rx-note" });
+    let kind = mineSet()[0]?.kind || null; if (kind) note.value = mineSet()[0].note || "";
+    const send = async (k, em, el) => {
+      try { const r = el.getBoundingClientRect(); l.reactions = (await api.post(`/api/letters/${id}/react`, { kind: k, note: note.value.trim() })).reactions; if (l.reactions.some((x) => x.user_id === S.user.id && x.kind === k)) { sfx.chime(); vibrate(30); burst(r.left + r.width / 2, r.top, { n: 14, items: [em] }); } book.repaint(); }
+      catch (x) { toast(errMsg(x.code), true); } };
+    return h("div", { class: "stack center rx-panel", style: { "inline-size": "100%" } }, h("p", { class: "muted small" }, t("react_prompt")),
+      h("div", { class: "rx-grid" }, REACTS.map(([k, em]) => h("button", { type: "button", class: "rx-btn", "aria-pressed": String(l.reactions.some((r) => r.user_id === S.user.id && r.kind === k)), onclick: (e) => { kind = k; send(k, em, e.currentTarget); } }, h("span", null, em), h("small", null, lab[k])))),
+      h("div", { class: "row rx-row" }, h("div", { class: "grow" }, note), h("button", { type: "button", class: "btn small", onclick: (e) => { const k = kind || "heart"; const em = REACTS.find((x) => x[0] === k)[1]; if (!note.value.trim()) return toast(t("rx_note_ph"), true); send(k, em, e.currentTarget); } }, icon("send"), t("rx_send"))));
   };
   const actions = l.mine ? [...(l.pigeon ? [iconBtn("bird", t("pg_track"), () => ctx.go("pigeon/" + l.pigeon.id))] : []), iconBtn("edit", t("edit"), () => ctx.go("letters/edit-" + id)), iconBtn("trash", t("delete"), async () => { if (await confirmBox(t("delete_letter_q"))) { await api.del("/api/letters/" + id); book.destroy(); ctx.go("letters"); } })] : [];
   const open = () => { book = openBook({ letter: l, author, actions, footer, onClose: () => ctx.go("letters") }); };

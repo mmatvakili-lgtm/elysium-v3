@@ -6,9 +6,26 @@
 """
 import hashlib
 import random
+from collections import deque
 
 from . import fun_en, fun_fa
+from .fun_more import MORE_EN, MORE_FA
 
+
+def _merge(base, extra):
+    """محتوای تکمیلی را به فهرست‌ها اضافه می‌کند؛ موارد تکراری حذف می‌شوند"""
+    for kind, val in extra.items():
+        if isinstance(val, dict):
+            for cat, lst in val.items():
+                have = base[kind][cat]
+                base[kind][cat] = list(have) + [x for x in lst if x not in have]
+        else:
+            have = base[kind]
+            base[kind] = list(have) + [x for x in val if x not in have]
+
+
+_merge(fun_fa.DATA, MORE_FA)
+_merge(fun_en.DATA, MORE_EN)
 DB = {"fa": fun_fa.DATA, "en": fun_en.DATA}
 
 # نوع‌هایی که دسته‌بندی دارند → دسته‌ها (به ترتیب نمایش)
@@ -40,9 +57,19 @@ def _rng(seed):
     return random.Random(hashlib.sha256(str(seed).encode()).digest()) if seed is not None else random
 
 
+_RECENT = {}
+
+
 def pick(kind, lang, cat=None, seed=None):
-    """یک مورد؛ با seed ثابت، همیشه همان مورد (برای «سؤال امروز»)."""
-    return _rng(seed).choice(items(kind, lang, cat))
+    """یک مورد؛ با seed ثابت، همیشه همان مورد (برای «سؤال امروز»). بدون seed، موارد اخیر کمتر تکرار می‌شوند."""
+    lst = items(kind, lang, cat)
+    if seed is not None:
+        return _rng(seed).choice(lst)
+    recent = _RECENT.setdefault((lang, kind, cat), deque(maxlen=max(1, min(15, len(lst) // 3))))
+    pool = [x for x in lst if x not in recent] or lst
+    choice = random.choice(pool)
+    recent.append(choice)
+    return choice
 
 
 def pick_index(kind, lang, cat=None):

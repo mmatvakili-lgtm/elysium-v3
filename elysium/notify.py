@@ -20,7 +20,7 @@ def enabled():
 def tg(method, json=None, files=None, data=None, timeout=12):
     if not enabled():
         OUTBOX.append((method, json or data))
-        return {"ok": True, "result": {}}
+        return {"ok": True, "result": {"message_id": 100000 + len(OUTBOX)}}     # شماره‌ی پیام فرضی (برای ویرایش در آزمایش)
     for attempt in range(4):
         try:
             if files:

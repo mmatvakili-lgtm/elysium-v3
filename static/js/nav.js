@@ -8,11 +8,11 @@ export const GROUPS = [
   { id: "home", single: true, icon: "home", route: "home", label: "nav_home" },
   { id: "talk", icon: "mail", label: "grp_talk", items: [["letters", "mail", "nav_letters"], ["pigeon", "bird", "nav_pigeon"], ["moments/echo", "pen", "nav_echo"], ["moments/doodle", "brush", "nav_doodle"], ["feelings", "palette", "nav_feelings"], ["vault", "lock", "nav_vault"]] },
   { id: "mem", icon: "image", label: "grp_mem", items: [["gallery", "image", "nav_gallery"], ["gallery/galaxy", "sparkle", "nav_galaxy"], ["music", "music", "nav_music"], ["keepsakes", "gem", "nav_keepsakes"]] },
-  { id: "us", icon: "heart", label: "grp_us", items: [["timeline", "calendar", "nav_timeline"], ["map", "pin", "nav_map"], ["time", "clock", "nav_time"], ["sky", "cloud", "nav_sky"], ["keepsakes/reasons", "heart", "nav_reasons"], ["constellation", "star", "nav_constellation"], ["cycle", "moon", "nav_cycle"]] },
-  { id: "together", icon: "star", label: "grp_together", items: [["missions", "check", "nav_missions"], ["dreams", "sparkle", "nav_dreams"], ["journal", "book", "nav_journal"], ["advisor", "sparkle", "nav_advisor"], ["wrapped", "gem", "nav_wrapped"]] },
+  { id: "us", icon: "heart", label: "grp_us", items: [["timeline", "calendar", "nav_timeline"], ["map", "pin", "nav_map"], ["sky", "cloud", "nav_sky"], ["keepsakes/reasons", "heart", "nav_reasons"], ["constellation", "star", "nav_constellation"], ["cycle", "moon", "nav_cycle"]] },
+  { id: "together", icon: "star", label: "grp_together", items: [["know", "heart", "nav_know"], ["missions", "check", "nav_missions"], ["dreams", "sparkle", "nav_dreams"], ["journal", "book", "nav_journal"], ["advisor", "sparkle", "nav_advisor"], ["wrapped", "gem", "nav_wrapped"]] },
   { id: "me", icon: "gear", label: "grp_me", items: [["settings/profile", "user", "nav_profile"], ["settings/look", "palette", "nav_look"], ["settings/security", "shield", "nav_security"], ["settings/telegram", "send", "nav_telegram"], ["settings/space", "home", "nav_space"], ["admin", "shield", "nav_admin"]] },
 ];
-const DOCK = [["home", "home", "nav_home"], ["letters", "mail", "nav_letters"], ["gallery", "image", "nav_gallery"], ["moments/echo", "pen", "nav_moments"]];
+const DOCK = [["home", "home", "nav_home"], ["letters", "mail", "nav_letters"], ["gallery", "image", "nav_gallery"], ["music", "music", "nav_music"]];
 const SUBS = {};                                       // برای هر صفحه، زیرمسیرهایی که آیتم جدا دارند
 GROUPS.forEach((g) => (g.items || []).forEach(([r]) => { const [n, a] = r.split("/"); if (a) (SUBS[n] ||= new Set()).add(a); }));
 export const THEMES = [["ember", "#F97B22", "#7C9070"], ["gold", "#FFD700", "#FFCC00"], ["moon", "#A3BFFA", "#5D77A2"], ["dawn", "#E2620C", "#F5EEE2"]];
@@ -42,9 +42,12 @@ export function createShell({ onLogout, onTheme, onLang, onEgg }) {
     Object.entries(els.groups).forEach(([k, g]) => { const open = k === id ? (force ?? g.el.dataset.open !== "true") : false; g.el.dataset.open = open; g.head.setAttribute("aria-expanded", String(open)); });
   }
   let eggClicks = 0, eggTimer = 0;
-  const brand = h("div", { class: "brand", onclick: () => { eggClicks++; clearTimeout(eggTimer); eggTimer = setTimeout(() => (eggClicks = 0), 3500); if (eggClicks >= 7) { eggClicks = 0; onEgg(); } else sfx.tick(); } }, h("span", { class: "logo" }, icon("star")), "Elysium");
+  const brand = h("div", { class: "brand", onclick: () => { eggClicks++; clearTimeout(eggTimer); eggTimer = setTimeout(() => (eggClicks = 0), 3500); if (eggClicks >= 7) { eggClicks = 0; onEgg(); } else sfx.tick(); } }, icon("star"), h("span", null, "ELYSIUM"));
+  const presence = h("small", { class: "presence" });
+  const paintPresence = () => { const p = S.partner; presence.replaceChildren(h("i", { class: "pdot" + (p?.online ? " on" : "") }), p ? t(p.online ? "nav_p_on" : "nav_p_off", { name: p.display_name }) : t("nav_p_none")); };
+  paintPresence(); window.addEventListener("pulse", paintPresence);
   const side = h("aside", { class: "side", id: "side" }, brand, nav,
-    h("div", { class: "side-foot" }, avatar(S.user), h("span", { class: "grow" }, S.user.display_name), iconBtn("logout", t("logout"), onLogout)));
+    h("div", { class: "side-foot" }, avatar(S.user), h("div", { class: "grow" }, h("b", null, S.user.display_name), presence), iconBtn("logout", t("logout"), onLogout)));
   const scrim = h("div", { class: "scrim-nav", onclick: () => setDrawer(false) });
   const setDrawer = (open) => { side.classList.toggle("open", open); scrim.classList.toggle("open", open); document.documentElement.classList.toggle("drawer-open", open); };
   side.addEventListener("click", (e) => { if (e.target.closest(".nav-sub,.nav-single")) setDrawer(false); });
@@ -69,7 +72,8 @@ export function createShell({ onLogout, onTheme, onLang, onEgg }) {
   const avBtn = h("button", { class: "icon-btn", "aria-label": t("account"), "aria-haspopup": "menu", onclick: (e) => { e.stopPropagation(); buildPop(); pop.classList.toggle("open"); } }, avatar(S.user));
   document.addEventListener("click", (e) => { if (!pop.contains(e.target)) closePop(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closePop(); setDrawer(false); } });
-  const bar = h("header", { class: "top-bar" }, iconBtn("menu", t("menu"), () => setDrawer(true), "menu-btn"), title, keyBadge, sound, h("div", { class: "menu-wrap" }, avBtn, pop));
+  const mailBtn = h("a", { class: "icon-btn mailb", href: "#/letters", "aria-label": t("nav_letters") }, icon("mail"), h("span", { class: "badge", hidden: true }));
+  const bar = h("header", { class: "top-bar" }, title, keyBadge, mailBtn, sound, h("div", { class: "menu-wrap" }, avBtn, pop));
 
   // ---------- نوار پایین موبایل ----------
   const pill = h("span", { class: "pill" });
@@ -86,13 +90,14 @@ export function createShell({ onLogout, onTheme, onLang, onEgg }) {
       Object.entries(els.links).forEach(([r, a]) => (isActive(r, name, arg) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
       const g = GROUPS.find((x) => x.items?.some(([r]) => isActive(r, name, arg)));
       toggle(g ? g.id : "", !!g);
+      Object.entries(els.groups).forEach(([k, x]) => x.head.classList.toggle("cur", !!g && g.id === k));
       let idx = -1; DOCK.forEach(([r], i) => { const on = isActive(r, name, arg); if (on) idx = i; els.dock[r][on ? "setAttribute" : "removeAttribute"]("aria-current", "page"); });
       pill.style.opacity = idx < 0 ? "0" : "1"; if (idx >= 0) pill.style.insetInlineStart = `calc(6px + ${idx} * (100% - 12px) / 5)`;
     },
     setBadges({ letters = 0, echoes = 0, doodles = 0, feelings = 0 }) {
       const set = (el, n) => { if (!el) return; el.hidden = !n; el.textContent = n > 9 ? "9+" : n; };
       set(els.links["letters"]?.querySelector(".badge"), letters); set(els.links["moments/echo"]?.querySelector(".badge"), echoes); set(els.links["moments/doodle"]?.querySelector(".badge"), doodles); set(els.links["feelings"]?.querySelector(".badge"), feelings);
-      set(els.groups.talk?.badge, letters + echoes + doodles + feelings); set(els.dock["letters"]?.querySelector(".badge"), letters); set(els.dock["moments/echo"]?.querySelector(".badge"), echoes + doodles);
+      set(mailBtn.querySelector(".badge"), letters); set(els.groups.talk?.badge, letters + echoes + doodles + feelings); set(els.dock["letters"]?.querySelector(".badge"), letters); set(els.dock["moments/echo"]?.querySelector(".badge"), echoes + doodles);
     },
     setKeys(n) { keyBadge.hidden = !n; keyBadge.lastChild.textContent = n; },
   };

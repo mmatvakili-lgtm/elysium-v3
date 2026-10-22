@@ -1,4 +1,5 @@
 // بوم احساسی: نقاشی آزاد + کادرهای رنگ‌آمیزی‌شونده + ایموجی، صندوق ورودی، تاریخچه، «زبان ما» و اعلان گوشی.
+import { brushPicker } from "./brush.js";
 import { h, icon, iconBtn, empty, toast, confirmBox, sheet, num, fmtDateTime, ago } from "./ui.js";
 import { t, errMsg, lang } from "./i18n.js";
 import { api, S } from "./api.js";
@@ -7,7 +8,7 @@ import { Surface, bindPointer, buildCard, EFFECTS } from "./paint.js";
 
 const FREE = [900, 600], FR = [300, 200], MAX_FRAMES = 8, TABS = ["compose", "inbox", "history", "lang"];
 const BGS = ["#12141c", "#1f2937", "#fff7ed", "#ffffff"];
-const QUICK = ["❤️", "💖", "🥰", "😍", "😘", "🥺", "😢", "😡", "😴", "😂", "🤗", "✨", "🔥", "🌹"], REACT = ["❤️", "🥰", "😘", "🤗", "😢", "🔥"];
+const QUICK = ["❤️", "💖", "🥰", "😍", "😘", "🥺", "😢", "😡", "😴", "😂", "🤗", "✨", "🔥", "🌹"], REACT = ["❤️", "🥰", "😘", "🤗", "😍", "😂", "🥹", "😢", "🥺", "💔", "😡", "🔥", "😴", "🌙", "✨", "🌹"];
 const pctText = (n) => num(Math.round(n)) + (lang() === "fa" ? "٪" : "%");
 const partnerName = () => S.partner?.display_name || "";
 
@@ -38,14 +39,14 @@ export async function render(el, arg) {
   const cv = h("canvas", { class: "fl-cv", width: FREE[0], height: FREE[1], role: "img", "aria-label": t("canvas") });
   const free = h("div", { class: "fl-free", style: { background: st.bg } }, cv);
   st.free = new Surface(cv, { getStyle: () => st.tool }); bindPointer(st.free);
-  const palChips = h("div", { class: "fl-chips" }), toolRow = h("div", { class: "fl-chips" });
+  const palChips = h("div", { class: "fl-moods" }), toolRow = h("div", { class: "fl-rail" });
   const drawTools = () => {
     palChips.replaceChildren(...st.mine.map((p) => chip(p, !st.tool.erase && st.tool.color === p.color, () => { Object.assign(st.tool, { color: p.color, effect: p.effect, erase: false }); drawTools(); })));
     toolRow.replaceChildren(
       h("input", { type: "color", class: "fl-color", value: st.tool.color, "aria-label": t("fl_custom_color"), oninput: (e) => { st.tool.color = e.target.value; st.tool.erase = false; } }),
       h("select", { class: "fl-select", "aria-label": t("fl_effect"), onchange: (e) => { st.tool.effect = e.target.value; st.tool.erase = false; drawTools(); } },
         EFFECTS.map((k) => h("option", { value: k, selected: k === st.tool.effect }, t("fl_fx_" + k)))),
-      h("input", { type: "range", min: 4, max: 48, value: st.tool.size, class: "fl-range", "aria-label": t("brush"), oninput: (e) => { st.tool.size = +e.target.value; } }),
+      brushPicker({ value: st.tool.size, min: 4, max: 72, color: () => (st.tool.erase ? "#888" : st.tool.color), onChange: (n) => { st.tool.size = n; } }),
       iconBtn("eraser", t("eraser"), () => { st.tool.erase = !st.tool.erase; drawTools(); }, st.tool.erase ? "rec" : ""),
       iconBtn("undo", t("undo"), () => st.free.undo()), h("button", { type: "button", class: "fl-chip sm", onclick: () => st.free.redo() }, t("fl_redo")),
       iconBtn("trash", t("clear"), () => st.free.clear()),
@@ -102,7 +103,7 @@ export async function render(el, arg) {
     st.sending = false; sendBtn.disabled = false; sendBtn.replaceChildren(icon("send"), t("fl_send"));
   }
   panes.compose.append(replyBox,
-    h("section", { class: "panel glass stack" }, h("h3", null, t("fl_free_title")), free, h("div", { class: "fl-toolbar" }, palChips, toolRow)),
+    h("section", { class: "fl-studio-sec stack" }, h("h3", { class: "fl-q" }, t("fl_q")), palChips, h("div", { class: "fl-studio" }, free, toolRow)),
     h("section", { class: "panel glass stack" }, h("h3", null, t("fl_frames_title")), h("p", { class: "muted small" }, t("fl_frames_hint")),
       h("label", { class: "fl-row small muted" }, t("fl_frame_brush"), h("input", { type: "range", min: 8, max: 40, value: st.frameBrush, class: "fl-range", oninput: (e) => { st.frameBrush = +e.target.value; } })), grid, addRow),
     h("section", { class: "panel glass stack" }, h("h3", null, t("fl_emoji_title")), emRow,
@@ -148,9 +149,10 @@ export async function render(el, arg) {
       h("small", { class: "muted" }, fmtDateTime(f.created_at)), f.emoji ? h("div", { class: "fl-big" }, f.emoji) : null,
       f.url ? h("img", { class: "fl-viewer-img", src: f.url, alt: "" }) : null, f.note ? h("p", { class: "fl-note" }, "«" + f.note + "»") : null, ...meters, actions));
     if (!f.mine) {
+      const rn = h("input", { type: "text", maxlength: 120, placeholder: t("rx_note_ph") });
       actions.append(h("div", { class: "fl-chips" }, REACT.map((e) => h("button", { type: "button", class: "fl-emoji", "aria-label": t("fl_react") + " " + e, onclick: async () => {
-        const fd = new FormData(); fd.append("emoji", e); fd.append("reply_to", f.id);
-        try { await api.form("/api/feelings", fd); toast(t("fl_react_sent", { emoji: e })); s.close(); } catch (er) { toast(errMsg(er.code), true); } } }, e))),
+        const fd = new FormData(); fd.append("emoji", e); fd.append("reply_to", f.id); if (rn.value.trim()) fd.append("note", rn.value.trim());
+        try { await api.form("/api/feelings", fd); toast(t("fl_react_sent", { emoji: e })); s.close(); } catch (er) { toast(errMsg(er.code), true); } } }, e))), rn,
         h("button", { type: "button", class: "btn", onclick: () => { st.replyTo = f; s.close(); drawReply(); show("compose"); window.scrollTo(0, 0); } }, icon("pen"), t("fl_reply_draw")));
       if (!f.seen_at) api.post(`/api/feelings/${f.id}/seen`).then((d) => { f.seen_at = "now"; st.unseen = d.unseen; drawSeg(); if (st.tab === "inbox") loadInbox(); }).catch(() => {});
     } else {

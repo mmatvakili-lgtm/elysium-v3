@@ -22,6 +22,9 @@ export function h(tag, props, ...kids) {
 }
 
 const ICONS = {
+  gift: "M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C9 8 8 3.5 10.5 3.5S12 8 12 8zM12 8c3 0 4-4.5 1.5-4.5S12 8 12 8",
+  eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6",
+  eyeoff: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6M3 3l18 18",
   home: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10",
   mail: "M3 6h18v12H3zM3 7l9 7 9-7",
   image: "M3 5h18v14H3zM8 11a2 2 0 100-4 2 2 0 000 4M21 16l-5-5-8 8",
@@ -82,6 +85,15 @@ export function icon(name) {
   const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
   p.setAttribute("d", ICONS[name] || ICONS.star); s.append(p);
   return s;
+}
+/** فیلد رمز با دکمهٔ نمایش/پنهان کردن */
+export function pwField(input) {
+  const eye = h("button", { type: "button", class: "eye", "aria-pressed": "false", "aria-label": t("pw_show"), title: t("pw_show") }, icon("eye"));
+  eye.addEventListener("click", () => {
+    const show = input.type === "password"; input.type = show ? "text" : "password";
+    eye.setAttribute("aria-pressed", String(show)); const l = t(show ? "pw_hide" : "pw_show"); eye.setAttribute("aria-label", l); eye.title = l; eye.replaceChildren(icon(show ? "eyeoff" : "eye"));
+  });
+  return h("div", { class: "pwf" }, input, eye);
 }
 export const iconBtn = (name, label, onclick, extra = "") => h("button", { class: "icon-btn " + extra, "aria-label": label, title: label, onclick }, icon(name));
 
@@ -145,7 +157,16 @@ export function toast(msg, isErr = false) {
   setTimeout(() => el.remove(), 3200);
 }
 export const spinner = () => h("div", { class: "spinner", role: "progressbar" });
-export function empty(text, action) { return h("div", { class: "empty" }, h("p", null, text), action || null); }
+const EMPTY_KINDS = ["night", "dusk", "sunset", "dawn", "flower", "city"], emptyCache = new Map();
+export function empty(text, action) {
+  const art = h("div", { class: "em-art", "aria-hidden": "true" }), root = h("div", { class: "empty v7" }, art, h("p", null, text), action || null);
+  const k = EMPTY_KINDS[[...String(text)].reduce((a, c) => a + c.charCodeAt(0), 0) % EMPTY_KINDS.length];
+  import("./v7.js").then(({ Art }) => {
+    let src = emptyCache.get(k); if (!src) { const tmp = document.createElement("div"); Art.scene(tmp, { kind: k, seed: 4, w: 320, h: 170 }); src = tmp.firstChild; emptyCache.set(k, src); }
+    const c = document.createElement("canvas"); c.width = 320; c.height = 170; c.getContext("2d").drawImage(src, 0, 0); art.append(c);
+  }).catch(() => {});
+  return root;
+}
 export function avatar(user, big = false) {
   const el = h("span", { class: "avatar" + (big ? " lg" : ""), style: { "--c": user.color || "var(--panel-2)" } });
   if (user.avatar) el.style.backgroundImage = `url("${user.avatar}")`;

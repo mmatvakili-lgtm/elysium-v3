@@ -1,6 +1,6 @@
 // چرخه: حلقه‌ی زنده، تقویم، بینش، همراه و تنظیمات.
 // داده‌ی هر نفر مال خودش است و فقط با اجازه‌ی صریح (سطح اشتراک) به همراه می‌رسد؛ یادداشت‌ها هرگز.
-import { h, icon, sheet, toast, confirmBox, empty, num, fmtDate, spinner, getCalendar } from "./ui.js";
+import { h, icon, sheet, toast, confirmBox, empty, num, fmtDate, spinner, getCalendar, pwField } from "./ui.js";
 import { t, lang, errMsg } from "./i18n.js";
 import { api, S } from "./api.js";
 import { dateField, g2j, j2g } from "./cal.js";
@@ -99,7 +99,7 @@ export async function render(el, arg) {
       h("div", { class: "field" }, h("label", null, t("cy_typ_cycle")), cycStep, h("span", { class: "hint" }, t("cy_typ_hint"))),
       h("div", { class: "field" }, h("label", null, t("cy_typ_period")), perStep),
       h("div", { class: "actions" }, ...(S.partner ? [h("a", { class: "btn", href: "#/cycle/partner" }, icon("heart"), t("cy_just_partner")), (go.classList.add("ghost"), go)] : [go])), h("p", { class: "hint" }, t("cy_disclaimer")),
-      h("button", { class: "btn ghost small", onclick: async () => { if (await act(() => api.patch("/api/profile", { gender: "male" }))) location.reload(); } }, t("cy_i_am_male")));
+      h("button", { class: "btn ghost small", onclick: async () => { try { await api.patch("/api/profile", { gender: "male" }); S.user.gender = "male"; stop(); location.hash = "#/cycle/partner"; render(el, "partner"); } catch (e) { toast(errMsg(e.code, e.data), true); } } }, t("cy_i_am_male")));
   }
 
   function stepper(value, min, max, onchange) {
@@ -352,7 +352,7 @@ export async function render(el, arg) {
     return new Promise((res) => {
       const p = h("input", { type: "password", autocomplete: "current-password", required: true });
       const s = sheet(t("security_check"), h("form", { class: "stack", onsubmit: (e) => { e.preventDefault(); res(p.value); s.close(); } },
-        h("p", { class: "muted" }, t("confirm_password")), h("div", { class: "field" }, p),
+        h("p", { class: "muted" }, t("confirm_password")), h("div", { class: "field" }, pwField(p)),
         h("div", { class: "actions" }, h("button", { class: "btn ghost", type: "button", onclick: () => { res(null); s.close(); } }, t("cancel")), h("button", { class: "btn", type: "submit" }, t("confirm")))), { onclose: () => res(null) });
     });
   }
