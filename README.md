@@ -7,7 +7,6 @@
 ![Flask 3](https://img.shields.io/badge/flask-3.x-lightgrey)
 ![Languages](https://img.shields.io/badge/UI-Persian%20%2F%20English-orange)
 
-[فارسی](README.fa.md) · English
 
 <!-- Add screenshots here, for example: docs/screenshots/home.png, letters.png, sky.png -->
 
