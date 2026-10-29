@@ -1,361 +1,159 @@
-# الیسیوم، نسخه‌ی ۳
+# Elysium
 
-فضای خصوصی دو نفره. هر دو نفری می‌توانند حساب بسازند، با یک کد دعوت به هم وصل شوند و فضای خودشان را داشته باشند.
+**A private space for two people.** Letters, memories, a shared sky and small rituals, in a place that belongs only to the two of you. Self-hosted, with no build step and no third-party tracking.
 
-> نسخه‌ی انگلیسی این راهنما: [README.en.md](README.en.md)
+[![tests](https://github.com/mmatvakili-lgtm/elysium-v3/actions/workflows/ci.yml/badge.svg)](https://github.com/mmatvakili-lgtm/elysium-v3/actions/workflows/ci.yml)
+![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)
+![Flask 3](https://img.shields.io/badge/flask-3.x-lightgrey)
+![Languages](https://img.shields.io/badge/UI-Persian%20%2F%20English-orange)
 
-## فهرست
+[فارسی](README.fa.md) · English
 
-1. چه چیزهایی لازم است
-2. اجرا روی کامپیوتر خودت
-3. اگر نصب بسته‌ها خطا داد
-4. آزمایش پیش از انتشار
-5. انتقال داده‌های سامانه‌ی قبلی
-6. ربات تلگرام: برای همه، نه فقط چند نفر مشخص
-7. انتشار روی گیت‌هاب
-8. بردن سایت روی سرور آنلاین
-9. جابه‌جایی از نسخه‌ی قبلی (ترتیب دقیق)
-10. ظاهر، فونت و کارایی
-11. رفع اشکال
-12. امنیت و محدودیت‌ها
-13. چرخه‌ی ماهانه
+<!-- Add screenshots here, for example: docs/screenshots/home.png, letters.png, sky.png -->
 
----
+## What it is
 
-## ۱. چه چیزهایی لازم است
+Anyone can sign up, link with one other person through a single-use invite code and get a **space** of their own. A space has exactly two members, and everything inside it is isolated from every other space.
 
-- پایتون نسخه‌ی ۳٫۹ یا بالاتر. هنگام نصب در ویندوز، گزینه‌ی افزودن به مسیر (Add Python to PATH) را تیک بزن.
-- اتصال اینترنت برای نصب بسته‌ها، یا پوشه‌ی بسته‌های آماده (بخش ۳).
-- یک مرورگر جدید. رابط از سال ۲۰۲۳ به بعد پشتیبانی می‌شود.
+It is a multi-space platform: there are no fixed users in the code. The interface is fully bilingual (Persian with right-to-left layout, and English) and supports both the Jalali and the Gregorian calendar.
 
-## ۲. اجرا روی کامپیوتر خودت
+## Features
 
-در ویندوز روی فایل `start.bat` دابل‌کلیک کن. در مک و لینوکس:
+**Talk**
+- **Letters** with time-capsule locks, scheduled delivery, read receipts and reactions.
+- **Carrier pigeon letters**: a letter flies a real great-circle route between your two cities on a live radar map, with a pigeon species, hazards on the way and an arrival time.
+- **Echoes**: short text or voice messages.
+- **Live canvas**: draw together and see strokes appear on the other screen.
+- **Feelings**: say how you feel without writing. A free canvas, colourable frames with their own fill and intensity, emoji and brush effects, and a personal "emotional language" the partner can read.
+- **Vault**: a riddle safe; the answer is stored only as a hash.
 
-```
-./start.sh
-```
+**Memories**
+- **Gallery** for photos and videos, plus a 3D **memory galaxy** view.
+- **Music** with a persistent player.
+- **Keepsakes** and a daily "reason" you can open together.
 
-این اسکریپت‌ها همه‌ی کارها را خودشان انجام می‌دهند: ساخت محیط مجازی، نصب بسته‌ها، ساخت فایل `.env` با رازهای تصادفی، بررسی کامل و اجرا. وقتی پیام زیر را دیدی، مرورگر باز می‌شود:
+**Us**
+- **Time**: counters for your dates (elapsed time or countdown), a time-since-start tally, and a streak. Visiting together for three days in a row earns a golden key that opens a time capsule early.
+- **Sky mirror**: the weather in both of your cities side by side.
+- **Constellation**, a small shared game of stars.
+- **Cycle**: an optional personal cycle tracker (see [Privacy](#security-and-privacy)).
 
-```
-Elysium is running on http://localhost:5000
-```
+**Account**
+- Four themes (Ember, Gold, Moonlight, Dawn), a Lite performance mode for weaker phones, optional sound.
+- Two-factor authentication (TOTP), single-use recovery codes, device management and an activity log.
+- Full data export.
 
-نکته: فایل `index.html` را با دابل‌کلیک باز نکن. این برنامه سرور دارد و مرورگر اجازه‌ی اجرای آن را از روی فایل محلی نمی‌دهد. اگر باز کنی، یک راهنمای دوزبانه می‌بینی.
+**Notifications**
+- A **Telegram bot** (account linking by single-use code, no fixed list of users): notifications, quick actions and saving media straight from the chat.
+- **Web Push** for phones, with VAPID keys created automatically.
+- An optional AI companion through the Gemini API, off unless you set a key.
 
-اجرای دستی (اگر اسکریپت را نمی‌خواهی):
+## Quick start
 
-```
-python manage.py init
-python manage.py check
-python manage.py run
-```
+You need Python 3.9 or newer and a modern browser (2023 or later).
 
-## ۳. اگر نصب بسته‌ها خطا داد
-
-خطای معمول این است که `pypi.org` در دسترس نیست یا خیلی کند است. نصب‌کننده خودش چند بار تلاش می‌کند و بسته‌ها را یکی‌یکی نصب می‌کند. اگر باز هم نشد، یکی از این سه راه را انتخاب کن.
-
-**راه اول: فیلترشکن یا پروکسی.** در ویندوز:
-
-```
-set HTTPS_PROXY=http://127.0.0.1:PORT
-start.bat
+```bash
+git clone https://github.com/mmatvakili-lgtm/elysium-v3.git
+cd elysium-v3
 ```
 
-به‌جای `PORT` شماره‌ی درگاه پروکسی خودت را بگذار.
+Then run it:
 
-**راه دوم: آینه‌ی بسته‌ها.** اگر آدرس یک آینه‌ی پایتون در دسترس داری:
+- **Windows:** double-click `start.bat`
+- **macOS / Linux:** `./start.sh`
+- **Manually:**
 
-```
-set ELYSIUM_PIP_MIRROR=https://ADDRESS/simple
-start.bat
-```
-
-**راه سوم: نصب آفلاین.** روی هر کامپیوتر دارای اینترنت، با همان سیستم‌عامل و همان نسخه‌ی پایتون، این دستور را بزن:
-
-```
-python -m pip download -r requirements.txt -d wheels
-```
-
-پوشه‌ی `wheels` را کنار `start.bat` بگذار. نصب‌کننده خودکار از آن استفاده می‌کند و اینترنت لازم نیست.
-
-## ۴. آزمایش پیش از انتشار
-
-```
-python manage.py check
-python manage.py prepublish
-python tests/e2e_browser.py
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py init     # creates .env with random secrets
+python manage.py check    # self-diagnostics
+python manage.py run      # http://localhost:5000
 ```
 
-- دستور اول وضعیت پایتون، بسته‌ها، فایل‌ها و ترجمه‌ها را بررسی می‌کند و هر مشکل را با راه‌حلش می‌گوید.
-- دستور دوم علاوه بر آن، ۲۳ آزمون بک‌اند را اجرا می‌کند و فایل‌ها را برای توکن و کلید اسکن می‌کند. اگر توکن تلگرام یا کلید API در فایل‌های قابل انتشار باشد، متوقف می‌شود.
-- دستور سوم یک مرورگر واقعی را باز می‌کند و کل مسیر کاربر را می‌رود (۳۰ بررسی). برای آن یک بار لازم است: `pip install playwright` و بعد `playwright install chromium`.
+Open <http://localhost:5000>. Do not open `index.html` as a file: the app needs its server, and a `file://` page only shows a help panel.
 
-## ۵. انتقال داده‌های سامانه‌ی قبلی
+## Configuration
 
-این کار را **روی خود PythonAnywhere** انجام بده (بخش ۹ ترتیب دقیق را می‌گوید). فایل‌های قدیمی همان‌جا در پوشه‌ی خانه‌ات هستند:
+`python manage.py init` creates a `.env` with the secrets filled in. Copy nothing by hand; edit only what you need. See [`.env.example`](.env.example).
 
-- `elysium.db`
-- `data.json` (فهرست «دلیل‌های روزانه» و شمارنده‌ی ارسال‌شده‌ها)
-- پوشه‌ی `uploads` (نقاشی‌ها و پیام‌های صوتی)
-
-در Bash console:
-
-```
-cd ~/elysium
-source .venv/bin/activate
-python tools/migrate_legacy.py --old ~/elysium.db --admin نام_کاربری_اول --partner نام_کاربری_دوم --old-uploads ~/uploads --old-data ~/data.json --admin-chat-id شناسه_اول --partner-chat-id شناسه_دوم --dry-run
-```
-
-- `نام_کاربری_اول` و `نام_کاربری_دوم` همان حساب‌هایی هستند که روی سایت جدید ساخته‌اید. اولی جای «ادمین» قدیمی و دومی جای «کاربر» قدیمی می‌نشیند.
-- `شناسه_اول` همان `ADMIN_CHAT_ID` داخل `app.py` قدیمی است. شناسه‌ی نفر دوم را از `partner_chat_id` در `data.json` یا از `ALLOWED_CHAT_IDS` بردار. با این دو شناسه ربات بدون اتصال دوباره برای هر دو نفر کار می‌کند.
-- گزینه‌ی `--dry-run` چیزی نمی‌نویسد و فقط شمارش را نشان می‌دهد. اگر درست بود، همان دستور را بدون آن اجرا کن.
-
-چه چیزهایی منتقل می‌شود: نام و عکس نمایه، رویدادها (تاریخ جلالی درست تبدیل می‌شود)، نامه‌ها با قفل زمانی و زمان‌بندی، گاوصندوق، پژواک‌های متنی و صوتی، نقاشی‌ها و عکس و ویدیوی بوم، **دلیل‌های روزانه از `data.json`** (آنهایی که قبلاً فرستاده شده بودند دوباره تکرار نمی‌شوند) و اتصال ربات برای هر دو نفر.
-
-خاطره‌ها و آهنگ‌ها فقط شناسه‌ی فایل تلگرام دارند. برای انتقالشان توکن **همان ربات قبلی** باید در `.env` باشد و این گزینه را هم اضافه کن (فقط فایل‌های زیر ۲۰ مگابایت دانلود می‌شوند):
-
-```
---download-media
-```
-
-رمزهای قدیمی به‌صورت متن ساده ذخیره شده بودند و عمداً منتقل نمی‌شوند؛ هر نفر رمز تازه می‌سازد.
-
-## ۶. ربات تلگرام: برای همه، نه فقط چند نفر مشخص
-
-در ربات قدیمی فهرست ثابتی از شناسه‌ها (`ALLOWED_CHAT_IDS`) و چند قابلیت فقط‌ادمین وجود داشت. در نسخه‌ی جدید هیچ فهرست ثابتی نیست:
-
-- هر کسی که در سایت حساب دارد، ربات را با یک کد یک‌بارمصرف به حساب خودش وصل می‌کند و فقط داده‌ی فضای خودش را می‌بیند.
-- هر دو نفر می‌توانند نامه بنویسند و رویداد، خاطره، آهنگ و پژواک بفرستند.
-- اعلان‌ها (نامه، کپسول، پژواک، نقاشی، دلیل صبحگاهی، یادآوری رویداد) به همراه همان فضا می‌رسد.
-- کسی که هنوز حساب ندارد و ربات را باز می‌کند، راهنما و دکمه‌ی «باز کردن سایت» می‌بیند و به داده‌ای دسترسی ندارد.
-- دستور `/invite` کد دعوت و لینک پیوستن را می‌دهد.
-
-راه‌اندازی:
-
-1. در تلگرام به BotFather پیام بده. برای ربات تازه `/newbot` و برای ربات قبلی `/mybots`.
-2. این دو مقدار را در فایل `.env` بنویس (نام کاربری بدون علامت @):
-
-```
-TELEGRAM_TOKEN=توکن_ربات
-TELEGRAM_BOT_USERNAME=نام_کاربری_ربات
-```
-
-3. رشته‌ی `TELEGRAM_WEBHOOK_SECRET` را دستور `python manage.py init` ساخته است.
-4. روی **سرور آنلاین** این دستور را بزن (آدرس سایت باید https باشد):
-
-```
-python manage.py set-webhook
-```
-
-5. هر نفر در سایت «حساب من، تلگرام، اتصال ربات» را بزند و در تلگرام دکمه‌ی شروع را فشار دهد. کسانی که بخش ۵ را با شناسه‌ها اجرا کرده‌اند، نیازی به این مرحله ندارند.
-
-نکته‌ها:
-
-- هر ربات فقط یک webhook دارد. وقتی ربات قبلی را به سرور جدید بدهی، سایت قدیمی دیگر پیام‌های آن را نمی‌گیرد. برای آزمایش یک ربات آزمایشی جدا بساز.
-- برای آزمایش روی کامپیوتر خودت (بدون سرور آنلاین) دستور `python manage.py poll` ربات را با روش پرسش دوره‌ای اجرا می‌کند. تلگرام در بعضی شبکه‌ها فیلتر است و فیلترشکن لازم می‌شود.
-- برگشت به ربات قدیمی: webhook را به مسیر `/webhook` سایت قدیمی بده (بخش ۹).
-
-### ۶.۱ بوم احساسی و اعلان گوشی
-
-صفحه‌ی **بوم احساسی** (منوی «گفت‌وگو») برای فرستادن حال و احساس بدون نوشتن است: نقاشی آزاد، کادرهای رنگ‌آمیزی‌شونده (درصد پرشدگی و شدت هر کادر جدا ثبت می‌شود)، ایموجی و جلوه‌های قلم (نرم، درخشان، اکلیلی، قلبی، نقطه‌ای). هر نفر «زبان احساسی» خودش را تعریف می‌کند (نام، معنا، ایموجی و جلوه‌ی هر رنگ) و همراهش معنای آن را کنار احساس می‌بیند. دریافت‌کننده صندوق ورودی و تاریخچه دارد و می‌تواند با ایموجی یا نقاشی پاسخ بدهد.
-
-بعد از هر ارسال، دو اطلاع‌رسانی **مستقل از هم** انجام می‌شود (خطای یکی دیگری را متوقف نمی‌کند):
-
-1. **تلگرام:** اگر همراهت ربات را وصل کرده و اعلان‌هایش روشن است، عکس کارت و خلاصه‌ی درصدها با دکمه‌ی لینک مستقیم برایش می‌رود.
-2. **اعلان گوشی (Web Push):** بسته‌ی `pywebpush` را نصب کن (`pip install pywebpush`؛ در `requirements.txt` هست). کلیدهای VAPID اولین بار خودکار در `data/vapid_private.pem` ساخته می‌شوند؛ از آن پشتیبان بگیر و در گیت نگذار (پوشه‌ی `data/` از قبل نادیده گرفته می‌شود). هر کاربر در صفحه‌ی بوم احساسی، تب «زبان ما»، اعلان گوشی را روشن می‌کند. اعلان مرورگر فقط روی `https` (یا `localhost`) کار می‌کند. در آیفون ابتدا سایت باید به صفحه‌ی اصلی اضافه شود. بدون `pywebpush` همه‌چیز کار می‌کند و فقط اعلان گوشی خاموش است (`python manage.py check` هشدار می‌دهد).
-
-لینک‌های `#/feelings/<شماره>` (از پیام تلگرام یا اعلان) همان احساس را باز می‌کنند. فایل `static/sw.js` از آدرس `/sw.js` سرو می‌شود.
-
-## ۷. انتشار روی گیت‌هاب
-
-پروژه‌ی قدیمی `elysium-universe` را دست‌نخورده نگه دار. نسخه‌ی جدید را در یک مخزن تازه بگذار.
-
-1. در سایت گیت‌هاب یک مخزن خالی بساز (بدون README و بدون .gitignore). نام پیشنهادی: `elysium-v3`.
-2. در پوشه‌ی پروژه:
-
-```
-python manage.py prepublish
-git init -b main
-git add .
-git status
-```
-
-3. در فهرست `git status` نباید `.env`، `data` یا `.venv` را ببینی. اگر دیدی، متوقف شو و `.gitignore` را بررسی کن.
-4. ادامه:
-
-```
-git commit -m "Elysium v3"
-git remote add origin https://github.com/نام_کاربری/elysium-v3.git
-git push -u origin main
-```
-
-5. هنگام push گیت‌هاب نام کاربری و یک توکن شخصی (Personal Access Token) می‌خواهد، نه رمز حساب.
-
-مهم: پیش از انتشار، توکن ربات و کلید Gemini قدیمی را بچرخان، چون در کد قدیمی به‌صورت متن ساده بودند. توکن ربات را در BotFather با دستور `/revoke` عوض کن.
-
-## ۸. بردن سایت روی سرور آنلاین (PythonAnywhere)
-
-گیت‌هاب و نتلیفای فقط فایل ثابت نگه می‌دارند و پایتون اجرا نمی‌کنند؛ برای همین برنامه باید روی سروری مثل PythonAnywhere اجرا شود (بخش ۹ ترتیب کامل جابه‌جایی را دارد). چند واقعیت درباره‌ی حساب **رایگان**:
-
-- فقط **یک وب‌اپ** دارد. پس نسخه‌ی جدید جای نسخه‌ی قدیمی روی همان نشانی می‌نشیند. نسخه‌ی قدیمی را پیش از آن پشتیبان بگیر.
-- هر ۳ ماه یک بار باید در تب Web دکمه‌ی تمدید (Run until 3 months from today) را بزنی، وگرنه سایت خاموش می‌شود.
-- دسترسی سرور به اینترنت فقط به فهرست سایت‌های مجاز است. API تلگرام در فهرست هست. سرویس هوای آیینه‌ی آسمان (`open-meteo.com`) و Gemini را باید در فهرست مجازهای PythonAnywhere بررسی کنی. اگر مجاز نبود، فقط کارت هوا پیام «سرویس هوا در این سرور در دسترس نیست» نشان می‌دهد و بقیه‌ی سایت سالم کار می‌کند.
-- نسخه‌ی پایتون محیط مجازی باید با نسخه‌ی انتخاب‌شده در تب Web یکی باشد.
-- برنامه‌ی زمان‌بندی‌شده‌ی خودِ PythonAnywhere در حساب رایگان روزانه است. برای همین از cron-job.org استفاده می‌کنیم (پایین).
-
-مراحل نصب:
-
-1. در Bash console کد را بگیر. اگر مخزن خصوصی است، پوشه را از تب Files آپلود و با `unzip` باز کن.
-
-```
-git clone https://github.com/نام_کاربری/elysium-v3.git elysium
-cd elysium
-PYTHON=python3.10 bash tools/deploy_pythonanywhere.sh
-```
-
-عبارت `python3.10` را به نسخه‌ای که در تب Web انتخاب می‌کنی تغییر بده. اسکریپت محیط مجازی را می‌سازد، بسته‌ها را نصب می‌کند، فایل `.env` را با رازهای تصادفی و نشانی درست سایت می‌سازد و در پایان می‌گوید چه چیزی را در تب Web بگذاری.
-
-2. فایل `.env` را در تب Files یا با `nano .env` باز کن و مقدارهای تلگرام (و در صورت نیاز `GEMINI_API_KEY`) را بنویس.
-3. تب Web: مسیر Virtualenv را روی `/home/نام_تو/elysium/.venv` بگذار. فایل WSGI را باز کن، **ابتدا محتوای قدیمی را در یک فایل متنی روی کامپیوتر خودت ذخیره کن**، بعد همه‌چیز را پاک کن و سه خطی را که اسکریپت چاپ کرد بچسبان.
-4. گزینه‌ی Force HTTPS را روشن کن و دکمه‌ی سبز Reload را بزن. نشانی سایت را باز کن؛ باید صفحه‌ی ورود را ببینی.
-
-### کار زمان‌بندی‌شده (cron-job.org)
-
-نامه‌های زمان‌دار، یادآوری رویدادها و «دلیل صبحگاهی» به یک فراخوانی هر ۵ دقیقه نیاز دارند. در cron-job.org دو کار قدیمی داری (`trigger_scheduled_letters` و `trigger_daily_reason`). نسخه‌ی جدید هر دو را با **یک** نشانی انجام می‌دهد:
-
-1. در cron-job.org وارد Cronjobs شو و روی مداد کنار کار «Elysium Scheduled Letters» بزن.
-2. عنوان را به `Elysium Jobs` تغییر بده.
-3. نشانی را بگذار (مقدار کلید را از `ELYSIUM_CRON_SECRET` فایل `.env` جدید بردار):
-
-```
-https://نام_تو.pythonanywhere.com/hooks/cron?key=مقدار_کلید
-```
-
-4. زمان‌بندی را «هر ۵ دقیقه» (Every 5 minutes) بگذار و ذخیره کن.
-5. کار دوم، «Our Universe Daily Surprise»، را **حذف** کن. دلیل صبحگاهی حالا خودکار ساعت ۹ صبح به وقت هر نفر می‌رسد.
-6. پس از ذخیره، دکمه‌ی اجرای آزمایشی را بزن. باید پاسخ `200 OK` ببینی.
-
-کلید قدیمی (`our_universe_daily_13`) در اسکرین‌شات و کد قدیمی دیده شده است و دیگر نباید جایی استفاده شود. کلید جدید را تصادفی بگذار و جایی منتشر نکن.
-
-### به‌روزرسانی بعدی
-
-پس از هر push تازه به گیت‌هاب، در Bash console:
-
-```
-cd ~/elysium
-bash tools/update_pythonanywhere.sh
-```
-
-### نتلیفای و گیت‌هاب پیج
-
-این دو نمی‌توانند برنامه را اجرا کنند. اگر نشانی نتلیفای قدیمی‌ات را می‌خواهی زنده نگه داری، پس از آنکه سایت جدید روی PythonAnywhere بالا آمد، فایل‌های داخل `tools/netlify_redirect` را (بعد از جایگزین کردن `YOUR-SITE`) جای فایل‌های مخزن قدیمی بگذار و push کن. نتلیفای خودکار دوباره می‌سازد و همه را به سایت جدید می‌فرستد. راهنمای کوتاه داخل همان پوشه هست. اگر می‌خواهی خود برنامه روی نتلیفای باشد، نمی‌شود؛ دلیلش این است که پایتون نمی‌تواند آنجا اجرا شود.
-
-## ۹. جابه‌جایی از نسخه‌ی قبلی (ترتیب دقیق)
-
-چون حساب رایگان یک وب‌اپ دارد، نسخه‌ی جدید جای قدیمی می‌نشیند. حدود ۲۰ تا ۳۰ دقیقه سایت قدیمی خاموش است. شبی را انتخاب کن که کسی نیست.
-
-**الف) پشتیبان (پیش از هر کاری)**
-
-1. در Bash console:
-
-```
-cd ~
-zip -r backup_old.zip elysium.db data.json uploads app.py magic.mp3 relax.mp3 shrine.mp3
-```
-
-2. در تب Files فایل `backup_old.zip` را دانلود و روی کامپیوتر خودت نگه دار.
-3. در تب Web، نسخه‌ی پایتون و مسیر Virtualenv فعلی را یادداشت کن و محتوای فایل WSGI را در یک فایل متنی ذخیره کن. اینها برای برگشت لازم‌اند.
-4. توکن ربات قدیمی را (داخل `app.py`) کپی کن.
-
-**ب) راه‌اندازی نسخه‌ی جدید (بخش ۸، مراحل ۱ تا ۴)**
-
-**پ) ساخت حساب‌ها**
-
-1. نشانی سایت را باز کن. نفر اول ثبت‌نام می‌کند و کدهای بازیابی را ذخیره می‌کند، سپس فضا می‌سازد.
-2. نفر دوم ثبت‌نام می‌کند و با کد دعوت می‌پیوندد.
-
-**ت) انتقال داده‌ها** (بخش ۵). توکن ربات قدیمی را پیش از اجرا در `.env` بگذار. ابتدا با `--dry-run` و سپس واقعی.
-
-**ث) ربات**
-
-1. `python manage.py set-webhook` را بزن.
-2. در تلگرام به ربات `/start` بفرست. اگر شناسه‌ها را در بخش ۵ داده بودی، منو باز می‌شود.
-
-**ج) cron-job.org** را مطابق بخش ۸ عوض کن.
-
-**چ) آزمایش نهایی:** وارد شو، یک نامه بنویس، از ربات روزشمار بگیر، یک پژواک بفرست و ببین در تلگرام همراهت می‌رسد.
-
-**ح) همان لحظه کلیدهای قدیمی را عوض کن:** توکن ربات (در BotFather با `/revoke`، بعد مقدار جدید را در `.env` و دوباره `set-webhook`)، کلید Gemini و کلید cron.
-
-**برگشت به نسخه‌ی قدیمی در صورت مشکل:**
-
-1. تب Web: Virtualenv و نسخه‌ی پایتون را به مقدار یادداشت‌شده برگردان، محتوای WSGI قدیمی را بچسبان و Reload بزن.
-2. webhook ربات را به مسیر قدیمی بده (به‌جای `TOKEN` توکن ربات را بگذار):
-
-```
-https://api.telegram.org/botTOKEN/setWebhook?url=https://نام_تو.pythonanywhere.com/webhook
-```
-
-3. کار cron-job.org را به نشانی‌های قدیمی برگردان.
-
-**اگر نمی‌خواهی سایت قدیمی خاموش بماند:** نسخه‌ی جدید را روی کامپیوتر خودت اجرا کن (`start.bat`)، دو حساب بساز و انتقال را با فایل‌هایی که دانلود کرده‌ای انجام بده. بعد پوشه‌ی `data` را کامل روی PythonAnywhere آپلود کن. خاطره‌ها و آهنگ‌ها فقط وقتی منتقل می‌شوند که دانلود از تلگرام کار کند، و در ایران این به فیلترشکن نیاز دارد.
-
-## ۱۰. ظاهر، فونت و کارایی
-
-- در «حساب من، ظاهر و حال‌وهوا» چهار تم داری: اخگر (سیاه، نارنجی و سبز؛ پیش‌فرض)، طلایی، مهتاب و سپیده (روشن). صدا، باران روی صفحه و حالت شب‌زنده‌دار هم همان‌جاست.
-- همان صفحه «کارایی و افکت‌ها» دارد: خودکار، افکت کامل یا سبک. در حالت خودکار گوشی‌های ضعیف خودشان به حالت سبک می‌روند.
-- فایل‌های صوتی قدیمی (`magic.mp3`، `shrine.mp3`، `relax.mp3`) را اگر داخل پوشه‌ی `static/audio` بگذاری، سایت به‌جای صداهای ساخته‌شده از آنها استفاده می‌کند. بدون آنها هم صدا کار می‌کند.
-- فونت‌ها پیش‌فرض از اینترنت (جی‌اس‌دلیور و گوگل) می‌آیند. اگر در شبکه‌ی تو کند یا مسدودند، یک بار این دستور را با اینترنت بزن تا فونت‌ها روی سرور خودت ذخیره شوند:
-
-```
-python tools/fetch_fonts.py
-```
-
-- ستاره‌ی هر نفر یک رنگ دارد. رنگ پیش‌فرض نفر اول نارنجی و نفر دوم سبز است.
-- ۷ بار پشت‌سرهم روی لوگوی الیسیوم بزن؛ یک راز پیدا می‌کنی.
-- هر ۳ روز پیاپی که هر دو نفر سر بزنید، یک کلید طلایی می‌گیرید که یک کپسول زمانی را زودتر باز می‌کند.
-
-## ۱۱. رفع اشکال
-
-| نشانه | علت و راه‌حل |
+| Variable | Purpose |
 |---|---|
-| صفحه‌ی سفید با دابل‌کلیک روی index.html | فایل را مستقیم باز نکن. `start.bat` را اجرا کن. |
-| `Read timed out` یا `No matching distribution` هنگام نصب | شبکه به pypi.org نمی‌رسد. بخش ۳ را ببین. |
-| `ModuleNotFoundError: No module named flask` | بسته‌ها نصب نشده‌اند. `python tools/install_deps.py` را اجرا کن. |
-| متن فارسی در پنجره‌ی cmd درهم است | خروجی ترمینال عمداً انگلیسی است. فارسی فقط در سایت است. |
-| ورود انجام نمی‌شود و دوباره صفحه‌ی ورود می‌آید | روی http ساده و آدرس غیر از localhost کوکی امن کار نمی‌کند. روی سرور حتماً https بگذار. |
-| ربات جواب نمی‌دهد | `python manage.py check` را بزن. بعد `set-webhook` را دوباره بزن و مطمئن شو آدرس https است. |
-| نامه‌ی زمان‌دار اعلان نمی‌دهد | کار زمان‌بندی‌شده (cron) هر ۵ دقیقه صدا زده نمی‌شود. بخش ۸ را ببین. |
-| کارت هوا «سرویس هوا در دسترس نیست» می‌گوید | سرور به `open-meteo.com` دسترسی ندارد (حساب رایگان). فهرست سایت‌های مجاز را ببین یا حساب را ارتقا بده. بقیه‌ی سایت سالم است. |
-| انیمیشن‌ها کند است | «کارایی و افکت‌ها» را روی «سبک» بگذار. |
-| ساعت‌ها اشتباه است | بسته‌ی tzdata نصب نیست. `python tools/install_deps.py` را اجرا کن. |
+| `ELYSIUM_SECRET` | Required, 32+ random characters (created by `init`). |
+| `ELYSIUM_BASE_URL` | Public address of the site, without a trailing slash. Use `https://` in production; secure cookies and proxy trust follow from it. |
+| `TELEGRAM_TOKEN`, `TELEGRAM_BOT_USERNAME` | Optional. Bot token from BotFather and the bot's username without `@`. |
+| `TELEGRAM_WEBHOOK_SECRET`, `ELYSIUM_CRON_SECRET` | Created by `init`. |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Optional AI companion. |
+| `ELYSIUM_DATA_DIR` | Where the database and uploads live (default `./data`). |
+| `ELYSIUM_OPEN_REGISTRATION`, `ELYSIUM_PLATFORM_INVITE` | Set registration to `0` to require a platform invite code. |
+| `ELYSIUM_ALLOWED_ORIGINS` | Needed only when the front end is served from another origin. |
 
-## ۱۲. امنیت و محدودیت‌ها
+## Management commands
 
-- رمزها با scrypt ذخیره می‌شوند. نشست روی سرور است و کوکی `HttpOnly` دارد. درخواست‌های تغییردهنده توکن CSRF و بررسی مبدأ دارند.
-- پس از چند تلاش ناموفق حساب موقتاً قفل می‌شود. تأیید دومرحله‌ای (TOTP) و ۱۰ کد بازیابی یک‌بارمصرف دارد.
-- هر فضا از بقیه کاملاً جداست و فایل‌ها فقط با احراز هویت و بررسی فضا سرو می‌شوند.
-- توکن ربات هرگز به مرورگر نمی‌رسد.
-- نوع فایل آپلودی از روی محتوا تشخیص داده می‌شود و اطلاعات مکانی عکس‌ها (GPS) پاک می‌شود.
-- شهر فقط برای آیینه‌ی آسمان است و همراه فقط نام شهر و وضعیت هوا را می‌بیند، نه مختصات.
-- بازیابی حساب بدون ایمیل است. اگر هم رمز و هم کدهای بازیابی گم شوند، راه برگشتی نیست.
-- تأیید دومرحله‌ای کد QR ندارد؛ کلید به‌صورت متن داده می‌شود.
-- هر کاربر عضو یک فضاست و هر فضا دو عضو دارد.
-- پایگاه داده SQLite است و برای ده‌ها تا صدها فضا کافی است.
-- رابط روی کروم تست خودکار شده. سافاری، فایرفاکس و ضبط صدا روی گوشی واقعی را خودت هم امتحان کن.
+```text
+python manage.py init         create .env with random secrets
+python manage.py check        self-diagnostics
+python manage.py prepublish   check + tests + secret scan before pushing to GitHub
+python manage.py run          local server (--open opens the browser)
+python manage.py set-webhook  register the Telegram webhook and bot commands
+python manage.py jobs         run the scheduled jobs once
+python manage.py poll         run the bot with long polling (local development)
+python manage.py users        list users
+python manage.py secret       print a random secret
+```
 
-## ۱۳. چرخه‌ی ماهانه
+## Tests
 
-از منوی «ما» ← **چرخه**. هر عضو می‌تواند چرخه‌ی خودش را ردیابی کند: حلقه‌ی زنده‌ی فاز امروز، شمارش معکوس تا شروع بعدی، تقویم (جلالی یا میلادی)، ثبت سریع حال و ثبت کامل (حال، انرژی، درد، شدت خونریزی، نشانه‌ها، یادداشت شخصی)، بینش‌ها (الگوی حال و انرژی در طول چرخه) و یادآور تلگرامی.
+```bash
+python manage.py prepublish        # diagnostics + backend tests + secret scan
+python tests/test_api.py           # backend tests only
+pip install playwright && playwright install chromium
+python tests/e2e_browser.py        # full user journey in a real browser
+```
 
-**حریم خصوصی (مهم):**
-- داده‌ی چرخه فقط مال صاحبش است (`user_id`) و **پیش‌فرض کاملاً خصوصی** است؛ همراه حتی نمی‌بیند که ردیابی روشن است.
-- صاحب‌داده سه سطح اشتراک دارد: خصوصی، حال‌وهوای کلی، با حال امروز. یادداشت‌های شخصی و تخمین باروری **هرگز** به همراه نمی‌رسند.
-- با ترک فضا یا پیوستن عضو تازه، اشتراک خودکار به «خصوصی» برمی‌گردد.
-- خروجی کامل داده فقط داده‌ی چرخه‌ی خودِ درخواست‌دهنده را شامل می‌شود. حذف کامل با تأیید رمز انجام می‌شود (تنظیمات چرخه).
+GitHub Actions (`.github/workflows/ci.yml`) runs the backend suite on Python 3.9 and 3.12 and the browser suite on every push.
 
-**یادآورها** با همان کار زمان‌بندی‌شده‌ی هر ۵ دقیقه (بخش ۸) اجرا می‌شوند و نیاز به اتصال ربات تلگرام دارند: چند روز قبل، روز موعود، تأخیر چندروزه، و (اختیاری) یادآور ثبت شبانه. پیام برای همراه فقط با اجازه‌ی صریح و فقط بین ساعت ۹ تا ۲۱ می‌رود.
+## Deployment
 
-**محدودیت:** همه‌چیز تخمین تقویمی است (میانگین وزنی چرخه‌های اخیر؛ عدم‌قطعیت ±چند روز نشان داده می‌شود) و تشخیص پزشکی یا روش پیشگیری از بارداری نیست. جدول‌ها هنگام اولین اجرا خودکار ساخته می‌شوند (مهاجرت ۳)؛ پیش از به‌روزرسانی روی سرور از پوشه‌ی `data/` نسخه‌ی پشتیبان بگیر.
+Elysium needs a host that runs Python. GitHub Pages and plain static hosting cannot run it on their own.
+
+1. **Server.** The project ships with helper scripts for [PythonAnywhere](https://www.pythonanywhere.com): `tools/deploy_pythonanywhere.sh` for the first install and `tools/update_pythonanywhere.sh` after pushing new code. Any WSGI host (`wsgi.py` exposes `application`) works the same way.
+2. **Scheduled jobs.** Letters, reminders and notifications need a request to `https://YOUR-SITE/hooks/cron?key=<ELYSIUM_CRON_SECRET>` every 5 minutes, from a cron service or a scheduled task.
+3. **Telegram (optional).** Put the token and username in `.env`, make sure `ELYSIUM_BASE_URL` is `https`, then run `python manage.py set-webhook`. A bot has one webhook; use a separate bot for testing.
+4. **Netlify front door (optional).** `tools/build_front.py` copies the static files and writes redirects that proxy `/api/*` and `/hooks/*` to your Python server. Set `ELYSIUM_BACKEND` to the server address.
+5. **Fonts.** They load from public CDNs by default. To self-host them, run `python tools/fetch_fonts.py` once.
+
+Always back up the `data/` folder before updating a server; database migrations run automatically on start and only add to the schema.
+
+## Project layout
+
+```text
+index.html           entry page (served from the root so a file:// open shows a help panel)
+manage.py            management tool
+wsgi.py              WSGI entry point
+elysium/             Flask backend: security, api_*, bot, jobs, notify, files, db, texts, ...
+static/              app.css, boot-check.js, sw.js (push only), js/ (ES modules, no build step)
+tests/               test_api.py and e2e_browser.py
+tools/               deployment helpers, font fetcher, data import tool
+```
+
+## Security and privacy
+
+- Passwords use scrypt. Sessions are server-side with an `HttpOnly`, `SameSite=Lax` cookie, CSRF tokens and an origin check. Accounts lock temporarily after repeated failures; rate limits apply.
+- A strict Content-Security-Policy is sent with every page.
+- Every space is isolated. Uploaded files are served only to authenticated members of the owning space. The file type is detected from its content and photo location data (GPS) is removed.
+- The Telegram bot token never reaches the browser.
+- Health data is treated separately. The **cycle** tracker is private by default (not even its existence is visible to the partner), can be shared at three levels chosen by its owner, never shares private notes, and its sharing resets automatically when the members of a space change. All cycle predictions are calendar-based estimates, not medical advice and not contraception.
+- There is no email recovery. If both the password and the recovery codes are lost, the account cannot be recovered.
+- SQLite is enough for dozens to hundreds of spaces; it is not meant for a large public service.
+
+If you find a security problem, please open a private security advisory on GitHub rather than a public issue.
+
+## Development notes
+
+- **Translations.** Every UI string exists in both Persian and English. `python manage.py check` fails when a key is missing or unused.
+- **CSP.** Styles are set through classes or CSSOM, never as inline `style="..."` strings.
+- **Migrations.** Schema changes are new, append-only entries in `elysium/db.py`; do not edit an old one.
+- **Python versions.** CI runs 3.9 and 3.12, so avoid newer-only syntax.
+- Notes on larger features live in the `CHANGES-*.md` files next to this README.
