@@ -13,7 +13,7 @@ class AsyncWebhook(unittest.TestCase):
                           "TELEGRAM_TOKEN": "1:x", "TELEGRAM_WEBHOOK_SECRET": "whs", "CRON_SECRET": "cr"})
         done = []
         def slow(*a, **k):
-            time.sleep(0.6); done.append(1); return R()
+            time.sleep(0.6); done.append(1) if a[0].endswith("sendMessage") else None; return R()
         c = app.test_client()
         with mock.patch("requests.post", slow):
             t = time.time()

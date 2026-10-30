@@ -1071,19 +1071,56 @@ class T(unittest.TestCase):
         did = start("/dice")
         nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:d", 9101)); self._tg(cb(f"dd:{did}:d", 9102))
         self.assertIn("🆚", sent("editMessageText")[-1]["text"])
-        # جرئت یا حقیقت: نوبت‌ها به‌ترتیب، سؤال تکراری نمی‌آید و فقط نوبت‌دار انتخاب می‌کند
-        did = start("/truth")
-        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:t", 9102)); self.assertEqual(sent("editMessageText"), [])
+        # جرئت یا حقیقت: نوبت‌دار برای خودش انتخاب می‌کند، حریف تأیید می‌کند، بعد نوبت می‌چرخد
+        did = start("/tod")
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:t", 9102)); self.assertEqual(sent("editMessageText"), [])      # نوبت ۹۱۰۱ است
         asked, turn, other = set(), 9101, 9102
         for i in range(4):
             nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:{'t' if i % 2 == 0 else 'c'}", turn))
-            asked.add(sent("editMessageText")[-1]["text"])
-            nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:a", turn)); self.assertEqual(sent("editMessageText"), [])
+            asked.add(sent("editMessageText")[-1]["text"].split("«")[1].split("»")[0])
+            nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:a", turn)); self.assertEqual(sent("editMessageText"), [])      # خودش نمی‌تواند تأیید کند
             nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:a", other)); self.assertTrue(sent("editMessageText"))
             turn, other = other, turn
         self.assertEqual(len(asked), 4)
+        self.assertIn("2 ✅", sent("editMessageText")[-1]["text"])
         # غیرعضو نمی‌تواند بپیوندد یا بازی کند
         nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:d", 9199)); self.assertEqual(sent("editMessageText"), [])
+
+    def test_duel_in_group(self):
+        Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
+        self.pair("dga", "dgb")
+        sql("UPDATE users SET tg_chat_id=9301 WHERE username='dga_u'"); sql("UPDATE users SET tg_chat_id=9302 WHERE username='dgb_u'")
+        gid = -100777
+        self._tg(self._gmsg(gid, 9301, "/link"))
+        # ربات را به گروه وصل می‌کنیم (کد لینک)
+        from elysium import bot_group
+        sql("INSERT OR IGNORE INTO tg_groups(chat_id,space_id,title,lang,linked_by,created_at) SELECT ?,space_id,'G','fa',id,? FROM users WHERE username='dga_u'", gid, util.iso())
+        sent = lambda m="sendMessage": [o[1] for o in nt.OUTBOX if o[0] == m]
+        cb = lambda data, frm, mid=5: {"update_id": self._bump(), "callback_query": {"id": "c", "from": {"id": frm, "first_name": "x"},
+                                       "message": {"chat": {"id": gid, "type": "supergroup"}, "message_id": mid}, "data": data}}
+        nt.OUTBOX.clear(); self._tg(self._gmsg(gid, 9301, "/tod"))
+        m = sent()[-1]
+        self.assertEqual(m["chat_id"], gid); self.assertEqual(m["parse_mode"], "HTML"); self.assertIn("tg://user?id=9302", m["text"])
+        did = m["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:j", 9301)); self.assertEqual(sent("editMessageText") + sent(), [])        # سازنده نمی‌تواند به‌جای همراه بپیوندد
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:j", 9199)); self.assertEqual(sent(), [])                                  # غیرعضو
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:j", 9302))
+        turn_msg = sent()[-1]
+        self.assertIn("tg://user?id=9301", turn_msg["text"]); self.assertEqual(turn_msg["chat_id"], gid)                    # نوبت اول: نیکِ سازنده
+        self.assertTrue(sent("deleteMessage"))
+        # فقط نوبت‌دار می‌تواند حقیقت/جرئت را انتخاب کند
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:t", 9302)); self.assertEqual(sent("editMessageText"), [])
+        self.assertIn("⛔", [o[1] for o in nt.OUTBOX if o[0] == "answerCallbackQuery"][-1].get("text", ""))
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:t", 9301)); self.assertIn("«", sent("editMessageText")[-1]["text"])
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:a", 9301)); self.assertEqual(sent("editMessageText"), [])                # خودش تأیید نمی‌کند
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:a", 9302))
+        nxt = sent()[-1]
+        self.assertIn("tg://user?id=9302", nxt["text"].split("\n")[2])                                                      # نوبت بعد: همراه نیک می‌شود
+        # دوز در گروه: هر حرکت یک پیام تازه با نیک نوبت‌دار
+        nt.OUTBOX.clear(); self._tg(self._gmsg(gid, 9302, "/xo")); did = sent()[-1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:j", 9301)); self.assertIn("tg://user?id=9302", sent()[-1]["text"])
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:0", 9301)); self.assertEqual(sent(), [])                                  # نوبت ۹۳۰۲ است
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:0", 9302)); self.assertIn("tg://user?id=9301", sent()[-1]["text"])
 
     def _gmsg(self, chat, sender, text, ctype="supergroup"):
         self._uid[0] += 1
