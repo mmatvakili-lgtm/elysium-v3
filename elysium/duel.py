@@ -1,51 +1,85 @@
-"""بازی‌های دونفره‌ی ربات بین دو عضو یک فضا: دوز، سنگ‌کاغذ‌قیچی و تاس.
+"""بازی‌های دونفره‌ی ربات بین دو عضو یک فضا: دوز، سنگ‌کاغذ‌قیچی، تاس و جرئت یا حقیقت.
 
-وضعیت هر بازی در جدول duels است. هر بازیکن پیام مخصوص خودش را دارد و با هر حرکت همه‌ی پیام‌ها ویرایش می‌شوند.
-callback: dd:<id>:<arg>   arg: j = پیوستن | 0..8 = خانه‌ی دوز | r/p/s = انتخاب | d = تاس | n = دور بعد | x = بی‌اثر
+قانون‌های مشترک همه‌ی بازی‌ها:
+• فقط دو نفر: کسی که بازی را ساخته (p1) و همراهش در همان فضا (p2). همراه با دکمه‌ی «بپیوند» وارد می‌شود.
+• در گروه یک پیام مشترک است؛ هر نوبت، بازیکنِ نوبت‌دار نیک (mention) می‌شود و فقط او می‌تواند حرکت کند.
+  کس دیگری دکمه را بزند فقط یک هشدار کوتاه می‌بیند و چیزی تغییر نمی‌کند.
+• در چت خصوصی هر بازیکن پیام مخصوص خودش را دارد و با هر حرکت همه‌ی پیام‌ها ویرایش می‌شوند.
+• جرئت یا حقیقت: نوبت‌دار حقیقت/جرئت را برای خودش انتخاب می‌کند ← ربات یک سؤال می‌پرسد ← نوبت‌دار جواب می‌دهد/انجام می‌دهد
+  ← حریف تأیید می‌کند ← نوبت به حریف می‌رسد و همین‌طور می‌چرخد.
+callback: dd:<id>:<arg>   arg: j پیوستن | 0..8 خانه‌ی دوز | r/p/s انتخاب | d تاس | t/c حقیقت/جرئت | a تأیید | k سؤال دیگر
+                          | e پایان | n دور بعد | x بی‌اثر
 """
+import html as _html
 import json
 import random
 
 from . import notify as nt
 from .bot_games import BEATS, RPS, SYM, winner
 from . import fun
+from .db import tx
 from .util import iso
 
-TITLE = {"fa": {"xo": "⭕❌ دوز دونفره", "rps": "✊✋✌️ سنگ، کاغذ، قیچی", "dice": "🎲 تاس دونفره", "tod": "🎲 جرئت یا حقیقت"},
-         "en": {"xo": "⭕❌ Tic-tac-toe, two players", "rps": "✊✋✌️ Rock, paper, scissors", "dice": "🎲 Dice duel", "tod": "🎲 Truth or dare"}}
+TITLE = {"fa": {"xo": "⭕❌ دوز دونفره", "rps": "✊✋✌️ سنگ، کاغذ، قیچی", "dice": "🎲 تاس دونفره", "tod": "🎭🔥 جرئت یا حقیقت"},
+         "en": {"xo": "⭕❌ Tic-tac-toe, two players", "rps": "✊✋✌️ Rock, paper, scissors", "dice": "🎲 Dice duel", "tod": "🎭🔥 Truth or dare"}}
 GAME = {"fa": {"xo": "دوز", "rps": "سنگ‌کاغذ‌قیچی", "dice": "تاس", "tod": "جرئت یا حقیقت"}, "en": {"xo": "tic-tac-toe", "rps": "rock-paper-scissors", "dice": "dice", "tod": "truth or dare"}}
 D = {
     "fa": {"invite": "🎮 {name} تو را به {game} دعوت کرد.", "join": "🎮 بپیوند", "again": "🔁 دور بعد", "waiting": "⏳ منتظر {partner} تا بپیوندد…",
-           "xo_turn": "نوبت {who} ({sym})", "xo_you": "تو", "win": "🏆 {who} برد!", "draw": "🤝 مساوی شد!", "rps_pick": "انتخابت را بکن:",
+           "invite_g": "🎮 {name} {partner} را به {game} دعوت کرد.\n{partner}، دکمه‌ی زیر را بزن تا بپیوندی 👇",
+           "xo_turn": "🎯 نوبت {who} ({sym})", "xo_you": "تو", "win": "🏆 {who} برد!", "draw": "🤝 مساوی شد!", "rps_pick": "انتخابت را بکن:",
+           "both_pick": "هر دو نفر انتخابتان را بکنید (انتخاب‌ها مخفی می‌ماند):", "both_roll": "هر دو نفر تاس بیندازید:",
            "locked": "✅ انتخابت ثبت شد؛ منتظر {partner}…", "line": "{me}: {a}   🆚   {opp}: {b}", "you_win": "🎉 تو بردی!", "you_lose": "😅 {opp} برد.",
-           "tie": "🤝 مساوی!", "dice_roll": "🎲 بینداز", "dice_locked": "✅ تاس تو ثبت شد؛ منتظر {partner}…",
+           "wins": "🏆 {who} برد!", "tie": "🤝 مساوی!", "dice_roll": "🎲 بینداز", "dice_locked": "✅ تاس تو ثبت شد؛ منتظر {partner}…",
            "need_space": "برای بازی دونفره اول باید عضو فضای مشترک باشی و تلگرامت به ربات وصل باشد.",
            "no_partner": "همراهت هنوز به فضا نپیوسته. بعد از پیوستنش دوباره امتحان کن.",
-           "no_tg": "همراهت هنوز ربات را در تلگرام باز نکرده؛ بازی را در گروه بساز تا از آنجا بپیوندد.",
+           "no_tg": "همراهت هنوز تلگرامش را به ربات وصل نکرده؛ بدون آن نمی‌تواند به بازی بپیوندد. از او بخواه ربات را باز کند و حسابش را وصل کند.",
            "your_turn": "🔔 نوبت توست ({game})", "over": "🏁 {game} تمام شد.",
-           "tod_choose": "نوبت توست. حقیقت یا جرئت؟", "tod_wait_pick": "⏳ {partner} دارد انتخاب می‌کند حقیقت بپرسد یا جرئت بده…", "tod_truth": "🫣 حقیقت", "tod_dare": "🔥 جرئت",
-           "tod_answered": "✅ جواب دادم", "tod_wait_answer": "⏳ منتظر جواب {partner}…", "tod_answer": "جوابت را بده و بعد دکمه‌ی زیر را بزن."},
+           "picked": "✅ ثبت شد", "ph_ok": "✅", "ph_wait": "⏳",
+           "t_turn": "🎯 نوبت {who}", "t_choose": "{who}، حقیقت یا جرئت؟", "t_choose_me": "نوبت توست. حقیقت یا جرئت؟",
+           "t_wait_pick": "⏳ منتظر انتخاب {who}…", "t_truth": "🫣 حقیقت", "t_dare": "🔥 جرئت",
+           "t_do": "{who} باید جواب بدهد / انجام بدهد. بعد از آن {judge} تأیید کند 👇", "t_do_me": "جواب بده / انجام بده؛ بعد منتظر تأیید {judge} باش.",
+           "t_judge_me": "وقتی {who} جواب داد / انجام داد، تأیید کن 👇", "t_ok": "✅ جواب داد / انجام داد", "t_next_q": "🔁 سؤال دیگر",
+           "t_score": "📊 {a}: {na} ✅   ·   {b}: {nb} ✅", "end": "🏁 پایان بازی", "t_over": "🏁 بازی تمام شد.",
+           "t_done_ok": "✅ {who} تأیید شد. حالا نوبت {nxt} است.",
+           "no_turn": "⛔ الان نوبت تو نیست.", "not_judge": "⛔ تأیید با {judge} است، نه خودت.", "not_player": "⛔ این بازی برای تو نیست.",
+           "closed": "این بازی تمام شده.", "only_partner": "⛔ فقط {partner} می‌تواند بپیوندد.", "joined": "✅ پیوستی!",
+           "already": "قبلاً انجام شده.", "not_member": "⛔ اول باید عضو همین فضا باشی."},
     "en": {"invite": "🎮 {name} invited you to {game}.", "join": "🎮 Join", "again": "🔁 Next round", "waiting": "⏳ Waiting for {partner} to join…",
-           "xo_turn": "{who}'s turn ({sym})", "xo_you": "You", "win": "🏆 {who} won!", "draw": "🤝 It's a draw!", "rps_pick": "Make your pick:",
+           "invite_g": "🎮 {name} invited {partner} to {game}.\n{partner}, tap below to join 👇",
+           "xo_turn": "🎯 {who}'s turn ({sym})", "xo_you": "You", "win": "🏆 {who} won!", "draw": "🤝 It's a draw!", "rps_pick": "Make your pick:",
+           "both_pick": "Both players: make your pick (picks stay hidden):", "both_roll": "Both players: roll the dice:",
            "locked": "✅ Pick locked; waiting for {partner}…", "line": "{me}: {a}   🆚   {opp}: {b}", "you_win": "🎉 You win!", "you_lose": "😅 {opp} wins.",
-           "tie": "🤝 Tie!", "dice_roll": "🎲 Roll", "dice_locked": "✅ Your roll is in; waiting for {partner}…",
+           "wins": "🏆 {who} wins!", "tie": "🤝 Tie!", "dice_roll": "🎲 Roll", "dice_locked": "✅ Your roll is in; waiting for {partner}…",
            "need_space": "To play two-player games you need to be in the shared space and have Telegram linked to the bot.",
            "no_partner": "Your partner hasn't joined the space yet. Try again once they do.",
-           "no_tg": "Your partner hasn't opened the bot on Telegram yet; create the game in a group so they can join there.",
+           "no_tg": "Your partner hasn't linked Telegram to the bot yet, so they can't join. Ask them to open the bot and link their account.",
            "your_turn": "🔔 Your turn ({game})", "over": "🏁 {game} is over.",
-           "tod_choose": "Your turn. Truth or dare?", "tod_wait_pick": "⏳ {partner} is choosing truth or dare…", "tod_truth": "🫣 Truth", "tod_dare": "🔥 Dare",
-           "tod_answered": "✅ I answered", "tod_wait_answer": "⏳ Waiting for {partner}'s answer…", "tod_answer": "Answer out loud or by message, then tap below."},
+           "picked": "✅ Locked in", "ph_ok": "✅", "ph_wait": "⏳",
+           "t_turn": "🎯 {who}'s turn", "t_choose": "{who}, truth or dare?", "t_choose_me": "Your turn. Truth or dare?",
+           "t_wait_pick": "⏳ Waiting for {who} to choose…", "t_truth": "🫣 Truth", "t_dare": "🔥 Dare",
+           "t_do": "{who} must answer / do it. Then {judge} confirms 👇", "t_do_me": "Answer / do it, then wait for {judge} to confirm.",
+           "t_judge_me": "When {who} has answered / done it, confirm 👇", "t_ok": "✅ Answered / done", "t_next_q": "🔁 Another question",
+           "t_score": "📊 {a}: {na} ✅   ·   {b}: {nb} ✅", "end": "🏁 End game", "t_over": "🏁 Game over.",
+           "t_done_ok": "✅ {who} confirmed. Now it's {nxt}'s turn.",
+           "no_turn": "⛔ It's not your turn.", "not_judge": "⛔ {judge} has to confirm, not you.", "not_player": "⛔ This game isn't yours.",
+           "closed": "This game is over.", "only_partner": "⛔ Only {partner} can join.", "joined": "✅ You joined!",
+           "already": "Already done.", "not_member": "⛔ You need to be a member of this space first."},
 }
 
 
-def _fresh(kind, pn, p1=None):
+def _esc(s):
+    return _html.escape(str(s), quote=False)
+
+
+def _fresh(kind, pn, p1=None, **extra):
+    base = {"pn": pn, **extra}
     if kind == "tod":
-        return {"pn": pn, "turn": p1, "step": "pick", "q": "", "qk": "", "used": []}
+        return {**base, "turn": p1, "step": "pick", "q": "", "qk": "", "used": [], "score": {}}
     if kind == "xo":
-        return {"pn": pn, "b": "." * 9}
+        return {**base, "b": "." * 9}
     if kind == "rps":
-        return {"pn": pn, "picks": {}}
-    return {"pn": pn, "rolls": {}}
+        return {**base, "picks": {}}
+    return {**base, "rolls": {}}
 
 
 def _get(db, did):
@@ -67,107 +101,227 @@ def _users(db, d):
     return {r["id"]: {"name": r["display_name"], "lang": r["lang"] or "fa", "tg": r["tg_chat_id"]} for r in rows}
 
 
-def _render(d, uid, users):
-    lang = users.get(uid, {}).get("lang", "fa")
+def _shared(d):
+    """بازی در گروه: یک پیام مشترک برای هر دو نفر"""
+    return d["state"].get("mode") == "g"
+
+
+def _other(d, uid):
+    return d["p2"] if uid == d["p1"] else d["p1"]
+
+
+def _who(users, uid, h):
+    """نام بازیکن؛ در گروه به‌صورت نیک (mention) قابل‌کلیک تا اعلان بخورد"""
+    name = users.get(uid, {}).get("name", "?")
+    tg = users.get(uid, {}).get("tg")
+    if h and tg:
+        return f'<a href="tg://user?id={int(tg)}">{_esc(name)}</a>'
+    return _esc(name) if h else name
+
+
+def _actors(d):
+    """چه کسی الان اجازه‌ی حرکت دارد: لیست uidها (دوز/تودی تک‌نفره؛ سنگ‌کاغذ و تاس هر دو تا انتخابشان ثبت نشده)"""
+    st, kind = d["state"], d["kind"]
+    if d["status"] != "playing":
+        return []
+    if kind == "tod":
+        return [st["turn"]] if st["step"] == "pick" else [_other(d, st["turn"])]
+    if kind == "xo":
+        b = st["b"]
+        return [d["p1"] if b.count("X") == b.count("O") else d["p2"]]
+    key = "picks" if kind == "rps" else "rolls"
+    return [u for u in (d["p1"], d["p2"]) if str(u) not in st[key]]
+
+
+def _turn_uid(d):
+    """نوبت‌دار (برای نیک و اعلان)؛ None یعنی هر دو هم‌زمان"""
+    if d["kind"] in ("tod", "xo"):
+        a = _actors(d)
+        if d["kind"] == "tod":
+            return d["state"]["turn"]
+        return a[0] if a else None
+    return None
+
+
+def _render(d, viewer, users, h=False, lang=None):
+    """viewer=None یعنی پیام مشترک گروه (دکمه‌ها برای هر دو دیده می‌شود و سرور اجازه را کنترل می‌کند)"""
+    lang = lang or users.get(viewer, {}).get("lang", "fa")
     t = D[lang]
     kind, st, did = d["kind"], d["state"], d["id"]
     title = TITLE[lang][kind]
-    if d["status"] == "waiting":
-        return f"{title}\n\n" + t["waiting"].format(partner=st.get("pn", "?")), None
     p1, p2 = d["p1"], d["p2"]
-    opp_id = p2 if uid == p1 else p1
-    opp = users.get(opp_id, {}).get("name", "?")
-    done = d["status"] == "done"
+    W = lambda uid: _who(users, uid, h)
+    me = lambda uid: (t["xo_you"] if (viewer is not None and uid == viewer) else W(uid))
+    if d["status"] == "waiting":
+        if _shared(d):
+            return f"{title}\n\n" + t["invite_g"].format(name=W(p1), partner=st.get("pmention") if h else st.get("pn", "?"), game=GAME[lang][kind]), \
+                {"inline_keyboard": [[{"text": t["join"], "callback_data": f"dd:{did}:j"}]]}
+        return f"{title}\n\n" + t["waiting"].format(partner=st.get("pn", "?")), None
     rows = []
+    done = d["status"] == "done"
+    can = lambda uid: viewer is None or viewer == uid
+    opp = _other(d, viewer) if viewer is not None else None
+    head = f"{W(p1)}  🆚  {W(p2)}"
     if kind == "tod":
-        answerer = p2 if st["turn"] == p1 else p1
+        turn, judge = st["turn"], _other(d, st["turn"])
+        sc = st.get("score", {})
+        score = t["t_score"].format(a=W(p1), na=sc.get(str(p1), 0), b=W(p2), nb=sc.get(str(p2), 0))
+        if done:
+            return f"{title}\n{head}\n\n{t['t_over']}\n{score}", {"inline_keyboard": [[{"text": t["again"], "callback_data": f"dd:{did}:n"}]]}
         if st["step"] == "pick":
-            if uid == st["turn"]:
-                rows.append([{"text": t["tod_truth"], "callback_data": f"dd:{did}:t"}, {"text": t["tod_dare"], "callback_data": f"dd:{did}:c"}])
-                text = f"{title}\n\n{t['tod_choose']}"
+            if viewer is None or viewer == turn:
+                body = t["t_choose"].format(who=W(turn)) if viewer is None else t["t_choose_me"]
             else:
-                text = f"{title}\n\n" + t["tod_wait_pick"].format(partner=opp)
+                body = t["t_wait_pick"].format(who=W(turn))
+            if can(turn):
+                rows.append([{"text": t["t_truth"], "callback_data": f"dd:{did}:t"}, {"text": t["t_dare"], "callback_data": f"dd:{did}:c"}])
         else:
-            label = t["tod_truth"] if st["qk"] == "truth" else t["tod_dare"]
-            body = f"{title}\n\n{label}\n{st['q']}"
-            if uid == answerer:
-                rows.append([{"text": t["tod_answered"], "callback_data": f"dd:{did}:a"}])
-                text = f"{body}\n\n{t['tod_answer']}"
+            label = t["t_truth"] if st["qk"] == "truth" else t["t_dare"]
+            q = _esc(st["q"]) if h else st["q"]
+            if viewer is None:
+                tail = t["t_do"].format(who=W(turn), judge=W(judge))
+            elif viewer == turn:
+                tail = t["t_do_me"].format(judge=W(judge))
             else:
-                text = f"{body}\n\n" + t["tod_wait_answer"].format(partner=opp)
-        return text, ({"inline_keyboard": rows} if rows else None)
+                tail = t["t_judge_me"].format(who=W(turn))
+            body = f"{label}\n«{q}»\n\n{tail}"
+            if can(judge):
+                rows.append([{"text": t["t_ok"], "callback_data": f"dd:{did}:a"}, {"text": t["t_next_q"], "callback_data": f"dd:{did}:k"}])
+        rows.append([{"text": t["end"], "callback_data": f"dd:{did}:e"}])
+        return f"{title}\n{head}\n{t['t_turn'].format(who=W(turn))}\n\n{body}\n\n{score}", {"inline_keyboard": rows}
     if kind == "xo":
         b = st["b"]
         x_turn = b.count("X") == b.count("O")
         turn_uid = p1 if x_turn else p2
-        head = f"{users.get(p1, {}).get('name', '?')} ❌   ·   {users.get(p2, {}).get('name', '?')} ⭕"
+        head = f"{W(p1)} ❌   ·   {W(p2)} ⭕"
         if done:
             w = winner(b)
             if w == "draw":
                 status = t["draw"]
             else:
                 wuid = p1 if w == "X" else p2
-                status = t["win"].format(who=t["xo_you"] if wuid == uid else users.get(wuid, {}).get("name", "?"))
+                status = t["win"].format(who=me(wuid))
         else:
-            status = t["xo_turn"].format(who=t["xo_you"] if turn_uid == uid else users.get(turn_uid, {}).get("name", "?"), sym=SYM["X" if x_turn else "O"])
+            status = t["xo_turn"].format(who=me(turn_uid), sym=SYM["X" if x_turn else "O"])
         for r in range(3):
             row = []
             for c in range(3):
                 i = r * 3 + c
-                live = not done and b[i] == "." and turn_uid == uid
+                live = not done and b[i] == "." and can(turn_uid)
                 row.append({"text": SYM[b[i]], "callback_data": f"dd:{did}:{i}" if live else f"dd:{did}:x"})
             rows.append(row)
         text = f"{title}\n{head}\n\n{status}"
     else:
         key = "picks" if kind == "rps" else "rolls"
         vals = st[key]
-        mine = vals.get(str(uid))
         if done:
-            a, b = vals[str(uid)], vals[str(opp_id)]
+            a, b = vals[str(p1)], vals[str(p2)]
             if kind == "rps":
-                res = t["tie"] if a == b else (t["you_win"] if BEATS[a] == b else t["you_lose"].format(opp=opp))
-                line = t["line"].format(me=t["xo_you"], a=RPS[a], opp=opp, b=RPS[b])
+                la, lb = RPS[a], RPS[b]
+                tie, p1win = a == b, BEATS[a] == b
             else:
-                res = t["tie"] if a == b else (t["you_win"] if a > b else t["you_lose"].format(opp=opp))
-                line = t["line"].format(me=t["xo_you"], a=f"🎲 {a}", opp=opp, b=f"🎲 {b}")
-            text = f"{title}\n\n{line}\n{res}"
-        elif mine:
-            text = f"{title}\n\n" + (t["locked"] if kind == "rps" else t["dice_locked"]).format(partner=opp)
-        elif kind == "rps":
-            rows.append([{"text": RPS[k], "callback_data": f"dd:{did}:{k}"} for k in "rps"])
-            text = f"{title}\n\n{t['rps_pick']}"
+                la, lb = f"🎲 {a}", f"🎲 {b}"
+                tie, p1win = a == b, a > b
+            if viewer is None:
+                res = t["tie"] if tie else t["wins"].format(who=W(p1 if p1win else p2))
+                line = f"{W(p1)}: {la}   🆚   {W(p2)}: {lb}"
+            else:
+                mine, theirs = (la, lb) if viewer == p1 else (lb, la)
+                won = p1win if viewer == p1 else not p1win
+                res = t["tie"] if tie else (t["you_win"] if won else t["you_lose"].format(opp=W(opp)))
+                line = t["line"].format(me=t["xo_you"], a=mine, opp=W(opp), b=theirs)
+            text = f"{title}\n{head}\n\n{line}\n{res}"
         else:
-            rows.append([{"text": t["dice_roll"], "callback_data": f"dd:{did}:d"}])
-            text = f"{title}\n\n{t['dice_roll']}"
+            if viewer is None:
+                prompt = t["both_pick"] if kind == "rps" else t["both_roll"]
+                marks = "   ".join(f"{W(u)} {t['ph_ok'] if str(u) in vals else t['ph_wait']}" for u in (p1, p2))
+                text = f"{title}\n{head}\n\n{prompt}\n{marks}"
+            elif str(viewer) in vals:
+                text = f"{title}\n\n" + (t["locked"] if kind == "rps" else t["dice_locked"]).format(partner=W(opp))
+            else:
+                text = f"{title}\n\n{t['rps_pick'] if kind == 'rps' else t['dice_roll']}"
+            if (viewer is None and len(vals) < 2) or (viewer is not None and str(viewer) not in vals):
+                if kind == "rps":
+                    rows.append([{"text": RPS[k], "callback_data": f"dd:{did}:{k}"} for k in "rps"])
+                else:
+                    rows.append([{"text": t["dice_roll"], "callback_data": f"dd:{did}:d"}])
     if done:
         rows.append([{"text": t["again"], "callback_data": f"dd:{did}:n"}])
     return text, ({"inline_keyboard": rows} if rows else None)
 
 
-def _track(db, d, uid, chat, res):
+# ------------------------------------------------------------------ ارسال و ویرایش
+def _payload(chat, text, markup, h):
+    p = {"chat_id": chat, "text": text}
+    if markup:
+        p["reply_markup"] = markup
+    if h:
+        p["parse_mode"] = "HTML"
+        p["disable_web_page_preview"] = True
+    return p
+
+
+def _send(chat, text, markup, h):
+    return nt.tg("sendMessage", json=_payload(chat, text, markup, h), timeout=8)
+
+
+def _track(db, d, key, chat, res):
     mid = ((res or {}).get("result") or {}).get("message_id")
     if mid:
-        d["msgs"][str(uid)] = [chat, mid]
+        d["msgs"][str(key)] = [chat, mid]
         db.execute("UPDATE duels SET msgs=? WHERE id=?", (json.dumps(d["msgs"]), d["id"]))
 
 
 def _refresh(db, d):
+    """همه‌ی پیام‌های بازی را با وضعیت فعلی ویرایش می‌کند"""
     users = _users(db, d)
-    for uid_s, (chat, mid) in d["msgs"].items():
-        text, markup = _render(d, int(uid_s), users)
-        payload = {"chat_id": chat, "message_id": mid, "text": text}
-        if markup:
-            payload["reply_markup"] = markup
+    for key, (chat, mid) in list(d["msgs"].items()):
+        if key == "g":
+            text, markup = _render(d, None, users, True, d["state"].get("lang", "fa"))
+            payload = {**_payload(chat, text, markup, True), "message_id": mid}
+        else:
+            text, markup = _render(d, int(key), users)
+            payload = {**_payload(chat, text, markup, False), "message_id": mid}
         nt.tg("editMessageText", json=payload)
 
 
+def _announce(db, d):
+    """گروه: پیام قبلی را پاک می‌کند و پیام تازه‌ی نوبت را می‌فرستد تا نوبت‌دار نیک و اعلان بخورد"""
+    if not _shared(d):
+        return _refresh(db, d)
+    users = _users(db, d)
+    old = d["msgs"].get("g")
+    chat = old[0] if old else d["state"]["chat"]
+    text, markup = _render(d, None, users, True, d["state"].get("lang", "fa"))
+    res = _send(chat, text, markup, True)
+    if (res or {}).get("ok"):
+        if old:
+            nt.tg("deleteMessage", json={"chat_id": old[0], "message_id": old[1]})
+        _track(db, d, "g", chat, res)
+    else:
+        _refresh(db, d)
+
+
 def _ping(db, d, uid, key):
-    """پیام کوتاه به یک بازیکن (در همان چتی که پیام بازی دارد)"""
-    if str(uid) not in d["msgs"]:
+    """چت خصوصی: پیام کوتاه «نوبت توست» (در گروه لازم نیست؛ پیام نوبت خودش نیک می‌کند)"""
+    if _shared(d) or str(uid) not in d["msgs"]:
         return
     users = _users(db, d)
     lang = users.get(uid, {}).get("lang", "fa")
     nt.send_text(d["msgs"][str(uid)][0], D[lang][key].format(game=GAME[lang][d["kind"]]))
+
+
+def _toast(cq, text):
+    nt.tg("answerCallbackQuery", json={"callback_query_id": cq["id"], "text": text[:190]})
+
+
+# ------------------------------------------------------------------ شروع و پیوستن
+def _active_in_chat(db, space_id, chat):
+    rows = db.execute("SELECT id FROM duels WHERE space_id=? AND status IN ('waiting','playing') ORDER BY id DESC LIMIT 20", (space_id,)).fetchall()
+    for r in rows:
+        d = _get(db, r["id"])
+        if d["state"].get("chat") == chat:
+            yield d
 
 
 def start(ctx, kind):
@@ -179,103 +333,170 @@ def start(ctx, kind):
     partner = db.execute("SELECT * FROM users WHERE space_id=? AND id!=? ORDER BY id LIMIT 1", (u["space_id"], u["id"])).fetchone()
     if not partner:
         return nt.send_text(chat, t["no_partner"])
-    if ctx["private"] and not partner["tg_chat_id"]:
+    if not partner["tg_chat_id"]:
         return nt.send_text(chat, t["no_tg"])
+    group = not ctx["private"]
+    for old in _active_in_chat(db, u["space_id"], chat):          # یک بازی فعال در هر چت: قبلی بسته می‌شود
+        old["status"] = "done"; _save(db, old)
+        gm = old["msgs"].get("g")
+        if gm:
+            nt.tg("deleteMessage", json={"chat_id": gm[0], "message_id": gm[1]})
+    extra = {"chat": chat, "lang": lang}
+    users = {u["id"]: {"name": u["display_name"], "lang": lang, "tg": u["tg_chat_id"]},
+             partner["id"]: {"name": partner["display_name"], "lang": partner["lang"] or "fa", "tg": partner["tg_chat_id"]}}
+    if group:
+        extra["mode"] = "g"
+        extra["pmention"] = _who(users, partner["id"], True)
     cur = db.execute("INSERT INTO duels(space_id,kind,p1,p2,state,status,msgs,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
-                     (u["space_id"], kind, u["id"], None, json.dumps(_fresh(kind, partner["display_name"], u["id"])), "waiting", "{}", iso(), iso()))
+                     (u["space_id"], kind, u["id"], None, json.dumps(_fresh(kind, partner["display_name"], u["id"], **extra), ensure_ascii=False), "waiting", "{}", iso(), iso()))
     d = _get(db, cur.lastrowid)
-    text, _m = _render(d, u["id"], {u["id"]: {"name": u["display_name"], "lang": lang}})
+    if group:
+        text, markup = _render(d, None, users, True, lang)
+        res = _send(chat, text, markup, True)
+        _track(db, d, "g", chat, res)
+        return res
+    text, _m = _render(d, u["id"], users)
     res = nt.send_text(chat, text)
     _track(db, d, u["id"], chat, res)
-    if partner["tg_chat_id"]:
-        nt.tg("sendMessage", json={"chat_id": partner["tg_chat_id"], "text": t["invite"].format(name=u["display_name"], game=GAME[lang][kind]),
-                                   "reply_markup": {"inline_keyboard": [[{"text": t["join"], "callback_data": f"dd:{d['id']}:j"}]]}})
+    nt.tg("sendMessage", json={"chat_id": partner["tg_chat_id"], "text": D[partner["lang"] or "fa"]["invite"].format(name=u["display_name"], game=GAME[partner["lang"] or "fa"][kind]),
+                               "reply_markup": {"inline_keyboard": [[{"text": D[partner["lang"] or "fa"]["join"], "callback_data": f"dd:{d['id']}:j"}]]}})
     return res
 
 
-def _join(db, d, cq, ctx):
-    u = ctx["user"]
-    if d["status"] != "waiting" or not u or not ctx.get("member") or u["space_id"] != d["space_id"] or u["id"] == d["p1"]:
-        return
-    d["p2"], d["status"] = u["id"], "playing"
-    _save(db, d)
-    users = _users(db, d)
-    chat = ((cq.get("message") or {}).get("chat") or {}).get("id")
-    text, markup = _render(d, u["id"], users)
-    _track(db, d, u["id"], chat, nt.send_text(chat, text, markup))
-    _refresh(db, d)
+# ------------------------------------------------------------------ حرکت‌ها (داخل تراکنش؛ بدون شبکه)
+def _play_tod(db, d, uid, arg, users):
+    st = d["state"]
+    turn, judge = st["turn"], _other(d, st["turn"])
+    lang = users.get(turn, {}).get("lang", "fa")
+    if arg == "e":
+        d["status"] = "done"
+        return ("refresh", None)
+    if st["step"] == "pick":
+        if arg not in ("t", "c"):
+            return (None, None)
+        if uid != turn:
+            return (None, "no_turn")
+        qk = "truth" if arg == "t" else "dare"
+        return _ask(st, qk, lang)
+    if arg == "a":
+        if uid != judge:
+            return (None, "not_judge")
+        sc = st.setdefault("score", {})
+        sc[str(turn)] = sc.get(str(turn), 0) + 1
+        st.update(step="pick", turn=judge, q="", qk="")
+        return ("announce", None)
+    if arg == "k":
+        if uid != judge:
+            return (None, "not_judge")
+        return _ask(st, st["qk"], lang)
+    return (None, None)
 
 
-def _move(db, d, uid, arg):
-    if d["status"] == "waiting" or uid not in (d["p1"], d["p2"]):
-        return
+def _ask(st, qk, lang):
+    lst = [x for x in fun.items(qk, lang) if x not in st["used"]] or fun.items(qk, lang)
+    q = random.choice(lst)
+    st["used"] = (st["used"] + [q])[-60:]
+    st.update(step="answer", qk=qk, q=q)
+    return ("refresh", None)
+
+
+def _play(db, d, uid, arg, users):
+    """حالت را عوض می‌کند و (اثر، پیام هشدار) برمی‌گرداند؛ اثر: refresh | announce | None"""
     st, kind = d["state"], d["kind"]
-    if kind == "tod":
-        answerer = d["p2"] if st["turn"] == d["p1"] else d["p1"]
-        if st["step"] == "pick" and arg in ("t", "c") and uid == st["turn"]:
-            qk = "truth" if arg == "t" else "dare"
-            users = _users(db, d)
-            lang = users.get(answerer, {}).get("lang", "fa")
-            lst = [x for x in fun.items(qk, lang) if x not in st["used"]] or fun.items(qk, lang)
-            q = random.choice(lst)
-            st["used"] = (st["used"] + [q])[-60:]
-            st.update(step="answer", qk=qk, q=q)
-            _save(db, d)
-            _ping(db, d, answerer, "your_turn")
-            return _refresh(db, d)
-        if st["step"] == "answer" and arg == "a" and uid == answerer:
-            st.update(step="pick", turn=answerer)
-            _save(db, d)
-            return _refresh(db, d)
-        return
+    if arg == "x":
+        return (None, None)
     if arg == "n":
         if d["status"] != "done":
-            return
-        d["state"], d["status"] = _fresh(kind, st["pn"], d["p1"]), "playing"
-    elif d["status"] != "playing":
-        return
-    elif kind == "xo":
+            return (None, "already")
+        d["state"], d["status"] = _fresh(kind, st["pn"], d["p1"], **{k: st[k] for k in ("chat", "lang", "mode", "pmention") if k in st}), "playing"
+        return ("announce", None)
+    if d["status"] == "done":
+        return (None, "closed")
+    if kind == "tod":
+        return _play_tod(db, d, uid, arg, users)
+    actors = _actors(d)
+    if kind == "xo":
         if not arg.isdigit() or not 0 <= int(arg) < 9:
-            return
+            return (None, None)
+        if uid not in actors:
+            return (None, "no_turn")
         i, b = int(arg), st["b"]
+        if b[i] != ".":
+            return (None, None)
         x_turn = b.count("X") == b.count("O")
-        if b[i] != "." or (uid == d["p1"]) != x_turn:
-            return
-        b = b[:i] + ("X" if x_turn else "O") + b[i + 1:]
-        st["b"] = b
-        other = d["p2"] if uid == d["p1"] else d["p1"]
-        if winner(b):
+        st["b"] = b[:i] + ("X" if x_turn else "O") + b[i + 1:]
+        if winner(st["b"]):
             d["status"] = "done"
-            _ping(db, d, other, "over")
-        else:
-            _ping(db, d, other, "your_turn")
-    elif kind == "rps":
-        if arg not in RPS or str(uid) in st["picks"]:
-            return
-        st["picks"][str(uid)] = arg
-    else:
-        if arg != "d" or str(uid) in st["rolls"]:
-            return
-        st["rolls"][str(uid)] = random.randint(1, 6)
-    if kind in ("rps", "dice") and arg != "n":
-        if len(st["picks" if kind == "rps" else "rolls"]) == 2:
-            d["status"] = "done"
-            for pid in (d["p1"], d["p2"]):
-                _ping(db, d, pid, "over")
-    _save(db, d)
-    _refresh(db, d)
+            return ("refresh", "over")
+        return ("announce", "turn")
+    key = "picks" if kind == "rps" else "rolls"
+    if (kind == "rps" and arg not in RPS) or (kind == "dice" and arg != "d"):
+        return (None, None)
+    if str(uid) in st[key]:
+        return (None, "already")
+    st[key][str(uid)] = arg if kind == "rps" else random.randint(1, 6)
+    if len(st[key]) == 2:
+        d["status"] = "done"
+        return ("refresh", "over")
+    return ("refresh", None)
 
 
 def on_callback(db, cq, ctx):
+    """همیشه به callback پاسخ می‌دهد (با هشدار کوتاه در صورت حرکت نامعتبر)"""
     parts = (cq.get("data") or "").split(":")
-    if len(parts) != 3 or not parts[1].isdigit():
-        return
-    d = _get(db, int(parts[1]))
     u = ctx["user"]
-    if not d or not u:
+    if len(parts) != 3 or not parts[1].isdigit():
+        return nt.tg("answerCallbackQuery", json={"callback_query_id": cq["id"]})
+    lang = ctx["lang"]
+    t = D[lang]
+    effect = note = None
+    toast = None
+    d = None
+    with tx(db):
+        d = _get(db, int(parts[1]))
+        users = _users(db, d) if d else {}
+        if not d or not u:
+            toast = t["not_player"]
+        elif parts[2] == "j":
+            if d["status"] != "waiting":
+                toast = t["already"]
+            elif u["id"] == d["p1"]:
+                toast = None
+            elif not ctx.get("member") or u["space_id"] != d["space_id"]:
+                toast = t["not_member"]
+            else:
+                d["p2"], d["status"] = u["id"], "playing"
+                _save(db, d)
+                effect = "join"
+        elif u["id"] not in (d["p1"], d["p2"]) or d["status"] == "waiting":
+            toast = t["not_player"]
+        else:
+            users = _users(db, d)
+            effect, note = _play(db, d, u["id"], parts[2], users)
+            if effect:
+                _save(db, d)
+            elif note in D["fa"]:
+                judge = _other(d, d["state"].get("turn", u["id"])) if d["kind"] == "tod" else None
+                toast = t[note].format(judge=users.get(judge, {}).get("name", "?"), partner="", who="")
+    nt.tg("answerCallbackQuery", json={"callback_query_id": cq["id"], **({"text": toast[:190]} if toast else {})})
+    if not effect or not d:
         return
-    if parts[2] == "j":
-        return _join(db, d, cq, ctx)
-    if u["id"] not in (d["p1"], d["p2"]):
-        return
-    _move(db, d, u["id"], parts[2])
+    if effect == "join":
+        if _shared(d):
+            return _announce(db, d)
+        chat = ((cq.get("message") or {}).get("chat") or {}).get("id")
+        users = _users(db, d)
+        text, markup = _render(d, u["id"], users)
+        _track(db, d, u["id"], chat, nt.send_text(chat, text, markup))
+        return _refresh(db, d)
+    (_announce if effect == "announce" else _refresh)(db, d)
+    if not _shared(d):
+        nxt = _turn_uid(d)
+        if note == "over":
+            for pid in (d["p1"], d["p2"]):
+                if effect == "refresh" and d["status"] == "done":
+                    _ping(db, d, pid, "over")
+        elif effect == "announce" and nxt:
+            _ping(db, d, nxt, "your_turn")
+        elif d["kind"] == "tod" and d["state"]["step"] == "answer":
+            _ping(db, d, _other(d, d["state"]["turn"]), "your_turn")
