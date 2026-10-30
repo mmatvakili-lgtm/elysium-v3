@@ -90,20 +90,11 @@ def main():
         r = nt.tg("setWebhook", json={"url": Config.BASE_URL + "/hooks/telegram", "secret_token": Config.TELEGRAM_WEBHOOK_SECRET,
                                       "allowed_updates": ["message", "callback_query", "my_chat_member"], "drop_pending_updates": True})
         print("webhook:", "OK" if r.get("ok") else "FAILED " + str(r.get("description", "")))
-        for lang, cmds in (("fa", [("menu", "منوی اصلی"), ("counters", "روزشمار"), ("echo", "پژواک سریع"), ("invite", "کد دعوت"), ("status", "وضعیت"), ("lang", "زبان"), ("missions", "ماموریت‌های هفته"), ("duo", "سؤال دونفره"), ("dream", "رؤیای تازه"), ("journal", "ژورنال امروز"), ("star", "ستاره‌ی تازه"), ("tip", "پیشنهاد"), ("remind", "یادآور"), ("reminders", "یادآورهای من"), ("cancel", "انصراف")]),
-                           ("en", [("menu", "Main menu"), ("counters", "Counters"), ("echo", "Quick echo"), ("invite", "Invite code"), ("status", "Status"), ("lang", "Language"), ("missions", "Weekly missions"), ("duo", "Duo question"), ("dream", "New dream"), ("journal", "Today's journal"), ("star", "New star"), ("tip", "Suggestion"), ("remind", "Reminder"), ("reminders", "My reminders"), ("cancel", "Cancel")])):
-            nt.tg("setMyCommands", json={"commands": [{"command": a, "description": b} for a, b in cmds], "language_code": lang})
-        nt.tg("setMyCommands", json={"commands": [{"command": "menu", "description": "Menu"}, {"command": "counters", "description": "Counters"}]})
-        # دستورهای گروه (منوی «/» داخل گروه‌ها)
-        grp = {"fa": [("game", "پنل همه‌ی بازی‌ها"), ("quiz", "کوییز"), ("question", "سؤال"), ("wyr", "ترجیح می‌دی؟"), ("truth", "حقیقت"), ("dare", "جرئت"), ("never", "من تا حالا هرگز"),
-                      ("mlt", "کدوم‌مون بیشتر؟"), ("riddle", "چیستان"), ("movie", "حدس فیلم"), ("xo", "دوز"), ("rps", "سنگ‌کاغذ‌قیچی"), ("fal", "فال امروز"), ("challenge", "چالش روز"),
-                      ("dateidea", "ایده‌ی قرار"), ("love", "جمله‌ی عاشقانه"), ("match", "سنجش عشق"), ("days", "روزشمار"), ("daily", "پیام صبحگاهی"), ("link", "اتصال به فضا"), ("help", "راهنما")],
-               "en": [("game", "All games"), ("quiz", "Quiz"), ("question", "Question"), ("wyr", "Would you rather"), ("truth", "Truth"), ("dare", "Dare"), ("never", "Never have I ever"),
-                      ("mlt", "Most likely to"), ("riddle", "Riddle"), ("movie", "Guess the movie"), ("xo", "Tic-tac-toe"), ("rps", "Rock paper scissors"), ("fal", "Fortune"), ("challenge", "Daily challenge"),
-                      ("dateidea", "Date idea"), ("love", "Love note"), ("match", "Love meter"), ("days", "Counters"), ("daily", "Morning message"), ("link", "Connect to space"), ("help", "Help")]}
-        for lang, cmds in grp.items():
-            nt.tg("setMyCommands", json={"commands": [{"command": a, "description": b} for a, b in cmds], "language_code": lang, "scope": {"type": "all_group_chats"}})
-        nt.tg("setMyCommands", json={"commands": [{"command": a, "description": b} for a, b in grp["en"]], "scope": {"type": "all_group_chats"}})
+        from elysium import tgcmds
+        from elysium.db import connect
+        _c = connect()
+        print("commands:", "OK" if tgcmds.register_all(_c) else "SOME FAILED (cron will retry)")
+        _c.close()
     elif cmd == "backup":
         from elysium import ops
         print("backup:", ops.backup_now())

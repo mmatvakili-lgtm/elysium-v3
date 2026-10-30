@@ -9,7 +9,7 @@ import logging
 
 from .config import Config
 from .db import get_db
-from . import ai, duel, files, fun, notify as nt, security as sec, services, util
+from . import ai, duel, files, fun, tgcmds, notify as nt, security as sec, services, util
 from .texts import tr
 
 log = logging.getLogger("elysium.botgroup")
@@ -304,6 +304,7 @@ def cmd_link(ctx, arg):
     sp = _space(db, ctx["user"]["space_id"])
     ctx["lang"] = ctx["user"]["lang"]
     say(ctx, "link_ok", space=sp["name"])
+    tgcmds.register_chat(chat["id"], ctx["lang"])
 
 
 def cmd_start(ctx, arg):
@@ -555,6 +556,7 @@ def on_membership(db, upd):
         if adder and adder["space_id"] and not ctx["group"]:      # اضافه‌کننده عضو فضاست: خودکار وصل می‌شود
             link_group(db, chat, adder, adder["lang"])
             ctx["lang"] = adder["lang"]
+            tgcmds.register_chat(chat["id"], adder["lang"])       # منوی «/» همین گروه
             sp = _space(db, adder["space_id"])
             return say(ctx, "welcome_linked", space=sp["name"])
         say(ctx, "welcome")
