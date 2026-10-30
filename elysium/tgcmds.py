@@ -64,6 +64,8 @@ def register_all(db=None):
         for lang in ("fa", "en"):
             ok &= _set(_cmds(GROUP[lang]), scope, lang)
         ok &= _set(_cmds(GROUP["en"]), scope)
+    r = nt.tg("setChatMenuButton", json={"menu_button": {"type": "commands"}})       # دکمه‌ی «/» کنار نوار نوشتن (چت خصوصی)
+    ok &= bool(r.get("ok"))
     if db is not None:
         for g in db.execute("SELECT chat_id, lang FROM tg_groups").fetchall():
             ok &= register_chat(g["chat_id"], g["lang"])
@@ -80,7 +82,7 @@ def sync(db):
         return 0
     f = Config.DATA_DIR / "cmds.version"
     groups = sorted(str(g["chat_id"]) for g in db.execute("SELECT chat_id FROM tg_groups").fetchall())
-    stamp = _version() + ":" + hashlib.sha256(",".join(groups).encode()).hexdigest()[:8]
+    stamp = _version() + "m" + ":" + hashlib.sha256(",".join(groups).encode()).hexdigest()[:8]
     try:
         if f.read_text().strip() == stamp:
             return 0
