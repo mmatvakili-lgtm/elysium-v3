@@ -34,6 +34,7 @@ class Config:
     TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
     TELEGRAM_BOT_USERNAME = os.environ.get("TELEGRAM_BOT_USERNAME", "").lstrip("@")
     TELEGRAM_WEBHOOK_SECRET = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "")
+    TG_ASYNC = _bool("ELYSIUM_TG_ASYNC", True)       # وب‌هوک/کرون در پس‌زمینه (جلوگیری از قفل‌شدن تک‌رشته‌ی uWSGI)
     CRON_SECRET = os.environ.get("ELYSIUM_CRON_SECRET", "")
 
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")

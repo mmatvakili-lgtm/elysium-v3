@@ -5,7 +5,7 @@ import re
 import sqlite3
 from datetime import timedelta
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 from .config import Config
 from .db import get_db
@@ -447,6 +447,10 @@ def webhook():
             request.headers.get("X-Telegram-Bot-Api-Secret-Token", ""), Config.TELEGRAM_WEBHOOK_SECRET):
         return jsonify({"error": "forbidden"}), 403
     update = request.get_json(silent=True) or {}
+    if nt.enabled() and Config.TG_ASYNC:       # در حالت واقعی: فوراً ۲۰۰؛ کار در رشته‌ی پس‌زمینه (وگرنه تک‌رشته‌ی سرور قفل می‌شود)
+        from . import tgq
+        tgq.submit(current_app._get_current_object(), update)
+        return jsonify({"ok": True})
     try:
         handle_update(update)
     except Exception:
@@ -459,6 +463,10 @@ def cron():
     key = request.headers.get("X-Cron-Secret") or request.args.get("key", "")
     if not Config.CRON_SECRET or not hmac.compare_digest(key, Config.CRON_SECRET):
         return jsonify({"error": "forbidden"}), 403
+    if nt.enabled() and Config.TG_ASYNC and request.args.get("sync") != "1":
+        from . import tgq
+        started = tgq.run_cron_async(current_app._get_current_object())
+        return jsonify({"ok": True, "started": started, "running": not started})
     return jsonify({"ok": True, **jobs.run_all(get_db())})
 
 
