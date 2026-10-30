@@ -1,4 +1,5 @@
 import hmac
+import sqlite3
 import re
 from datetime import timedelta
 
@@ -6,7 +7,7 @@ from flask import Blueprint, g, jsonify, request
 
 from .api_common import body, ok, HEX
 from .config import Config
-from .db import get_db, one, q, run
+from .db import get_db, one, q, run, tx
 from . import files, security as sec, services, util
 from .notify import notify
 
@@ -76,15 +77,21 @@ def register():
     lang = d.get("lang") if d.get("lang") in ("fa", "en") else "fa"
     tz = d.get("tz") if util.valid_tz(d.get("tz", "")) else ("Asia/Tehran" if lang == "fa" else "UTC")
     name = util.clean(d.get("display_name"), 40) or username
-    uid = run("INSERT INTO users(username,display_name,password_hash,color,lang,tz,theme,created_at,password_changed_at) VALUES(?,?,?,?,?,?,?,?,?)",
-              (username, name, sec.hash_password(pw), color, lang, tz, "ember", util.iso(), util.iso()))
-    codes = sec.make_recovery_codes(uid)
-    sec.audit("register", uid)
+    pwh = sec.hash_password(pw)          # هش سنگین قبل از قفل نوشتن، تا ترافیک هم‌زمان معطل نماند
+    db = get_db()
+    try:
+        with tx(db):                          # ثبت‌نام اتمی: یا همه‌چیز، یا هیچ (کاربر نیمه‌کاره نمی‌ماند)
+            uid = run("INSERT INTO users(username,display_name,password_hash,color,lang,tz,theme,created_at,password_changed_at) VALUES(?,?,?,?,?,?,?,?,?)",
+                      (username, name, pwh, color, lang, tz, "ember", util.iso(), util.iso()))
+            codes = sec.make_recovery_codes(uid)
+            sec.audit("register", uid)
+            tok, csrf = sec.create_session(uid)
+    except sqlite3.IntegrityError:
+        return sec.err("username_taken", 409)
     joined = None
-    if d.get("invite_code"):
+    if d.get("invite_code"):          # join_space تراکنش خودش را دارد؛ بعد از ثبت‌نام اتمی
         user = one("SELECT * FROM users WHERE id=?", (uid,))
-        joined = services.join_space(get_db(), user, d["invite_code"]) or "ok"
-    tok, csrf = sec.create_session(uid)
+        joined = services.join_space(db, user, d["invite_code"]) or "ok"
     resp = jsonify({"ok": True, "recovery_codes": codes, "csrf": csrf, "join": joined})
     return sec.set_cookie(resp, tok)
 

@@ -12,7 +12,7 @@ from flask import g, request, jsonify, make_response
 from werkzeug.security import generate_password_hash, check_password_hash
 
 from .config import Config
-from .db import one, q, run
+from .db import get_db, one, q, run
 from . import util
 
 COOKIE = "eu_s"
@@ -231,10 +231,12 @@ def totp_uri(secret, username):
 def make_recovery_codes(user_id, n=10):
     run("DELETE FROM recovery_codes WHERE user_id=?", (user_id,))
     out = []
+    rows = []
     for _ in range(n):
         c = util.code(12)
         out.append(f"{c[:4]}-{c[4:8]}-{c[8:]}")
-        run("INSERT INTO recovery_codes(user_id,code_hash) VALUES(?,?)", (user_id, _hmac(c)))
+        rows.append((user_id, _hmac(c)))
+    get_db().executemany("INSERT INTO recovery_codes(user_id,code_hash) VALUES(?,?)", rows)
     return out
 
 
