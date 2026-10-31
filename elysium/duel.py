@@ -34,6 +34,12 @@ D = {
            "no_partner": "همراهت هنوز به فضا نپیوسته. بعد از پیوستنش دوباره امتحان کن.",
            "no_tg": "همراهت هنوز تلگرامش را به ربات وصل نکرده؛ بدون آن نمی‌تواند به بازی بپیوندد. از او بخواه ربات را باز کند و حسابش را وصل کند.",
            "your_turn": "🔔 نوبت توست ({game})", "over": "🏁 {game} تمام شد.",
+           "fmt_ask": "چند راند بازی کنیم؟ (فقط {who} انتخاب می‌کند)", "fmt_wait": "⏳ منتظر انتخاب تعداد راند توسط {who}…", "fmt_ask_me": "چند راند بازی کنیم؟",
+           "fmt1": "۱️⃣ تک‌راند", "fmt3": "🏅 بهترین از ۳", "fmt5": "🏅 بهترین از ۵", "fmt7": "🏆 بهترین از ۷",
+           "series": "🏁 {fmt} · راند {r}", "fmt_1": "تک‌راند", "fmt_n": "بهترین از {n}", "need": "برای بردن {k} راند لازم است",
+           "round_tie": "🤝 راند {r} مساوی شد؛ دوباره!", "round_win": "✅ راند {r}: {who} برد", "series_win": "🏆 {who} برنده‌ی کل بازی شد!", "series_tie": "🤝 مساوی",
+           "series_total": "📊 مجموع بازی‌ها: {a} {na} — {nb} {b}", "xo_first": "شروع‌کننده این دور: {who}",
+           "x_score": "📊 {a} {na} — {nb} {b}", "round_n": "دور {r}",
            "picked": "✅ ثبت شد", "ph_ok": "✅", "ph_wait": "⏳",
            "t_turn": "🎯 نوبت {who}", "t_choose": "{who}، حقیقت یا جرئت؟", "t_choose_me": "نوبت توست. حقیقت یا جرئت؟",
            "t_wait_pick": "⏳ منتظر انتخاب {who}…", "t_truth": "🫣 حقیقت", "t_dare": "🔥 جرئت",
@@ -54,6 +60,12 @@ D = {
            "no_partner": "Your partner hasn't joined the space yet. Try again once they do.",
            "no_tg": "Your partner hasn't linked Telegram to the bot yet, so they can't join. Ask them to open the bot and link their account.",
            "your_turn": "🔔 Your turn ({game})", "over": "🏁 {game} is over.",
+           "fmt_ask": "How many rounds? (only {who} chooses)", "fmt_wait": "⏳ Waiting for {who} to choose the rounds…", "fmt_ask_me": "How many rounds?",
+           "fmt1": "1️⃣ Single round", "fmt3": "🏅 Best of 3", "fmt5": "🏅 Best of 5", "fmt7": "🏆 Best of 7",
+           "series": "🏁 {fmt} · Round {r}", "fmt_1": "Single round", "fmt_n": "Best of {n}", "need": "First to {k} round wins",
+           "round_tie": "🤝 Round {r} was a tie; again!", "round_win": "✅ Round {r}: {who} wins", "series_win": "🏆 {who} wins the match!", "series_tie": "🤝 Tie",
+           "series_total": "📊 Matches: {a} {na} — {nb} {b}", "xo_first": "Starting this game: {who}",
+           "x_score": "📊 {a} {na} — {nb} {b}", "round_n": "Game {r}",
            "picked": "✅ Locked in", "ph_ok": "✅", "ph_wait": "⏳",
            "t_turn": "🎯 {who}'s turn", "t_choose": "{who}, truth or dare?", "t_choose_me": "Your turn. Truth or dare?",
            "t_wait_pick": "⏳ Waiting for {who} to choose…", "t_truth": "🫣 Truth", "t_dare": "🔥 Dare",
@@ -76,10 +88,9 @@ def _fresh(kind, pn, p1=None, **extra):
     if kind == "tod":
         return {**base, "turn": p1, "step": "pick", "q": "", "qk": "", "used": [], "score": {}}
     if kind == "xo":
-        return {**base, "b": "." * 9}
-    if kind == "rps":
-        return {**base, "picks": {}}
-    return {**base, "rolls": {}}
+        return {**base, "b": "." * 9, "x": p1, "score": {}}
+    key = "picks" if kind == "rps" else "rolls"
+    return {**base, key: {}, "best": None, "round": 1, "wins": {}, "last": None, "sw": {}}
 
 
 def _get(db, did):
@@ -119,28 +130,58 @@ def _who(users, uid, h):
     return _esc(name) if h else name
 
 
+def _num(lang, n):
+    s = str(n)
+    return s.translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")) if lang == "fa" else s
+
+
+FACES = "⚀⚁⚂⚃⚄⚅"
+
+
+def _need(best):
+    return best // 2 + 1          # برای تک‌راند ۱، بهترین از ۳ → ۲، ۵ → ۳، ۷ → ۴
+
+
+def _xo_turn(d):
+    b, x = d["state"]["b"], d["state"].get("x", d["p1"])
+    return x if b.count("X") == b.count("O") else _other(d, x)
+
+
 def _actors(d):
-    """چه کسی الان اجازه‌ی حرکت دارد: لیست uidها (دوز/تودی تک‌نفره؛ سنگ‌کاغذ و تاس هر دو تا انتخابشان ثبت نشده)"""
+    """چه کسی الان اجازه‌ی حرکت دارد (فهرست uid)"""
     st, kind = d["state"], d["kind"]
     if d["status"] != "playing":
         return []
     if kind == "tod":
         return [st["turn"]] if st["step"] == "pick" else [_other(d, st["turn"])]
     if kind == "xo":
-        b = st["b"]
-        return [d["p1"] if b.count("X") == b.count("O") else d["p2"]]
+        return [_xo_turn(d)]
+    if st.get("best") is None:
+        return [d["p1"]]
     key = "picks" if kind == "rps" else "rolls"
     return [u for u in (d["p1"], d["p2"]) if str(u) not in st[key]]
 
 
 def _turn_uid(d):
     """نوبت‌دار (برای نیک و اعلان)؛ None یعنی هر دو هم‌زمان"""
-    if d["kind"] in ("tod", "xo"):
-        a = _actors(d)
-        if d["kind"] == "tod":
-            return d["state"]["turn"]
-        return a[0] if a else None
+    if d["kind"] == "tod":
+        return d["state"]["turn"]
+    if d["kind"] == "xo":
+        return _xo_turn(d)
     return None
+
+
+def _fmt_label(t, best, lang="fa"):
+    return t["fmt_1"] if best == 1 else t["fmt_n"].format(n=_num(lang, best))
+
+
+def _val(kind, v):
+    return RPS[v] if kind == "rps" else f"{FACES[v - 1]} {v}"
+
+
+def _beats(kind, a, b):
+    """آیا a بر b می‌برد؟"""
+    return BEATS[a] == b if kind == "rps" else a > b
 
 
 def _render(d, viewer, users, h=False, lang=None):
@@ -162,12 +203,13 @@ def _render(d, viewer, users, h=False, lang=None):
     can = lambda uid: viewer is None or viewer == uid
     opp = _other(d, viewer) if viewer is not None else None
     head = f"{W(p1)}  🆚  {W(p2)}"
+    again = [{"text": t["again"], "callback_data": f"dd:{did}:n"}]
     if kind == "tod":
         turn, judge = st["turn"], _other(d, st["turn"])
         sc = st.get("score", {})
-        score = t["t_score"].format(a=W(p1), na=sc.get(str(p1), 0), b=W(p2), nb=sc.get(str(p2), 0))
+        score = t["t_score"].format(a=W(p1), na=_num(lang, sc.get(str(p1), 0)), b=W(p2), nb=_num(lang, sc.get(str(p2), 0)))
         if done:
-            return f"{title}\n{head}\n\n{t['t_over']}\n{score}", {"inline_keyboard": [[{"text": t["again"], "callback_data": f"dd:{did}:n"}]]}
+            return f"{title}\n{head}\n\n{t['t_over']}\n{score}", {"inline_keyboard": [again]}
         if st["step"] == "pick":
             if viewer is None or viewer == turn:
                 body = t["t_choose"].format(who=W(turn)) if viewer is None else t["t_choose_me"]
@@ -190,19 +232,17 @@ def _render(d, viewer, users, h=False, lang=None):
         rows.append([{"text": t["end"], "callback_data": f"dd:{did}:e"}])
         return f"{title}\n{head}\n{t['t_turn'].format(who=W(turn))}\n\n{body}\n\n{score}", {"inline_keyboard": rows}
     if kind == "xo":
-        b = st["b"]
-        x_turn = b.count("X") == b.count("O")
-        turn_uid = p1 if x_turn else p2
-        head = f"{W(p1)} ❌   ·   {W(p2)} ⭕"
+        b, x = st["b"], st.get("x", p1)
+        o = _other(d, x)
+        turn_uid = _xo_turn(d)
+        sc = st.get("score", {})
+        head = f"{W(x)} ❌   ·   {W(o)} ⭕"
+        total = t["x_score"].format(a=W(p1), na=_num(lang, sc.get(str(p1), 0)), b=W(p2), nb=_num(lang, sc.get(str(p2), 0)))
         if done:
             w = winner(b)
-            if w == "draw":
-                status = t["draw"]
-            else:
-                wuid = p1 if w == "X" else p2
-                status = t["win"].format(who=me(wuid))
+            status = t["draw"] if w == "draw" else t["win"].format(who=me(x if w == "X" else o))
         else:
-            status = t["xo_turn"].format(who=me(turn_uid), sym=SYM["X" if x_turn else "O"])
+            status = t["xo_turn"].format(who=me(turn_uid), sym=SYM["X" if b.count("X") == b.count("O") else "O"])
         for r in range(3):
             row = []
             for c in range(3):
@@ -210,44 +250,62 @@ def _render(d, viewer, users, h=False, lang=None):
                 live = not done and b[i] == "." and can(turn_uid)
                 row.append({"text": SYM[b[i]], "callback_data": f"dd:{did}:{i}" if live else f"dd:{did}:x"})
             rows.append(row)
-        text = f"{title}\n{head}\n\n{status}"
-    else:
-        key = "picks" if kind == "rps" else "rolls"
-        vals = st[key]
         if done:
-            a, b = vals[str(p1)], vals[str(p2)]
-            if kind == "rps":
-                la, lb = RPS[a], RPS[b]
-                tie, p1win = a == b, BEATS[a] == b
-            else:
-                la, lb = f"🎲 {a}", f"🎲 {b}"
-                tie, p1win = a == b, a > b
-            if viewer is None:
-                res = t["tie"] if tie else t["wins"].format(who=W(p1 if p1win else p2))
-                line = f"{W(p1)}: {la}   🆚   {W(p2)}: {lb}"
-            else:
-                mine, theirs = (la, lb) if viewer == p1 else (lb, la)
-                won = p1win if viewer == p1 else not p1win
-                res = t["tie"] if tie else (t["you_win"] if won else t["you_lose"].format(opp=W(opp)))
-                line = t["line"].format(me=t["xo_you"], a=mine, opp=W(opp), b=theirs)
-            text = f"{title}\n{head}\n\n{line}\n{res}"
+            rows.append(again)
+        return f"{title}\n{head}\n{total}\n\n{status}", {"inline_keyboard": rows}
+    # ---- سنگ‌کاغذ‌قیچی و تاس: سری چندراندی
+    key = "picks" if kind == "rps" else "rolls"
+    vals = st[key]
+    best = st.get("best")
+    if best is None:
+        if viewer is None:
+            body = t["fmt_ask"].format(who=W(p1))
+        elif viewer == p1:
+            body = t["fmt_ask_me"]
         else:
-            if viewer is None:
-                prompt = t["both_pick"] if kind == "rps" else t["both_roll"]
-                marks = "   ".join(f"{W(u)} {t['ph_ok'] if str(u) in vals else t['ph_wait']}" for u in (p1, p2))
-                text = f"{title}\n{head}\n\n{prompt}\n{marks}"
-            elif str(viewer) in vals:
-                text = f"{title}\n\n" + (t["locked"] if kind == "rps" else t["dice_locked"]).format(partner=W(opp))
-            else:
-                text = f"{title}\n\n{t['rps_pick'] if kind == 'rps' else t['dice_roll']}"
-            if (viewer is None and len(vals) < 2) or (viewer is not None and str(viewer) not in vals):
-                if kind == "rps":
-                    rows.append([{"text": RPS[k], "callback_data": f"dd:{did}:{k}"} for k in "rps"])
-                else:
-                    rows.append([{"text": t["dice_roll"], "callback_data": f"dd:{did}:d"}])
+            body = t["fmt_wait"].format(who=W(p1))
+        if can(p1):
+            rows.append([{"text": t["fmt1"], "callback_data": f"dd:{did}:b1"}, {"text": t["fmt3"], "callback_data": f"dd:{did}:b3"}])
+            rows.append([{"text": t["fmt5"], "callback_data": f"dd:{did}:b5"}, {"text": t["fmt7"], "callback_data": f"dd:{did}:b7"}])
+        return f"{title}\n{head}\n\n{body}", {"inline_keyboard": rows}
+    wins = st.get("wins", {})
+    w1, w2 = wins.get(str(p1), 0), wins.get(str(p2), 0)
+    score = f"{W(p1)}  {_num(lang, w1)} — {_num(lang, w2)}  {W(p2)}"
+    series = t["series"].format(fmt=_fmt_label(t, best, lang), r=_num(lang, st.get("round", 1)))
+    lines = [title, head, series if not done else _fmt_label(t, best, lang), score]
+    if best > 1:
+        lines.append(t["need"].format(k=_num(lang, _need(best))))
+    last = st.get("last")
+    if last:
+        la, lb = _val(kind, last["a"]), _val(kind, last["b"])
+        lines.append("")
+        lines.append(f"{W(p1)}: {la}   🆚   {W(p2)}: {lb}")
+        if last["res"] == "tie":
+            lines.append(t["round_tie"].format(r=_num(lang, last["round"])))
+        else:
+            lines.append(t["round_win"].format(r=_num(lang, last["round"]), who=W(p1 if last["res"] == "p1" else p2)))
     if done:
-        rows.append([{"text": t["again"], "callback_data": f"dd:{did}:n"}])
-    return text, ({"inline_keyboard": rows} if rows else None)
+        lines.append("")
+        lines.append(t["series_win"].format(who=W(p1 if w1 > w2 else p2)))
+        sw = st.get("sw", {})
+        if sw:
+            lines.append(t["series_total"].format(a=W(p1), na=_num(lang, sw.get(str(p1), 0)), nb=_num(lang, sw.get(str(p2), 0)), b=W(p2)))
+        rows.append(again)
+        return "\n".join(lines), {"inline_keyboard": rows}
+    lines.append("")
+    if viewer is None:
+        lines.append(t["both_pick"] if kind == "rps" else t["both_roll"])
+        lines.append("   ".join(f"{W(u)} {t['ph_ok'] if str(u) in vals else t['ph_wait']}" for u in (p1, p2)))
+    elif str(viewer) in vals:
+        lines.append((t["locked"] if kind == "rps" else t["dice_locked"]).format(partner=W(opp)))
+    else:
+        lines.append(t["rps_pick"] if kind == "rps" else t["dice_roll"])
+    if (viewer is None and len(vals) < 2) or (viewer is not None and str(viewer) not in vals):
+        if kind == "rps":
+            rows.append([{"text": RPS[k], "callback_data": f"dd:{did}:{k}"} for k in "rps"])
+        else:
+            rows.append([{"text": t["dice_roll"], "callback_data": f"dd:{did}:d"}])
+    return "\n".join(lines), ({"inline_keyboard": rows} if rows else None)
 
 
 # ------------------------------------------------------------------ ارسال و ویرایش
@@ -400,6 +458,28 @@ def _ask(st, qk, lang):
     return ("refresh", None)
 
 
+def _finish_round(d):
+    """هر دو انتخاب کرده‌اند: برنده‌ی راند را حساب می‌کند و راند بعد را آماده می‌کند. اثر ('refresh'/'announce', یادداشت)"""
+    st, kind = d["state"], d["kind"]
+    key = "picks" if kind == "rps" else "rolls"
+    a, b = st[key][str(d["p1"])], st[key][str(d["p2"])]
+    res = "tie" if a == b else ("p1" if _beats(kind, a, b) else "p2")
+    st["last"] = {"a": a, "b": b, "res": res, "round": st["round"]}
+    st[key] = {}
+    if res == "tie":
+        return ("refresh", None)
+    wins = st.setdefault("wins", {})
+    uid = d["p1"] if res == "p1" else d["p2"]
+    wins[str(uid)] = wins.get(str(uid), 0) + 1
+    st["round"] += 1
+    if wins[str(uid)] >= _need(st["best"]):
+        d["status"] = "done"
+        sw = st.setdefault("sw", {})
+        sw[str(uid)] = sw.get(str(uid), 0) + 1
+        return ("refresh", "over")
+    return ("refresh", None)
+
+
 def _play(db, d, uid, arg, users):
     """حالت را عوض می‌کند و (اثر، پیام هشدار) برمی‌گرداند؛ اثر: refresh | announce | None"""
     st, kind = d["state"], d["kind"]
@@ -408,7 +488,14 @@ def _play(db, d, uid, arg, users):
     if arg == "n":
         if d["status"] != "done":
             return (None, "already")
-        d["state"], d["status"] = _fresh(kind, st["pn"], d["p1"], **{k: st[k] for k in ("chat", "lang", "mode", "pmention") if k in st}), "playing"
+        keep = {k: st[k] for k in ("chat", "lang", "mode", "pmention") if k in st}
+        new = _fresh(kind, st["pn"], d["p1"], **keep)
+        if kind == "xo":
+            new["x"] = _other(d, st.get("x", d["p1"]))          # شروع‌کننده هر دور عوض می‌شود
+            new["score"] = st.get("score", {})
+        elif kind in ("rps", "dice"):
+            new["best"], new["sw"] = st.get("best"), st.get("sw", {})
+        d["state"], d["status"] = new, "playing"
         return ("announce", None)
     if d["status"] == "done":
         return (None, "closed")
@@ -425,10 +512,24 @@ def _play(db, d, uid, arg, users):
             return (None, None)
         x_turn = b.count("X") == b.count("O")
         st["b"] = b[:i] + ("X" if x_turn else "O") + b[i + 1:]
-        if winner(st["b"]):
+        w = winner(st["b"])
+        if w:
             d["status"] = "done"
+            if w != "draw":
+                x = st.get("x", d["p1"])
+                wid = x if w == "X" else _other(d, x)
+                sc = st.setdefault("score", {})
+                sc[str(wid)] = sc.get(str(wid), 0) + 1
             return ("refresh", "over")
         return ("announce", "turn")
+    # سنگ‌کاغذ‌قیچی / تاس
+    if st.get("best") is None:
+        if arg in ("b1", "b3", "b5", "b7"):
+            if uid != d["p1"]:
+                return (None, "no_turn")
+            st["best"] = int(arg[1])
+            return ("announce" if _shared(d) else "refresh", None)
+        return (None, None)
     key = "picks" if kind == "rps" else "rolls"
     if (kind == "rps" and arg not in RPS) or (kind == "dice" and arg != "d"):
         return (None, None)
@@ -436,8 +537,7 @@ def _play(db, d, uid, arg, users):
         return (None, "already")
     st[key][str(uid)] = arg if kind == "rps" else random.randint(1, 6)
     if len(st[key]) == 2:
-        d["status"] = "done"
-        return ("refresh", "over")
+        return _finish_round(d)
     return ("refresh", None)
 
 

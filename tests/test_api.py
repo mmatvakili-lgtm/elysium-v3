@@ -858,7 +858,6 @@ class T(unittest.TestCase):
         self.assertEqual(set(bot_group.G["fa"]), set(bot_group.G["en"]))
         self.assertEqual(set(bot_group.LABEL["fa"]), set(bot_group.LABEL["en"]))
         self.assertEqual(fun.pick("question", "fa", seed="x"), fun.pick("question", "fa", seed="x"))     # انتخاب روزانه ثابت است
-        self.assertTrue(55 <= fun.love_meter("s") <= 100 and fun.meter_text(100, "en") and fun.meter_text(0, "fa"))
         self.assertEqual(bot_games.winner("XXXOO...."), "X")
         self.assertEqual(bot_games.winner("XOXXOOOXX"), "draw")
 
@@ -986,7 +985,7 @@ class T(unittest.TestCase):
             self.assertTrue(btn.startswith("rv:"))
             nt.OUTBOX.clear(); self._tg(cb(btn))
             self.assertIn("✅", sent("editMessageText")[0]["text"])
-        for cmd in ("/fal", "/challenge", "/question deep"):
+        for cmd in ("/dateidea", "/challenge", "/question deep"):
             nt.OUTBOX.clear(); self._tg(self._gmsg(G2, 7001, cmd)); self.assertTrue(sent())
         # پنل و منوی دسته
         nt.OUTBOX.clear(); self._tg(self._gmsg(G2, 7001, "/game"))
@@ -1061,16 +1060,35 @@ class T(unittest.TestCase):
         self.assertIn("🏆", sent("editMessageText")[-1]["text"])
         nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:5", 9102)); self.assertEqual(sent("editMessageText"), [])      # تمام‌شده
         nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:n", 9101)); self.assertIn("⬜", "".join(b["text"] for r in sent("editMessageText")[0]["reply_markup"]["inline_keyboard"] for b in r))  # دور بعد
-        # سنگ‌کاغذ‌قیچی: انتخاب‌ها مخفی‌اند تا هر دو انتخاب کنند
+        # سنگ‌کاغذ‌قیچی: فقط سازنده تعداد راند را انتخاب می‌کند؛ انتخاب‌ها مخفی‌اند تا هر دو انتخاب کنند
         did = start("/rps")
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:r", 9101)); self.assertEqual(sent("editMessageText"), [])            # هنوز تعداد راند انتخاب نشده
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:b1", 9102)); self.assertEqual(sent("editMessageText"), [])           # همراه نمی‌تواند انتخاب کند
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:b1", 9101)); self.assertTrue(sent("editMessageText"))
         nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:r", 9101))
-        self.assertNotIn("🆚", " ".join(m["text"] for m in sent("editMessageText")))
+        self.assertNotIn("✊   🆚", " ".join(m["text"] for m in sent("editMessageText")))
         nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:s", 9102))
-        self.assertIn("🆚", sent("editMessageText")[-1]["text"])
-        # تاس
+        self.assertIn("🆚", sent("editMessageText")[-1]["text"]); self.assertIn("🏆", sent("editMessageText")[-1]["text"])
+        # بهترین از ۳: مساوی حساب نمی‌شود، با ۲ برد تمام می‌شود، امتیاز کل می‌ماند
+        did = start("/rps")
+        self._tg(cb(f"dd:{did}:b3", 9101))
+        play = lambda a, b: (self._tg(cb(f"dd:{did}:{a}", 9101)), self._tg(cb(f"dd:{did}:{b}", 9102)))
+        nt.OUTBOX.clear(); play("r", "r"); self.assertIn("🤝", sent("editMessageText")[-1]["text"]); self.assertEqual(len(sent("editMessageText")), 4)
+        nt.OUTBOX.clear(); play("r", "s"); self.assertNotIn("🏆 ", sent("editMessageText")[-1]["text"].split("\n")[-1])   # ۱–۰؛ هنوز ادامه دارد
+        nt.OUTBOX.clear(); play("s", "r")                                                                              # ۱–۱
+        self.assertTrue(sent("editMessageText")[-1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"].endswith(":r"))
+        nt.OUTBOX.clear(); play("p", "r"); last = sent("editMessageText")[-1]
+        self.assertIn("🏆", last["text"]); self.assertIn("۲ — ۱", last["text"])                                              # ۲–۱ و پایان
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:n", 9101))
+        nt.OUTBOX.clear(); play("r", "s"); self.assertIn("۱ — ۰", sent("editMessageText")[-1]["text"])
+        # تاس: همان سری چندراندی
         did = start("/dice")
-        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:d", 9101)); self._tg(cb(f"dd:{did}:d", 9102))
-        self.assertIn("🆚", sent("editMessageText")[-1]["text"])
+        self._tg(cb(f"dd:{did}:b1", 9101))
+        for _ in range(8):
+            nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:d", 9101)); self._tg(cb(f"dd:{did}:d", 9102))
+            if "🏆" in sent("editMessageText")[-1]["text"]:
+                break
+        self.assertIn("🏆", sent("editMessageText")[-1]["text"]); self.assertIn("🆚", sent("editMessageText")[-1]["text"])
         # جرئت یا حقیقت: نوبت‌دار برای خودش انتخاب می‌کند، حریف تأیید می‌کند، بعد نوبت می‌چرخد
         did = start("/tod")
         nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:t", 9102)); self.assertEqual(sent("editMessageText"), [])      # نوبت ۹۱۰۱ است
@@ -1082,7 +1100,7 @@ class T(unittest.TestCase):
             nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:a", other)); self.assertTrue(sent("editMessageText"))
             turn, other = other, turn
         self.assertEqual(len(asked), 4)
-        self.assertIn("2 ✅", sent("editMessageText")[-1]["text"])
+        self.assertIn("۲ ✅", sent("editMessageText")[-1]["text"])
         # غیرعضو نمی‌تواند بپیوندد یا بازی کند
         nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:d", 9199)); self.assertEqual(sent("editMessageText"), [])
 
@@ -1116,6 +1134,22 @@ class T(unittest.TestCase):
         nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:a", 9302))
         nxt = sent()[-1]
         self.assertIn("tg://user?id=9302", nxt["text"].split("\n")[2])                                                      # نوبت بعد: همراه نیک می‌شود
+        # گروه: سنگ‌کاغذ‌قیچی و تاس با انتخاب تعداد راند (فقط سازنده)، پیام مشترک و نیک هر دو نفر
+        nt.OUTBOX.clear(); self._tg(self._gmsg(gid, 9301, "/rps")); did = sent()[-1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:j", 9302))
+        ask = sent()[-1]; self.assertIn("tg://user?id=9301", ask["text"]); self.assertTrue(any("dd:%s:b3" % did == b["callback_data"] for r in ask["reply_markup"]["inline_keyboard"] for b in r))
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:b3", 9302)); self.assertEqual(sent() + sent("editMessageText"), [])       # همراه نمی‌تواند
+        nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:b3", 9301)); self.assertIn("tg://user?id=9302", sent()[-1]["text"])
+        for who, pick in ((9301, "r"), (9302, "s"), (9301, "r"), (9302, "s")):
+            nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:{pick}", who))
+        self.assertIn("🏆", sent("editMessageText")[-1]["text"])
+        nt.OUTBOX.clear(); self._tg(self._gmsg(gid, 9301, "/dice")); did = sent()[-1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
+        self._tg(cb(f"dd:{did}:j", 9302)); self._tg(cb(f"dd:{did}:b1", 9301))
+        for _ in range(8):
+            nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:d", 9301)); self._tg(cb(f"dd:{did}:d", 9302))
+            if "🏆" in (sent("editMessageText") or [{"text": ""}])[-1]["text"]:
+                break
+        self.assertIn("🏆", sent("editMessageText")[-1]["text"])
         # دوز در گروه: هر حرکت یک پیام تازه با نیک نوبت‌دار
         nt.OUTBOX.clear(); self._tg(self._gmsg(gid, 9302, "/xo")); did = sent()[-1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
         nt.OUTBOX.clear(); self._tg(cb(f"dd:{did}:j", 9301)); self.assertIn("tg://user?id=9302", sent()[-1]["text"])

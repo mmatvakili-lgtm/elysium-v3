@@ -17,11 +17,11 @@ log = logging.getLogger("elysium.botgroup")
 LABEL = {
     "fa": {"question": "❓ سؤال", "wyr": "🤔 ترجیح می‌دی؟", "truth": "🎭 حقیقت", "dare": "🔥 جرئت", "tod": "🎭🔥 جرئت یا حقیقت", "dateidea": "💡 ایده‌ی قرار", "love": "💌 جمله‌ی عاشقانه",
            "never": "🙈 من تا حالا هرگز…", "mlt": "👉 کدوم‌مون بیشتر؟", "quiz": "🧠 کوییز", "riddle": "🧩 چیستان", "movie": "🎬 حدس فیلم",
-           "challenge": "🎯 چالش روز", "fal": "🔮 فال امروز", "match": "💘 سنجش عشق", "dice": "🎲 تاس", "xo": "⭕ دوز", "rps": "✂️ سنگ‌کاغذ‌قیچی",
+           "challenge": "🎯 چالش روز", "dice": "🎲 تاس", "xo": "⭕ دوز", "rps": "✂️ سنگ‌کاغذ‌قیچی",
            "another": "🔁 یکی دیگه", "cats": "📂 دسته‌ها", "random": "🎲 تصادفی", "answer": "🔎 جواب", "back": "⬅️ بازی‌ها"},
     "en": {"question": "❓ Question", "wyr": "🤔 Would you rather", "truth": "🎭 Truth", "dare": "🔥 Dare", "tod": "🎭🔥 Truth or dare", "dateidea": "💡 Date idea", "love": "💌 Love note",
            "never": "🙈 Never have I ever", "mlt": "👉 Most likely to", "quiz": "🧠 Quiz", "riddle": "🧩 Riddle", "movie": "🎬 Guess the movie",
-           "challenge": "🎯 Daily challenge", "fal": "🔮 Fortune", "match": "💘 Love meter", "dice": "🎲 Dice", "xo": "⭕ Tic-tac-toe", "rps": "✂️ Rock paper scissors",
+           "challenge": "🎯 Daily challenge", "dice": "🎲 Dice", "xo": "⭕ Tic-tac-toe", "rps": "✂️ Rock paper scissors",
            "another": "🔁 Another", "cats": "📂 Categories", "random": "🎲 Random", "answer": "🔎 Answer", "back": "⬅️ Games"},
 }
 G = {
@@ -30,7 +30,7 @@ G = {
                     "اگه یکی از اعضای یه فضای Elysium اینجاست، با /link گروه رو به فضاش وصل کنه تا روزشمار، خاطره، آهنگ و پیام صبحگاهی هم فعال بشه."),
         "welcome_linked": "سلام! گروه به فضای «{space}» وصل شد. 🌙\nبازی‌ها: /game\nروزشمار: /days\nپیام صبحگاهی: /daily\nراهنما: /help\nقطع اتصال: /unlink",
         "help_free": ("🌙 دستورها (برای همه):\n/game — پنل همه‌ی بازی‌ها\n\n💬 گفت‌وگو: /question /wyr /truth /dare /never /mlt\n"
-                      "🧠 مسابقه: /quiz /riddle /movie\n🎮 بازی دونفره: /tod (جرئت یا حقیقت) /xo (دوز) /rps (سنگ‌کاغذ‌قیچی) /dice (تاس)\n✨ سرگرمی: /fal /challenge /love /dateidea /match\n"
+                      "🧠 مسابقه: /quiz /riddle /movie\n🎮 بازی دونفره: /tod (جرئت یا حقیقت) /xo (دوز) /rps (سنگ‌کاغذ‌قیچی) /dice (تاس)\n✨ سرگرمی: /challenge /love /dateidea\n"
                       "/poll سؤال | گزینه۱ | گزینه۲ — نظرسنجی\n\nبعضی دستورها دسته می‌پذیرن؛ مثلاً /question deep یا /quiz iran\n\n"
                       "برای وصل‌کردن گروه به فضای Elysium: /link"),
         "help_member": ("\n\n🌌 ویژه‌ی اعضای فضا:\n/days — روزشمار\n/couple — وضعیت فضا\n/reason — یکی از دلیل‌های شیشه\n/memory — یه خاطره\n/song — یه آهنگ\n"
@@ -53,11 +53,10 @@ G = {
         "reason_none": "هنوز دلیلی آشکار نشده. 💗", "reason": "💗 یکی از دلیل‌ها:\n{emoji} {title}\n{body}",
         "memory_none": "هنوز خاطره‌ای ثبت نشده.", "song_none": "هنوز آهنگی ثبت نشده.",
         "game_title": "🎮 چی بازی کنیم؟", "wyr_q": "ترجیح می‌دی؟ 🤔",
-        "match": "🔮 سنجش عشق امروز\n{bar} {pct}٪\n{text}",
         "daily_head": "🌅 صبح بخیر! «{space}»", "daily_today": "🎉 امروز:", "daily_next": "⏳ نزدیک‌ترین:", "daily_q": "❓ سؤال امروز:",
         "rate": "کمی آروم‌تر. ⏳", "pick_cat": "{game}\nیه دسته انتخاب کن:", "never_q": "🙈 {text}\n(من کردم / من هرگز)", "never_yes": "🙋 من کردم", "never_no": "😇 من هرگز",
         "mlt_both": "👥 هر دو", "mlt_me": "🙋 من", "mlt_you": "🫵 تو", "movie_q": "🎬 این ایموجی‌ها کدوم فیلمه؟\n\n{emoji}", "riddle_q": "🧩 {text}",
-        "fal_title": "🔮 فال امروز (برای سرگرمی)", "daily_c": "🎯 چالش امروز:", "no_cat": "این دسته وجود نداره.",
+        "daily_c": "🎯 چالش امروز:", "no_cat": "این دسته وجود نداره.",
         "ev_today": "🎉 امروز {title} است!", "ev_left": "🔸 {days} روز مانده تا {title}", "ev_anniv_today": "🎉 امروز سالگرد {title} است ({years} ساله)!",
     },
     "en": {
@@ -65,7 +64,7 @@ G = {
                     "If a member of an Elysium space is here, they can send /link to connect this group to their space (counters, memories, songs and a morning message)."),
         "welcome_linked": "Hi! This group is now connected to “{space}”. 🌙\nGames: /game\nCounters: /days\nMorning message: /daily\nHelp: /help\nDisconnect: /unlink",
         "help_free": ("🌙 Commands (for everyone):\n/game — all games panel\n\n💬 Talk: /question /wyr /truth /dare /never /mlt\n"
-                      "🧠 Contests: /quiz /riddle /movie\n🎮 Two-player games: /tod (truth or dare) /xo (tic-tac-toe) /rps (rock-paper-scissors) /dice (dice)\n✨ Fun: /fal /challenge /love /dateidea /match\n"
+                      "🧠 Contests: /quiz /riddle /movie\n🎮 Two-player games: /tod (truth or dare) /xo (tic-tac-toe) /rps (rock-paper-scissors) /dice (dice)\n✨ Fun: /challenge /love /dateidea\n"
                       "/poll question | option1 | option2 — a poll\n\nSome commands take a category, e.g. /question deep or /quiz iran\n\n"
                       "To connect this group to your Elysium space: /link"),
         "help_member": ("\n\n🌌 For space members:\n/days — counters\n/couple — space status\n/reason — one of the jar's reasons\n/memory — a memory\n/song — a song\n"
@@ -88,15 +87,14 @@ G = {
         "reason_none": "No reason has been revealed yet. 💗", "reason": "💗 One of the reasons:\n{emoji} {title}\n{body}",
         "memory_none": "No memories yet.", "song_none": "No songs yet.",
         "game_title": "🎮 What shall we play?", "wyr_q": "Would you rather? 🤔",
-        "match": "🔮 Today's love meter\n{bar} {pct}%\n{text}",
         "daily_head": "🌅 Good morning! “{space}”", "daily_today": "🎉 Today:", "daily_next": "⏳ Coming up:", "daily_q": "❓ Question of the day:",
         "rate": "Slow down a little. ⏳", "pick_cat": "{game}\nPick a category:", "never_q": "🙈 {text}\n(I have / I never)", "never_yes": "🙋 I have", "never_no": "😇 Never",
         "mlt_both": "👥 Both", "mlt_me": "🙋 Me", "mlt_you": "🫵 You", "movie_q": "🎬 Which movie is this?\n\n{emoji}", "riddle_q": "🧩 {text}",
-        "fal_title": "🔮 Today's fortune (just for fun)", "daily_c": "🎯 Today's challenge:", "no_cat": "No such category.",
+        "daily_c": "🎯 Today's challenge:", "no_cat": "No such category.",
         "ev_today": "🎉 Today is {title}!", "ev_left": "🔸 {days} day(s) until {title}", "ev_anniv_today": "🎉 Today is the anniversary of {title} ({years} years)!",
     },
 }
-GAMES = ("question", "wyr", "truth", "dare", "never", "mlt", "quiz", "riddle", "movie", "challenge", "dateidea", "love", "fal", "match", "dice", "xo", "rps", "tod")
+GAMES = ("question", "wyr", "truth", "dare", "never", "mlt", "quiz", "riddle", "movie", "challenge", "dateidea", "love", "dice", "xo", "rps", "tod")
 CB_PREFIXES = ("fun:", "menu:", "dd:", "rv:")
 DICE = ("🎲", "🎯", "🏀", "⚽", "🎳", "🎰")
 
@@ -205,8 +203,6 @@ def send_fun(ctx, kind, cat=None, arg=""):
         opts, ok = _shuffled(opts, ok)
         return nt.tg("sendPoll", json={"chat_id": cid, "question": q[:300], "options": [o[:100] for o in opts], "type": "quiz", "correct_option_id": ok,
                                        "explanation": why[:200], "is_anonymous": False})
-    if kind == "match":
-        return send_match(ctx)
     if kind == "dice":
         if ctx["member"]:
             return duel.start(ctx, "dice")
@@ -221,8 +217,6 @@ def send_fun(ctx, kind, cat=None, arg=""):
         q, _a = lst[i]
         text = gt(lang, "riddle_q", text=q) if kind == "riddle" else gt(lang, "movie_q", emoji=q)
         return _raw(ctx, text, _fun_markup(lang, kind, idx=i))
-    if kind == "fal":
-        return _raw(ctx, f"{gt(lang, 'fal_title')}\n\n{fun.pick('fal', lang)}", _fun_markup(lang, kind))
     if kind == "challenge":
         return _raw(ctx, f"{LABEL[lang][kind]}\n\n{fun.pick('challenge', lang)}", _fun_markup(lang, kind))
     text = fun.pick(kind, lang, cat)
@@ -254,17 +248,7 @@ def reveal(db, cq, lang):
                                     "reply_markup": _fun_markup(lang, kind)})
 
 
-def send_match(ctx):
-    lang = ctx["lang"]
-    seed = f"{ctx['space_id'] or ctx['chat_id']}:{util.now().astimezone(util.zone('Asia/Tehran')).date().isoformat()}"
-    pct = fun.love_meter(seed)
-    filled = round(pct / 10)
-    bar = "▰" * filled + "▱" * (10 - filled)
-    pct_txt = str(pct).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")) if lang == "fa" else str(pct)
-    return say(ctx, "match", bar=bar, pct=pct_txt, text=fun.meter_text(pct, lang))
-
-
-PANEL = (("question", "wyr"), ("tod", "never"), ("mlt", "quiz"), ("movie", "riddle"), ("challenge", "dateidea"), ("love", "fal"), ("match",), ("xo", "rps", "dice"))
+PANEL = (("question", "wyr"), ("never", "mlt"), ("quiz", "riddle"), ("movie", "challenge"), ("love",), ("tod",), ("xo", "rps", "dice"))
 
 
 def _panel_markup(lang):
@@ -455,8 +439,8 @@ def cmd_dice(ctx, arg):
     nt.tg("sendDice", json={"chat_id": ctx["chat_id"], "emoji": emo})
 
 
-FUN_CMDS = {"/question": "question", "/wyr": "wyr", "/truth": "truth", "/dare": "dare", "/dateidea": "dateidea", "/love": "love", "/match": "match", "/never": "never",
-            "/mlt": "mlt", "/quiz": "quiz", "/riddle": "riddle", "/movie": "movie", "/challenge": "challenge", "/fal": "fal", "/xo": "xo", "/rps": "rps", "/tod": "tod", "/jod": "tod"}
+FUN_CMDS = {"/question": "question", "/wyr": "wyr", "/truth": "truth", "/dare": "dare", "/dateidea": "dateidea", "/love": "love", "/never": "never",
+            "/mlt": "mlt", "/quiz": "quiz", "/riddle": "riddle", "/movie": "movie", "/challenge": "challenge", "/xo": "xo", "/rps": "rps", "/tod": "tod", "/jod": "tod"}
 PRIVATE_CMDS = set(FUN_CMDS) | {"/game", "/dice", "/poll", "/ask", "/days", "/couple"}
 CMDS = {"/start": cmd_start, "/help": cmd_help, "/link": cmd_link, "/unlink": cmd_unlink, "/daily": cmd_daily, "/lang": cmd_lang, "/days": cmd_days,
         "/couple": cmd_couple, "/reason": cmd_reason, "/memory": cmd_memory, "/song": cmd_song, "/ask": cmd_ask, "/poll": cmd_poll, "/dice": cmd_dice,

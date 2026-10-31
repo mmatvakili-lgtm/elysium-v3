@@ -79,6 +79,32 @@ def pick_index(kind, lang, cat=None):
     return i, lst[i]
 
 
+def _rng(seed):
+    return random.Random(hashlib.sha256(str(seed).encode()).digest()) if seed is not None else random
+
+
+_RECENT = {}
+
+
+def pick(kind, lang, cat=None, seed=None):
+    """یک مورد؛ با seed ثابت، همیشه همان مورد (برای «سؤال امروز»). بدون seed، موارد اخیر کمتر تکرار می‌شوند."""
+    lst = items(kind, lang, cat)
+    if seed is not None:
+        return _rng(seed).choice(lst)
+    recent = _RECENT.setdefault((lang, kind, cat), deque(maxlen=max(1, min(15, len(lst) // 3))))
+    pool = [x for x in lst if x not in recent] or lst
+    choice = random.choice(pool)
+    recent.append(choice)
+    return choice
+
+
+def pick_index(kind, lang, cat=None):
+    """(اندیس در فهرست کامل، مورد) برای انواعی که باید دوباره بازیابی شوند (چیستان با دکمه‌ی جواب)"""
+    lst = items(kind, lang, cat)
+    i = random.randrange(len(lst))
+    return i, lst[i]
+
+
 METER = {   # آستانه‌ی بالا → جمله
     "fa": [(95, "تقریباً کامل! کهکشان خودتون رو ساختید. 🌌"), (80, "عاشقانه‌ست؛ امروز هر کاری کنید عالی می‌شه. 💞"),
            (60, "حال خوبیه؛ یه قهوه‌ی دونفره ببرتش بالاتر. ☕"), (40, "نیمه‌روشن؛ یه پیام کوچیک همه‌چیز رو عوض می‌کنه. 🌤"),
@@ -91,15 +117,3 @@ METER = {   # آستانه‌ی بالا → جمله
 
 def _rng(seed):
     return random.Random(hashlib.sha256(str(seed).encode()).digest()) if seed is not None else random
-
-
-def love_meter(seed):
-    """درصد ثابت برای هر seed (مثلاً فضا + تاریخ)؛ بین ۵۵ تا ۱۰۰ تا همیشه مهربان بماند"""
-    return 55 + int(hashlib.sha256(str(seed).encode()).hexdigest()[:6], 16) % 46
-
-
-def meter_text(pct, lang):
-    for floor, text in METER.get(lang, METER["fa"]):
-        if pct >= floor:
-            return text
-    return ""
