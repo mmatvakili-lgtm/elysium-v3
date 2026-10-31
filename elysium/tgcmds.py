@@ -23,11 +23,11 @@ PRIVATE = {
 GROUP = {
     "fa": [("game", "پنل همه‌ی بازی‌ها"), ("tod", "جرئت یا حقیقت (دونفره)"), ("xo", "دوز"), ("rps", "سنگ‌کاغذ‌قیچی"), ("dice", "تاس"), ("quiz", "کوییز"), ("question", "سؤال"),
            ("wyr", "ترجیح می‌دی؟"), ("truth", "حقیقت"), ("dare", "جرئت"), ("never", "من تا حالا هرگز"), ("mlt", "کدوم‌مون بیشتر؟"), ("riddle", "چیستان"), ("movie", "حدس فیلم"),
-           ("fal", "فال امروز"), ("challenge", "چالش روز"), ("dateidea", "ایده‌ی قرار"), ("love", "جمله‌ی عاشقانه"), ("match", "سنجش عشق"), ("days", "روزشمار"),
+           ("challenge", "چالش روز"), ("dateidea", "ایده‌ی قرار"), ("love", "جمله‌ی عاشقانه"), ("days", "روزشمار"),
            ("daily", "پیام صبحگاهی"), ("link", "اتصال به فضا"), ("help", "راهنما")],
     "en": [("game", "All games"), ("tod", "Truth or dare (2 players)"), ("xo", "Tic-tac-toe"), ("rps", "Rock paper scissors"), ("dice", "Dice"), ("quiz", "Quiz"), ("question", "Question"),
            ("wyr", "Would you rather"), ("truth", "Truth"), ("dare", "Dare"), ("never", "Never have I ever"), ("mlt", "Most likely to"), ("riddle", "Riddle"), ("movie", "Guess the movie"),
-           ("fal", "Fortune"), ("challenge", "Daily challenge"), ("dateidea", "Date idea"), ("love", "Love note"), ("match", "Love meter"), ("days", "Counters"),
+           ("challenge", "Daily challenge"), ("dateidea", "Date idea"), ("love", "Love note"), ("days", "Counters"),
            ("daily", "Morning message"), ("link", "Connect to space"), ("help", "Help")],
 }
 
