@@ -1,4 +1,4 @@
-import { h, toast, setCalendar, spinner, confirmBox } from "./ui.js";
+import { h, toast, setCalendar, spinner, skeleton, confirmBox } from "./ui.js";
 import { t, setLang, lang, errMsg } from "./i18n.js";
 import { api, S, refreshMe, setUnauthHandler, ApiError } from "./api.js";
 import { renderAuth, stopAuthArt } from "./auth.js";
@@ -94,8 +94,8 @@ async function route() {
   document.getElementById("layer").replaceChildren();
   const main = shell.main, label = t(labelFor(key, arg));
   shell.setActive(key, arg); shell.setTitle(label); document.title = `${label} · ${S.space.name}`;
-  const cur = main.firstElementChild; if (cur && !cur.classList.contains("spinner")) { cur.classList.add("view-out"); await sleep(170); }
-  main.replaceChildren(spinner());
+  const cur = main.firstElementChild; if (cur && !cur.classList.contains("spinner") && !cur.classList.contains("skel")) { cur.classList.add("view-out"); await sleep(170); }
+  main.replaceChildren(skeleton());
   try {
     const mod = await VIEWS[key]();
     const target = h("div"); main.replaceChildren(target);

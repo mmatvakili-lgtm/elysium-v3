@@ -206,6 +206,25 @@ class T(unittest.TestCase):
         self.assertFalse(B.get("/api/reasons/today").json["new"])
         A.post("/api/pulse"); self.assertEqual(B.post("/api/pulse").json["streak"], 1)
 
+    def test_pulse_stable_after_streak_and_cleanup_duels(self):
+        A, B = self.pair("pl_a", "pl_b")
+        A.post("/api/pulse"); r1 = B.post("/api/pulse").json
+        self.assertEqual(r1["streak"], 1)
+        def n():
+            c = connect(); v = c.execute("SELECT COUNT(*) c FROM checkins").fetchone()["c"]; c.close(); return v
+        before = n()
+        for _ in range(3):                                   # نبض‌های بعدی همان روز نتیجه را عوض نمی‌کنند
+            self.assertEqual(A.post("/api/pulse").json["streak"], 1)
+            self.assertEqual(B.post("/api/pulse").json["streak"], 1)
+        self.assertEqual(n(), before)
+        old = util.iso(util.now() - timedelta(days=40)); new = util.iso()
+        sql("INSERT INTO duels(space_id,kind,p1,state,status,created_at,updated_at) VALUES(1,'xo',1,'{}','done',?,?)", old, old)
+        sql("INSERT INTO duels(space_id,kind,p1,state,status,created_at,updated_at) VALUES(1,'xo',1,'{}','done',?,?)", new, new)
+        sql("INSERT INTO duels(space_id,kind,p1,state,status,created_at,updated_at) VALUES(1,'xo',1,'{}','playing',?,?)", old, old)
+        c = connect(); jobs.cleanup(c)
+        left = sorted(r["status"] for r in c.execute("SELECT status FROM duels WHERE created_at IN (?,?)", (old, new))); c.close()
+        self.assertEqual(left, ["done", "playing"])       # فقط «تمام‌شده‌ی قدیمی» پاک شده است
+
     def test_upload_validation(self):
         A, B = self.pair("ua", "ub")
         mp = dict(content_type="multipart/form-data")
@@ -1036,6 +1055,121 @@ class T(unittest.TestCase):
         for lang in ("fa", "en"):
             got = {fun.pick("truth", lang) for _ in range(12)}
             self.assertGreaterEqual(len(got), 8)
+
+    def test_game_scoreboard_and_backup_verify_and_errlog(self):
+        Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
+        self.pair("sca", "scb")
+        sql("UPDATE users SET tg_chat_id=9701 WHERE username='sca_u'"); sql("UPDATE users SET tg_chat_id=9702 WHERE username='scb_u'")
+        sent = lambda m="sendMessage": [o[1] for o in nt.OUTBOX if o[0] == m]
+        cb = lambda data, frm: {"update_id": self._bump(), "callback_query": {"id": "c", "from": {"id": frm, "first_name": "x"},
+                                 "message": {"chat": {"id": frm, "type": "private"}, "message_id": 5}, "data": data}}
+        nt.OUTBOX.clear(); self._tg(self._msg(9701, "/score"))
+        self.assertIn("هنوز هیچ بازی", sent()[-1]["text"])                         # هنوز بازی تمام‌شده‌ای نیست
+        nt.OUTBOX.clear(); self._tg(self._msg(9701, "/xo"))
+        did = [m for m in sent() if m.get("chat_id") == 9702][0]["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
+        self._tg(cb(f"dd:{did}:j", 9702))
+        for who, cell in ((9701, 0), (9702, 3), (9701, 1), (9702, 4), (9701, 2)):
+            self._tg(cb(f"dd:{did}:{cell}", who))                                  # الف برنده
+        self._tg(cb(f"dd:{did}:5", 9702)); self._tg(cb(f"dd:{did}:2", 9701))       # کلیک روی بازی تمام‌شده چیزی اضافه نمی‌کند
+        c = connect(); n = c.execute("SELECT COUNT(*) c FROM game_results").fetchone()["c"]
+        win = c.execute("SELECT winner FROM game_results ORDER BY id DESC LIMIT 1").fetchone()["winner"]
+        uid = c.execute("SELECT id FROM users WHERE username='sca_u'").fetchone()["id"]; c.close()
+        self.assertEqual(win, uid)
+        nt.OUTBOX.clear(); self._tg(self._msg(9702, "/score")); txt = sent()[-1]["text"]
+        self.assertIn("دوز: ۱ — ۰", txt); self.assertIn("مجموع", txt)
+        # بکاپ: ساخته می‌شود و بازیابی‌اش تأیید می‌شود؛ فایل خراب رد می‌شود
+        from elysium import ops, errlog
+        path = ops.backup_now(); bad = path.with_name("elysium-19990101-000000.db.gz"); bad.write_bytes(b"not a database")
+        try:
+            good, info = ops.verify_backup(path); self.assertTrue(good, info)
+            self.assertFalse(ops.verify_backup(bad)[0])
+        finally:                                                                       # فایل‌های این تست نباید روی تست‌های دیگر اثر بگذارند
+            bad.unlink(missing_ok=True); path.unlink(missing_ok=True)
+        # لاگ خطا: فقط نوع خطا و محل ثبت می‌شود
+        import logging
+        try:
+            raise ValueError("boom-test")
+        except ValueError:
+            logging.getLogger("elysium.test").exception("simulated")
+        rec = errlog.recent(5)[0]
+        self.assertEqual((rec["msg"], rec["exc"]), ("simulated", "ValueError: boom-test")); self.assertIn("test_api.py", rec["where"])
+
+    def test_duel_turn_reminder(self):
+        from elysium import duel
+        Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
+        self.pair("rma", "rmb")
+        sql("UPDATE users SET tg_chat_id=9801 WHERE username='rma_u'"); sql("UPDATE users SET tg_chat_id=9802 WHERE username='rmb_u'")
+        sent = lambda: [o[1] for o in nt.OUTBOX if o[0] == "sendMessage"]
+        cb = lambda data, frm: {"update_id": self._bump(), "callback_query": {"id": "c", "from": {"id": frm, "first_name": "x"},
+                                 "message": {"chat": {"id": frm, "type": "private"}, "message_id": 5}, "data": data}}
+        nt.OUTBOX.clear(); self._tg(self._msg(9801, "/xo"))
+        did = [m for m in sent() if m.get("chat_id") == 9802][0]["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
+        self._tg(cb(f"dd:{did}:j", 9802))
+        age = lambda minutes: sql("UPDATE duels SET updated_at=? WHERE id=?", util.iso(util.now() - timedelta(minutes=minutes)), int(did))
+        run = lambda: (nt.OUTBOX.clear(), duel.remind_stale(c := connect()), c.close())[1]
+        old_quiet = duel._quiet; duel._quiet = lambda tz: False
+        try:
+            self.assertEqual(run(), 0)                                  # تازه است؛ هنوز زود است
+            age(20); nt.OUTBOX.clear(); n = run()
+            self.assertEqual(n, 1); m = [x for x in sent() if x.get("chat_id") == 9801]
+            self.assertEqual(len(m), 1); self.assertIn("منتظر", m[0]["text"])        # فقط نوبت‌دار (الف) خبردار می‌شود
+            self.assertEqual(run(), 0)                                  # برای همین توقف دوباره نمی‌فرستد
+            self._tg(cb(f"dd:{did}:0", 9801)); age(25)                  # حرکت کرد؛ حالا نوبت ب و توقف تازه
+            nt.OUTBOX.clear(); self.assertEqual(run(), 1); self.assertTrue([x for x in sent() if x.get("chat_id") == 9802])
+            age(60 * 5); self.assertEqual(run(), 0)                     # خیلی قدیمی: رها شده، مزاحمت نمی‌کنیم
+            duel._quiet = lambda tz: True; age(30); self.assertEqual(run(), 0)   # شب: ساکت
+        finally:
+            duel._quiet = old_quiet
+
+    def test_duel_turn_reminder_group(self):
+        from elysium import duel
+        Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
+        self.pair("rga", "rgb")
+        sql("UPDATE users SET tg_chat_id=9811 WHERE username='rga_u'"); sql("UPDATE users SET tg_chat_id=9812 WHERE username='rgb_u'")
+        gid = -100888
+        sql("INSERT OR IGNORE INTO tg_groups(chat_id,space_id,title,lang,linked_by,created_at) SELECT ?,space_id,'G','fa',id,? FROM users WHERE username='rga_u'", gid, util.iso())
+        sent = lambda: [o[1] for o in nt.OUTBOX if o[0] == "sendMessage"]
+        nt.OUTBOX.clear(); self._tg(self._gmsg(gid, 9811, "/tod"))
+        did = sent()[-1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
+        self._tg({"update_id": self._bump(), "callback_query": {"id": "c", "from": {"id": 9812, "first_name": "x"},
+                  "message": {"chat": {"id": gid, "type": "supergroup"}, "message_id": 5}, "data": f"dd:{did}:j"}})
+        sql("UPDATE duels SET updated_at=? WHERE id=?", util.iso(util.now() - timedelta(minutes=20)), int(did))
+        old_quiet = duel._quiet; duel._quiet = lambda tz: False
+        try:
+            nt.OUTBOX.clear(); c = connect(); n = duel.remind_stale(c); c.close()
+            self.assertEqual(n, 1); m = sent()[-1]
+            self.assertEqual(m["chat_id"], gid); self.assertEqual(m["parse_mode"], "HTML"); self.assertIn("tg://user?id=9811", m["text"])   # نیکِ نوبت‌دار
+        finally:
+            duel._quiet = old_quiet
+
+    def test_storage_quota_guard(self):
+        from elysium import ops, files
+        A, B = self.pair("stga", "stgb")
+        png = png_bytes(); mp = dict(content_type="multipart/form-data")
+        old = Config.DATA_QUOTA_MB
+        try:
+            Config.DATA_QUOTA_MB = 0                                         # بدون سهمیه: رفتار قبلی
+            self.assertFalse(ops.storage_full(10 ** 12))
+            self.assertEqual(A.post("/api/memories", data={"files": (io.BytesIO(png), "a.png")}, **mp).status_code, 200)
+            Config.DATA_QUOTA_MB = 1; ops._used.update(t=__import__("time").time(), n=int(0.95 * 1048576))     # ۹۵٪ پر
+            self.assertTrue(ops.storage_full(1))
+            r = A.post("/api/memories", data={"files": (io.BytesIO(png), "b.png")}, **mp)
+            self.assertIn("storage_full", r.get_data(as_text=True))
+            self.assertEqual(A.get("/api/memories").status_code, 200)        # خواندن و بقیه‌ی برنامه ادامه دارد
+            self.assertIn("data near quota", ops.health(connect())["problems"])
+            ops._used.update(t=__import__("time").time(), n=int(0.5 * 1048576)); self.assertFalse(ops.storage_full(1))
+        finally:
+            Config.DATA_QUOTA_MB = old; ops._used.update(t=0, n=0)
+        # بکاپ ناموفق ردی از خود نمی‌گذارد
+        import sqlite3
+        real = sqlite3.connect
+        try:
+            sqlite3.connect = lambda *a, **k: (_ for _ in ()).throw(sqlite3.OperationalError("disk full"))
+            with self.assertRaises(sqlite3.OperationalError):
+                ops.backup_now()
+        finally:
+            sqlite3.connect = real
+        self.assertEqual(list((Config.DATA_DIR / "backups").glob("snap-*")), [])
 
     def test_duel_two_player(self):
         Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"

@@ -15,17 +15,17 @@ log = logging.getLogger("elysium.tgcmds")
 PRIVATE = {
     "fa": [("menu", "منوی اصلی"), ("counters", "روزشمار"), ("echo", "پژواک سریع"), ("invite", "کد دعوت"), ("status", "وضعیت"), ("lang", "زبان"), ("missions", "ماموریت‌های هفته"),
            ("duo", "سؤال دونفره"), ("dream", "رؤیای تازه"), ("journal", "ژورنال امروز"), ("star", "ستاره‌ی تازه"), ("tip", "پیشنهاد"), ("remind", "یادآور"),
-           ("reminders", "یادآورهای من"), ("game", "پنل بازی‌ها"), ("tod", "جرئت یا حقیقت"), ("cancel", "انصراف")],
+           ("reminders", "یادآورهای من"), ("game", "پنل بازی‌ها"), ("score", "امتیاز بازی‌ها"), ("tod", "جرئت یا حقیقت"), ("cancel", "انصراف")],
     "en": [("menu", "Main menu"), ("counters", "Counters"), ("echo", "Quick echo"), ("invite", "Invite code"), ("status", "Status"), ("lang", "Language"), ("missions", "Weekly missions"),
            ("duo", "Duo question"), ("dream", "New dream"), ("journal", "Today's journal"), ("star", "New star"), ("tip", "Suggestion"), ("remind", "Reminder"),
-           ("reminders", "My reminders"), ("game", "Games panel"), ("tod", "Truth or dare"), ("cancel", "Cancel")],
+           ("reminders", "My reminders"), ("game", "Games panel"), ("score", "Games scoreboard"), ("tod", "Truth or dare"), ("cancel", "Cancel")],
 }
 GROUP = {
-    "fa": [("game", "پنل همه‌ی بازی‌ها"), ("tod", "جرئت یا حقیقت (دونفره)"), ("xo", "دوز"), ("rps", "سنگ‌کاغذ‌قیچی"), ("dice", "تاس"), ("quiz", "کوییز"), ("question", "سؤال"),
+    "fa": [("game", "پنل همه‌ی بازی‌ها"), ("score", "امتیاز بازی‌ها"), ("tod", "جرئت یا حقیقت (دونفره)"), ("xo", "دوز"), ("rps", "سنگ‌کاغذ‌قیچی"), ("dice", "تاس"), ("quiz", "کوییز"), ("question", "سؤال"),
            ("wyr", "ترجیح می‌دی؟"), ("truth", "حقیقت"), ("dare", "جرئت"), ("never", "من تا حالا هرگز"), ("mlt", "کدوم‌مون بیشتر؟"), ("riddle", "چیستان"), ("movie", "حدس فیلم"),
            ("challenge", "چالش روز"), ("dateidea", "ایده‌ی قرار"), ("love", "جمله‌ی عاشقانه"), ("days", "روزشمار"),
            ("daily", "پیام صبحگاهی"), ("link", "اتصال به فضا"), ("help", "راهنما")],
-    "en": [("game", "All games"), ("tod", "Truth or dare (2 players)"), ("xo", "Tic-tac-toe"), ("rps", "Rock paper scissors"), ("dice", "Dice"), ("quiz", "Quiz"), ("question", "Question"),
+    "en": [("game", "All games"), ("score", "Games scoreboard"), ("tod", "Truth or dare (2 players)"), ("xo", "Tic-tac-toe"), ("rps", "Rock paper scissors"), ("dice", "Dice"), ("quiz", "Quiz"), ("question", "Question"),
            ("wyr", "Would you rather"), ("truth", "Truth"), ("dare", "Dare"), ("never", "Never have I ever"), ("mlt", "Most likely to"), ("riddle", "Riddle"), ("movie", "Guess the movie"),
            ("challenge", "Daily challenge"), ("dateidea", "Date idea"), ("love", "Love note"), ("days", "Counters"),
            ("daily", "Morning message"), ("link", "Connect to space"), ("help", "Help")],

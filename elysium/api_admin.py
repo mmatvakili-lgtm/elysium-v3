@@ -14,7 +14,7 @@ from flask import Blueprint, g, jsonify
 from .api_common import body, ok
 from .config import Config
 from .db import get_db
-from . import ops, security as sec, util
+from . import errlog, ops, security as sec, util
 
 bp = Blueprint("admin", __name__, url_prefix="/api/admin")
 STARTED = util.now()
@@ -89,12 +89,13 @@ def stats():
     logins = db.execute("SELECT event, COUNT(*) FROM audit WHERE created_at>=? AND event IN ('login','login_failed','2fa_failed','password_reset','recovery_code_used') GROUP BY 1", (d1,)).fetchall()
     sec_ev = {r[0]: r[1] for r in logins}
     sizes = {"db": os.path.getsize(Config.DB_PATH) if Config.DB_PATH.exists() else 0, "uploads": _dir_size(Config.UPLOAD_DIR),
-             "backups": sum(b.stat().st_size for b in ops.backups())}
+             "backups": sum(b.stat().st_size for b in ops.backups()), "quota": Config.DATA_QUOTA_MB * 1048576 if Config.DATA_QUOTA_MB else None}
     bk = [{"name": b.name, "size": b.stat().st_size, "age_h": round((now.timestamp() - b.stat().st_mtime) / 3600, 1)} for b in ops.backups()[-7:]][::-1]
     cron = ops._age_s(ops._marker("heartbeat"))
     sec.audit("admin_view")
     return jsonify({
         "generated_at": util.iso(),
+        "errors": errlog.recent(30),
         "users": {"total": users, "new_24h": _n(db, "SELECT COUNT(*) FROM users WHERE created_at>=?", d1), "new_7d": _n(db, "SELECT COUNT(*) FROM users WHERE created_at>=?", d7),
                   "new_30d": _n(db, "SELECT COUNT(*) FROM users WHERE created_at>=?", d30), "active_24h": _n(db, "SELECT COUNT(*) FROM users WHERE last_seen>=?", d1),
                   "active_7d": _n(db, "SELECT COUNT(*) FROM users WHERE last_seen>=?", d7), "active_30d": _n(db, "SELECT COUNT(*) FROM users WHERE last_seen>=?", d30),

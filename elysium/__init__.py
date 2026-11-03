@@ -33,6 +33,8 @@ def create_app(overrides=None):
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     app.teardown_appcontext(dbm.close_db)
     logging.basicConfig(level=logging.INFO)
+    from . import errlog
+    errlog.install()
 
     @app.before_request
     def _before():

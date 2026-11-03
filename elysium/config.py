@@ -36,6 +36,11 @@ class Config:
     TELEGRAM_WEBHOOK_SECRET = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "")
     TG_ASYNC = _bool("ELYSIUM_TG_ASYNC", True)       # وب‌هوک/کرون در پس‌زمینه (جلوگیری از قفل‌شدن تک‌رشته‌ی uWSGI)
     CRON_SECRET = os.environ.get("ELYSIUM_CRON_SECRET", "")
+    # سقف حجم پوشه‌ی data (دیتابیس + آپلودها + بکاپ‌ها) به مگابایت؛ ۰ = بدون سقف. روی میزبان با سهمیه‌ی دیسک (مثلاً ۵۱۲ مگ) تنظیم شود
+    try:
+        DATA_QUOTA_MB = max(0, int(os.environ.get("ELYSIUM_DATA_QUOTA_MB", "0") or 0))
+    except ValueError:
+        DATA_QUOTA_MB = 0
 
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
     GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-lite-latest")

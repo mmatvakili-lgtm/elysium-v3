@@ -87,15 +87,20 @@ def save_bytes(space_id, data, allowed, limit_key=None):
     limit = Config.LIMITS[limit_key or kind]
     if len(data) > limit:
         raise UploadError("too_big")
+    from . import ops
+    if ops.storage_full(len(data)):                  # سهمیه‌ی دیسک پر است؛ آپلود را رد می‌کنیم تا دیتابیس هرگز بی‌جا نماند
+        raise UploadError("storage_full")
     thumb_bytes = None
     if kind == "photo":
         data, mime, ext, thumb_bytes = _process_photo(data, mime, ext)
     base = secrets.token_hex(16)
     d = space_dir(space_id)
     (d / f"{base}.{ext}").write_bytes(data)
+    ops.note_written(len(data))
     thumb = None
     if thumb_bytes:
         (d / f"{base}_t.jpg").write_bytes(thumb_bytes)
+        ops.note_written(len(thumb_bytes))
         thumb = f"{base}_t.jpg"
     return {"file": f"{base}.{ext}", "thumb": thumb, "mime": mime, "size": len(data), "kind": kind}
 

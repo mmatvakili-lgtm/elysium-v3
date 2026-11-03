@@ -9,6 +9,8 @@
   set-webhook   register the Telegram webhook (+ bot commands)
   jobs          run scheduled jobs once
   backup        make a database backup now (data/backups, last 7 kept)
+  disk          show how much space data/ uses (db, uploads, backups) and the quota
+  verify-backup open the newest backup in a temp copy and check it is restorable
   health        print the health report
   poll          run the bot with long-polling (local development)
   users         list users
@@ -70,7 +72,7 @@ def main():
         ok = not fails and not leaks
         print("\n" + ("READY TO PUBLISH." if ok else "NOT READY: fix the items marked [FAIL] above."))
         sys.exit(0 if ok else 1)
-    if cmd not in ("run", "set-webhook", "jobs", "poll", "users", "backup", "health"):
+    if cmd not in ("run", "set-webhook", "jobs", "poll", "users", "backup", "verify-backup", "disk", "health"):
         print(__doc__); return
     from elysium import create_app
     from elysium.config import Config
@@ -99,6 +101,22 @@ def main():
         from elysium import ops
         print("backup:", ops.backup_now())
         print("kept:", [b.name for b in ops.backups()])
+    elif cmd == "disk":
+        from elysium import ops
+        mb = lambda b: f"{b / 1048576:.1f} MB"
+        def size(p):
+            return sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.exists() else 0
+        print("database :", mb(size(Config.DATA_DIR / "elysium.db") + size(Config.DATA_DIR / "elysium.db-wal")))
+        print("uploads  :", mb(size(Config.UPLOAD_DIR)))
+        print("backups  :", mb(size(Config.DATA_DIR / "backups")))
+        used = ops.data_used_bytes(0)
+        q = ops.quota_bytes()
+        print("data total:", mb(used), (f"of {Config.DATA_QUOTA_MB} MB quota ({used / q:.0%})" if q else "(no quota set: ELYSIUM_DATA_QUOTA_MB)"))
+    elif cmd == "verify-backup":
+        from elysium import ops
+        good, info = ops.verify_backup()
+        print(("[OK]   " if good else "[FAIL] ") + info)
+        sys.exit(0 if good else 1)
     elif cmd == "health":
         with app.app_context():
             from elysium import ops

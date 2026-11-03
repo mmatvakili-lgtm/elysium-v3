@@ -27,7 +27,7 @@ T = {
         "ask_category": "📥 دریافت شد. دسته‌بندی این خاطره چیه؟",
         "cat_love": "❤️ عاشقانه", "cat_funny": "😂 خنده‌دار", "cat_miss": "🥺 دلتنگی", "cat_daily": "🌟 روزمره",
         "mem_saved": "✅ خاطره توی «{cat}» ذخیره شد.", "ask_song_title": "🎵 آهنگ رسید! اسمش رو بنویس:",
-        "song_saved": "✅ آهنگ «{title}» اضافه شد.", "too_big": "این فایل از حد مجاز بزرگ‌تره.",
+        "song_saved": "✅ آهنگ «{title}» اضافه شد.", "too_big": "این فایل از حد مجاز بزرگ‌تره.", "storage_full": "فضای ذخیره‌سازی سرور پر شده؛ فعلاً فایل جدید نمی‌توانم بگیرم.",
         "bad_file": "این نوع فایل پشتیبانی نمی‌شود.", "save_failed": "ذخیره نشد. دوباره امتحان کن.",
         # نامه
         "ask_letter_title": "✍️ عنوان نامه چیه؟", "ask_letter_body": "📝 عنوان «{title}» ثبت شد. حالا متن نامه رو بنویس:",
@@ -133,7 +133,7 @@ T = {
         "ask_category": "📥 Got it. Which category?",
         "cat_love": "❤️ Love", "cat_funny": "😂 Funny", "cat_miss": "🥺 Missing", "cat_daily": "🌟 Everyday",
         "mem_saved": "✅ Saved under “{cat}”.", "ask_song_title": "🎵 Got the song! Type its title:",
-        "song_saved": "✅ “{title}” added.", "too_big": "That file is too large.",
+        "song_saved": "✅ “{title}” added.", "too_big": "That file is too large.", "storage_full": "The server storage is full; I can't accept new files right now.",
         "bad_file": "That file type isn't supported.", "save_failed": "Couldn't save it. Try again.",
         "ask_letter_title": "✍️ What's the letter's title?", "ask_letter_body": "📝 Title “{title}” set. Now write the letter:",
         "ask_delivery": "How should it arrive?", "d_now": "🔔 With a notification", "d_silent": "🔕 Silently",

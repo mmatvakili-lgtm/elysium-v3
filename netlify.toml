@@ -2,6 +2,9 @@
 [build]
   command = "python tools/build_front.py"
   publish = "dist"
+  # فقط وقتی فایل‌های سایتِ جلو (صفحه، استاتیک، اسکریپت بیلد، همین فایل) عوض شده‌اند بیلد کن.
+  # تغییرِ فقط-پایتون (سرور روی PythonAnywhere است) بیلد/دیپلوی نتلیفای مصرف نمی‌کند. کد خروج ۰ = رد کردن بیلد؛ اگر مرجع قبلی نبود (اولین بیلد) شرط اول نادرست است و بیلد انجام می‌شود (حالت ایمن).
+  ignore = '[ -n "$CACHED_COMMIT_REF" ] && git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- index.html static tools/build_front.py netlify.toml'
 
 [build.environment]
   # ELYSIUM_BACKEND is a public address, not a secret; stop Netlify's scanner from failing the build on it.
