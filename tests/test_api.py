@@ -1142,6 +1142,35 @@ class T(unittest.TestCase):
         finally:
             duel._quiet = old_quiet
 
+    def test_storage_quota_guard(self):
+        from elysium import ops, files
+        A, B = self.pair("stga", "stgb")
+        png = png_bytes(); mp = dict(content_type="multipart/form-data")
+        old = Config.DATA_QUOTA_MB
+        try:
+            Config.DATA_QUOTA_MB = 0                                         # بدون سهمیه: رفتار قبلی
+            self.assertFalse(ops.storage_full(10 ** 12))
+            self.assertEqual(A.post("/api/memories", data={"files": (io.BytesIO(png), "a.png")}, **mp).status_code, 200)
+            Config.DATA_QUOTA_MB = 1; ops._used.update(t=__import__("time").time(), n=int(0.95 * 1048576))     # ۹۵٪ پر
+            self.assertTrue(ops.storage_full(1))
+            r = A.post("/api/memories", data={"files": (io.BytesIO(png), "b.png")}, **mp)
+            self.assertIn("storage_full", r.get_data(as_text=True))
+            self.assertEqual(A.get("/api/memories").status_code, 200)        # خواندن و بقیه‌ی برنامه ادامه دارد
+            self.assertIn("data near quota", ops.health(connect())["problems"])
+            ops._used.update(t=__import__("time").time(), n=int(0.5 * 1048576)); self.assertFalse(ops.storage_full(1))
+        finally:
+            Config.DATA_QUOTA_MB = old; ops._used.update(t=0, n=0)
+        # بکاپ ناموفق ردی از خود نمی‌گذارد
+        import sqlite3
+        real = sqlite3.connect
+        try:
+            sqlite3.connect = lambda *a, **k: (_ for _ in ()).throw(sqlite3.OperationalError("disk full"))
+            with self.assertRaises(sqlite3.OperationalError):
+                ops.backup_now()
+        finally:
+            sqlite3.connect = real
+        self.assertEqual(list((Config.DATA_DIR / "backups").glob("snap-*")), [])
+
     def test_duel_two_player(self):
         Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
         self.pair("dua", "dub")

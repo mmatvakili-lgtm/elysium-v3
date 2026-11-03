@@ -10,7 +10,7 @@ def run_all(db):
     from . import api_pigeon, bot_group, bot_quick, duel, ops, tgcmds
     ops.heartbeat()
     steps = (("pigeons", api_pigeon.tick), ("letters", scheduled_letters), ("unlocked", unlocked_capsules), ("reasons", morning_reasons),
-             ("events", event_reminders), ("cycle", cycle_reminders), ("groups", bot_group.daily_posts), ("weekly", bot_quick.weekly_summary), ("reminders", bot_quick.reminders_due), ("games", duel.remind_stale), ("backup", ops.maybe_backup), ("commands", tgcmds.sync))
+             ("events", event_reminders), ("cycle", cycle_reminders), ("groups", bot_group.daily_posts), ("weekly", bot_quick.weekly_summary), ("reminders", bot_quick.reminders_due), ("games", duel.remind_stale), ("storage", ops.storage_alert), ("backup", ops.maybe_backup), ("commands", tgcmds.sync))
     out, failed = {}, []
     for name, fn in steps:                 # خطای یک کار نباید بقیه را متوقف کند؛ مدیر خبردار می‌شود
         try:
@@ -146,7 +146,7 @@ def cycle_reminders(db):
 def cleanup(db):
     from .config import Config
     cutoff = util.now().timestamp() - 3600
-    for z in Config.DATA_DIR.glob("tmp*.zip"):          # خروجی‌های داده‌ای که حذفشان هنگام ارسال ممکن نشد
+    for z in list(Config.DATA_DIR.glob("tmp*.zip")) + list((Config.DATA_DIR / "backups").glob("snap-*.db")) + list((Config.DATA_DIR / "backups").glob("verify-*.db*")):          # خروجی‌های داده‌ای که حذفشان هنگام ارسال ممکن نشد
         try:
             if z.stat().st_mtime < cutoff:
                 z.unlink()

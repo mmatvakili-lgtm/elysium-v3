@@ -47,7 +47,7 @@ export async function render(el) {
     const secu = h("section", { class: "panel glass reveal stack" }, h("h3", null, t("adm_security")), kv(t("adm_logins"), num(se.logins_24h)), kv(t("adm_failed"), num(se.failed_logins_24h)), kv(t("adm_failed2fa"), num(se.failed_2fa_24h)),
       kv(t("adm_resets"), num(se.resets_24h)), kv(t("adm_recovery"), num(se.recovery_used_24h)), kv(t("adm_locked"), num(se.locked_now)), kv(t("adm_sessions"), num(se.sessions)));
     const sys = h("section", { class: "panel glass reveal stack" }, h("h3", null, t("adm_system")), health,
-      kv(t("adm_db"), KB(sy.sizes.db)), kv(t("adm_uploads"), KB(sy.sizes.uploads)), kv(t("adm_backups_size"), KB(sy.sizes.backups)), kv(t("adm_free"), hl.free_mb == null ? "—" : num(hl.free_mb) + " MB"),
+      kv(t("adm_db"), KB(sy.sizes.db)), kv(t("adm_uploads"), KB(sy.sizes.uploads)), kv(t("adm_backups_size"), KB(sy.sizes.backups)), sy.sizes.quota ? kv(t("adm_quota"), KB(sy.sizes.db + sy.sizes.uploads + sy.sizes.backups) + " / " + KB(sy.sizes.quota)) : null, kv(t("adm_free"), hl.free_mb == null ? "—" : num(hl.free_mb) + " MB"),
       kv(t("adm_cron"), dur(sy.cron_age_s)), kv(t("adm_uptime"), dur(sy.uptime_s)), kv(t("adm_schema"), "v" + num(sy.schema) + " · Python " + sy.python),
       kv(t("adm_bot"), sy.bot ? "✅" : "—"), kv(t("adm_ai"), sy.ai ? "✅" : "—"), kv(t("adm_alerts"), sy.admin_tg ? "✅" : "—"), kv(t("adm_offsite"), sy.offsite_backup ? "✅" : "—"));
     const errs = h("section", { class: "panel glass reveal stack" }, h("h3", null, t("adm_errors")),

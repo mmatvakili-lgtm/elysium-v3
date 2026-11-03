@@ -359,7 +359,7 @@ def on_media(db, user, msg):
             return say(user, "ask_song_title", cancel_markup(lang))
         r = files.save_bytes(sid, data, {"photo", "video", "audio"})
     except files.UploadError as e:
-        return say(user, "too_big" if e.code == "too_big" else "bad_file")
+        return say(user, e.code if e.code in ("too_big", "storage_full") else "bad_file")
     mid = db.execute("""INSERT INTO memories(space_id,author_id,kind,file,thumb,mime,size,category,story,created_at)
                         VALUES(?,?,?,?,?,?,?,?,?,?)""",
                      (sid, user["id"], r["kind"], r["file"], r["thumb"], r["mime"], r["size"], "daily",
