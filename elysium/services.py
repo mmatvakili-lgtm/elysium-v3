@@ -50,6 +50,8 @@ def checkin(db, user):
     if not sp:
         return None
     day = util.local_today(sp["tz"])
+    if sp["last_streak_day"] == day.isoformat():       # امروز هر دو آمده‌اند و رگه ثبت شده؛ نبض‌های بعدی نیازی به نوشتن ندارند
+        return sp
     db.execute("INSERT OR IGNORE INTO checkins(space_id,day,user_id) VALUES(?,?,?)", (sp["id"], day.isoformat(), user["id"]))
     n = db.execute("SELECT COUNT(DISTINCT user_id) c FROM checkins WHERE space_id=? AND day=?", (sp["id"], day.isoformat())).fetchone()["c"]
     if n >= 2 and sp["last_streak_day"] != day.isoformat():

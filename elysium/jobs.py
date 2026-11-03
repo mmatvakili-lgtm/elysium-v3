@@ -163,3 +163,4 @@ def cleanup(db):
     db.execute("DELETE FROM audit WHERE created_at<?", (util.iso(util.now() - timedelta(days=180)),))
     db.execute("DELETE FROM cycle_notified WHERE created_at<?", (util.iso(util.now() - timedelta(days=150)),))
     db.execute("DELETE FROM event_notified WHERE created_at<?", (util.iso(util.now() - timedelta(days=400)),))
+    db.execute("DELETE FROM duels WHERE status='done' AND updated_at<?", (util.iso(util.now() - timedelta(days=30)),))   # بازی‌های دو نفره‌ی تمام‌شده

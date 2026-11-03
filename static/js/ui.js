@@ -157,6 +157,8 @@ export function toast(msg, isErr = false) {
   setTimeout(() => el.remove(), 3200);
 }
 export const spinner = () => h("div", { class: "spinner", role: "progressbar" });
+// اسکلت بارگذاری برای تعویض صفحه (به‌جای چرخنده‌ی وسط صفحه)؛ همان نقش progressbar را دارد
+export const skeleton = () => h("div", { class: "skel", role: "progressbar", "aria-busy": "true" }, h("i", { class: "tall" }), h("i"), h("i"));
 const EMPTY_KINDS = ["night", "dusk", "sunset", "dawn", "flower", "city"], emptyCache = new Map();
 export function empty(text, action) {
   const art = h("div", { class: "em-art", "aria-hidden": "true" }), root = h("div", { class: "empty v7" }, art, h("p", null, text), action || null);

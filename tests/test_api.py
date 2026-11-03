@@ -206,6 +206,25 @@ class T(unittest.TestCase):
         self.assertFalse(B.get("/api/reasons/today").json["new"])
         A.post("/api/pulse"); self.assertEqual(B.post("/api/pulse").json["streak"], 1)
 
+    def test_pulse_stable_after_streak_and_cleanup_duels(self):
+        A, B = self.pair("pl_a", "pl_b")
+        A.post("/api/pulse"); r1 = B.post("/api/pulse").json
+        self.assertEqual(r1["streak"], 1)
+        def n():
+            c = connect(); v = c.execute("SELECT COUNT(*) c FROM checkins").fetchone()["c"]; c.close(); return v
+        before = n()
+        for _ in range(3):                                   # نبض‌های بعدی همان روز نتیجه را عوض نمی‌کنند
+            self.assertEqual(A.post("/api/pulse").json["streak"], 1)
+            self.assertEqual(B.post("/api/pulse").json["streak"], 1)
+        self.assertEqual(n(), before)
+        old = util.iso(util.now() - timedelta(days=40)); new = util.iso()
+        sql("INSERT INTO duels(space_id,kind,p1,state,status,created_at,updated_at) VALUES(1,'xo',1,'{}','done',?,?)", old, old)
+        sql("INSERT INTO duels(space_id,kind,p1,state,status,created_at,updated_at) VALUES(1,'xo',1,'{}','done',?,?)", new, new)
+        sql("INSERT INTO duels(space_id,kind,p1,state,status,created_at,updated_at) VALUES(1,'xo',1,'{}','playing',?,?)", old, old)
+        c = connect(); jobs.cleanup(c)
+        left = sorted(r["status"] for r in c.execute("SELECT status FROM duels WHERE created_at IN (?,?)", (old, new))); c.close()
+        self.assertEqual(left, ["done", "playing"])       # فقط «تمام‌شده‌ی قدیمی» پاک شده است
+
     def test_upload_validation(self):
         A, B = self.pair("ua", "ub")
         mp = dict(content_type="multipart/form-data")
