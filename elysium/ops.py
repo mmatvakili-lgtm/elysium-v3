@@ -124,12 +124,13 @@ def verify_backup(path=None):
             if c.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 return False, "integrity_check failed"
             ver = c.execute("PRAGMA user_version").fetchone()[0]
-            if ver != len(MIGRATIONS):
-                return False, f"schema v{ver} != v{len(MIGRATIONS)}"
+            if ver > len(MIGRATIONS):                 # بکاپِ قدیمی‌تر مشکلی ندارد (هنگام بازیابی خودکار ارتقا می‌یابد)؛ فقط نسخه‌ی جدیدتر از کد غیرقابل‌بازیابی است
+                return False, f"backup schema v{ver} is newer than the code (v{len(MIGRATIONS)})"
             users = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         finally:
             c.close()
-        return True, f"{Path(path).name}: OK ({users} users, schema v{ver})"
+        note = f", will upgrade v{ver}→v{len(MIGRATIONS)} on restore" if ver < len(MIGRATIONS) else ""
+        return True, f"{Path(path).name}: OK ({users} users, schema v{ver}{note})"
     except Exception as e:
         return False, f"{type(e).__name__}: {e}"
     finally:

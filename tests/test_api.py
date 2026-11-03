@@ -1083,6 +1083,20 @@ class T(unittest.TestCase):
         try:
             good, info = ops.verify_backup(path); self.assertTrue(good, info)
             self.assertFalse(ops.verify_backup(bad)[0])
+            # بکاپِ قدیمی‌تر (قبل از آخرین مهاجرت) معتبر است؛ بکاپِ جدیدتر از کد معتبر نیست
+            import gzip, shutil, sqlite3 as _sq
+            from elysium.db import MIGRATIONS
+            def fake(ver):
+                f = path.with_name(f"fake{ver}.db"); c = _sq.connect(str(f)); c.execute("CREATE TABLE users(id)"); c.execute(f"PRAGMA user_version={ver}"); c.commit(); c.close()
+                g = path.with_name(f"elysium-19990102-0000{ver % 100:02d}.db.gz")
+                with open(f, "rb") as fi, gzip.open(g, "wb") as fo: shutil.copyfileobj(fi, fo)
+                f.unlink(); return g
+            old_g, new_g = fake(len(MIGRATIONS) - 1), fake(len(MIGRATIONS) + 1)
+            try:
+                ok_old, info_old = ops.verify_backup(old_g); self.assertTrue(ok_old, info_old); self.assertIn("upgrade", info_old)
+                self.assertFalse(ops.verify_backup(new_g)[0])
+            finally:
+                old_g.unlink(missing_ok=True); new_g.unlink(missing_ok=True)
         finally:                                                                       # فایل‌های این تست نباید روی تست‌های دیگر اثر بگذارند
             bad.unlink(missing_ok=True); path.unlink(missing_ok=True)
         # لاگ خطا: فقط نوع خطا و محل ثبت می‌شود
