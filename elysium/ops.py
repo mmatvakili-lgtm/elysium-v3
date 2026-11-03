@@ -11,6 +11,7 @@ import os
 import shutil
 import sqlite3
 from datetime import timedelta
+from pathlib import Path
 
 from .config import Config
 from . import notify as nt, util
@@ -51,6 +52,34 @@ def backup_now():
     for old in backups()[:-KEEP]:
         old.unlink(missing_ok=True)
     return out
+
+
+def verify_backup(path=None):
+    """بکاپ را (کپی موقت) باز می‌کند و سالم‌بودن و نسخه‌ی ساختار را می‌سنجد؛ (True/False، توضیح). به دیتابیس زنده دست نمی‌زند."""
+    from .db import MIGRATIONS
+    path = path or (backups()[-1] if backups() else None)
+    if path is None:
+        return False, "no backup"
+    tmp = _dir() / f"verify-{os.getpid()}.db"
+    try:
+        with gzip.open(path, "rb") as fi, open(tmp, "wb") as fo:
+            shutil.copyfileobj(fi, fo)
+        c = sqlite3.connect(f"file:{tmp}?mode=ro", uri=True)
+        try:
+            if c.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                return False, "integrity_check failed"
+            ver = c.execute("PRAGMA user_version").fetchone()[0]
+            if ver != len(MIGRATIONS):
+                return False, f"schema v{ver} != v{len(MIGRATIONS)}"
+            users = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        finally:
+            c.close()
+        return True, f"{Path(path).name}: OK ({users} users, schema v{ver})"
+    except Exception as e:
+        return False, f"{type(e).__name__}: {e}"
+    finally:
+        for f in (tmp, Path(str(tmp) + "-wal"), Path(str(tmp) + "-shm")):
+            f.unlink(missing_ok=True)
 
 
 def last_backup_age_h():
@@ -104,6 +133,10 @@ def maybe_backup(db):
         log.exception("backup failed")
         alert_admin(f"بکاپ خودکار ناموفق بود: {e}", "backup", 6 * 3600)
         return "failed"
+    good, info = verify_backup(path)                 # بکاپی که بازیابی نشود بکاپ نیست؛ اگر خراب بود مدیر خبردار می‌شود
+    if not good:
+        log.error("backup verify failed: %s", info)
+        alert_admin(f"بکاپ ساخته شد ولی بازیابی‌اش ناموفق بود: {info}", "backup-verify", 6 * 3600)
     admin = os.environ.get("ELYSIUM_ADMIN_TG_ID", "").strip()
     if os.environ.get("ELYSIUM_BACKUP_TO_ADMIN", "").strip().lower() in ("1", "true", "yes") and admin.lstrip("-").isdigit():
         wk = _marker("backup-offsite")

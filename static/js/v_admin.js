@@ -50,13 +50,17 @@ export async function render(el) {
       kv(t("adm_db"), KB(sy.sizes.db)), kv(t("adm_uploads"), KB(sy.sizes.uploads)), kv(t("adm_backups_size"), KB(sy.sizes.backups)), kv(t("adm_free"), hl.free_mb == null ? "—" : num(hl.free_mb) + " MB"),
       kv(t("adm_cron"), dur(sy.cron_age_s)), kv(t("adm_uptime"), dur(sy.uptime_s)), kv(t("adm_schema"), "v" + num(sy.schema) + " · Python " + sy.python),
       kv(t("adm_bot"), sy.bot ? "✅" : "—"), kv(t("adm_ai"), sy.ai ? "✅" : "—"), kv(t("adm_alerts"), sy.admin_tg ? "✅" : "—"), kv(t("adm_offsite"), sy.offsite_backup ? "✅" : "—"));
+    const errs = h("section", { class: "panel glass reveal stack" }, h("h3", null, t("adm_errors")),
+      d.errors && d.errors.length ? h("div", { class: "adm-table" }, d.errors.map((x) => h("div", { class: "adm-tr", style: { "flex-direction": "column", "align-items": "flex-start", gap: "2px" } },
+        h("small", { class: "muted ltr" }, fmtDateTime(x.at) + " · " + x.logger), h("span", { class: "ltr" }, x.exc || x.msg), x.where ? h("small", { class: "muted ltr" }, x.where) : null))) : h("p", { class: "muted" }, t("adm_errors_none")),
+      h("small", { class: "muted" }, t("adm_errors_hint")));
     const back = h("section", { class: "panel glass reveal stack" }, h("h3", null, t("adm_backups")),
       d.system.backups.length ? h("div", { class: "adm-table" }, d.system.backups.map((b) => h("div", { class: "adm-tr" }, h("span", { class: "ltr" }, b.name.replace("elysium-", "").replace(".db.gz", "")), h("b", null, KB(b.size)), h("span", null, dur(b.age_h * 3600))))) : h("p", { class: "muted" }, t("adm_no_backup")),
       h("div", { class: "actions" }, h("button", { class: "btn small", onclick: () => confirmSheet(t("adm_backup_now"), async (pw) => { const r = await api.post("/api/admin/backup", { password: pw }); toast(t("adm_backup_ok", { n: r.name })); load(); }) }, icon("download"), t("adm_backup_now")),
         h("button", { class: "btn ghost small", onclick: () => confirmSheet(t("adm_test_alert"), async (pw) => { const r = await api.post("/api/admin/test_alert", { password: pw }); toast(r.sent ? t("adm_alert_sent") : t("adm_alert_none")); }) }, icon("send"), t("adm_test_alert"))));
     el.replaceChildren(h("div", { class: "stack" },
       h("section", { class: "panel glass reveal adm-head" }, h("div", null, h("h2", null, t("nav_admin")), h("p", { class: "muted" }, t("adm_privacy")), h("small", { class: "muted" }, t("adm_updated", { t: fmtDateTime(d.generated_at) }))),
-        h("button", { class: "btn ghost small", onclick: load }, icon("refresh"), t("adm_refresh"))), kpis, charts, h("div", { class: "adm-cols" }, feat, h("div", { class: "stack" }, who, secu)), h("div", { class: "adm-cols" }, sys, back)));
+        h("button", { class: "btn ghost small", onclick: load }, icon("refresh"), t("adm_refresh"))), kpis, charts, h("div", { class: "adm-cols" }, feat, h("div", { class: "stack" }, who, secu)), h("div", { class: "adm-cols" }, sys, back), errs));
   }
   await load();
 }

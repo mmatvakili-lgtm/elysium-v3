@@ -14,7 +14,7 @@ from flask import Blueprint, g, jsonify
 from .api_common import body, ok
 from .config import Config
 from .db import get_db
-from . import ops, security as sec, util
+from . import errlog, ops, security as sec, util
 
 bp = Blueprint("admin", __name__, url_prefix="/api/admin")
 STARTED = util.now()
@@ -95,6 +95,7 @@ def stats():
     sec.audit("admin_view")
     return jsonify({
         "generated_at": util.iso(),
+        "errors": errlog.recent(30),
         "users": {"total": users, "new_24h": _n(db, "SELECT COUNT(*) FROM users WHERE created_at>=?", d1), "new_7d": _n(db, "SELECT COUNT(*) FROM users WHERE created_at>=?", d7),
                   "new_30d": _n(db, "SELECT COUNT(*) FROM users WHERE created_at>=?", d30), "active_24h": _n(db, "SELECT COUNT(*) FROM users WHERE last_seen>=?", d1),
                   "active_7d": _n(db, "SELECT COUNT(*) FROM users WHERE last_seen>=?", d7), "active_30d": _n(db, "SELECT COUNT(*) FROM users WHERE last_seen>=?", d30),

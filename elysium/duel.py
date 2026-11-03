@@ -49,7 +49,9 @@ D = {
            "t_done_ok": "✅ {who} تأیید شد. حالا نوبت {nxt} است.",
            "no_turn": "⛔ الان نوبت تو نیست.", "not_judge": "⛔ تأیید با {judge} است، نه خودت.", "not_player": "⛔ این بازی برای تو نیست.",
            "closed": "این بازی تمام شده.", "only_partner": "⛔ فقط {partner} می‌تواند بپیوندد.", "joined": "✅ پیوستی!",
-           "already": "قبلاً انجام شده.", "not_member": "⛔ اول باید عضو همین فضا باشی."},
+           "already": "قبلاً انجام شده.", "not_member": "⛔ اول باید عضو همین فضا باشی.",
+           "sc_title": "🏆 امتیاز بازی‌ها", "sc_none": "هنوز هیچ بازی دو نفره‌ای تمام نشده.\nبا /xo ، /rps یا /dice شروع کنید!",
+           "sc_tie": "{n} مساوی", "sc_total": "مجموع", "sc_solo": "برای جدول امتیاز باید همراهی در فضا داشته باشی."},
     "en": {"invite": "🎮 {name} invited you to {game}.", "join": "🎮 Join", "again": "🔁 Next round", "waiting": "⏳ Waiting for {partner} to join…",
            "invite_g": "🎮 {name} invited {partner} to {game}.\n{partner}, tap below to join 👇",
            "xo_turn": "🎯 {who}'s turn ({sym})", "xo_you": "You", "win": "🏆 {who} won!", "draw": "🤝 It's a draw!", "rps_pick": "Make your pick:",
@@ -75,7 +77,9 @@ D = {
            "t_done_ok": "✅ {who} confirmed. Now it's {nxt}'s turn.",
            "no_turn": "⛔ It's not your turn.", "not_judge": "⛔ {judge} has to confirm, not you.", "not_player": "⛔ This game isn't yours.",
            "closed": "This game is over.", "only_partner": "⛔ Only {partner} can join.", "joined": "✅ You joined!",
-           "already": "Already done.", "not_member": "⛔ You need to be a member of this space first."},
+           "already": "Already done.", "not_member": "⛔ You need to be a member of this space first.",
+           "sc_title": "🏆 Games scoreboard", "sc_none": "No two-player game has finished yet.\nStart one with /xo, /rps or /dice!",
+           "sc_tie": "{n} draw(s)", "sc_total": "Total", "sc_solo": "You need a partner in the space for a scoreboard."},
 }
 
 
@@ -541,6 +545,56 @@ def _play(db, d, uid, arg, users):
     return ("refresh", None)
 
 
+def _record(db, d):
+    """نتیجه‌ی یک دست تمام‌شده‌ی دوز/سنگ‌کاغذ‌قیچی/تاس را می‌نویسد؛ winner=NULL یعنی مساوی"""
+    st, kind = d["state"], d["kind"]
+    if kind not in ("xo", "rps", "dice"):
+        return
+    win = None
+    if kind == "xo":
+        w = winner(st["b"])
+        if w in ("X", "O"):
+            x = st.get("x", d["p1"])
+            win = x if w == "X" else _other(d, x)
+    else:
+        res = (st.get("last") or {}).get("res")
+        win = d["p1"] if res == "p1" else d["p2"] if res == "p2" else None
+    db.execute("INSERT INTO game_results(space_id,kind,winner,p1,p2,created_at) VALUES(?,?,?,?,?,?)",
+               (d["space_id"], kind, win, d["p1"], d["p2"], iso()))
+
+
+def score_text(db, space_id, lang):
+    """جدول امتیاز دو نفر برای همه‌ی بازی‌های تمام‌شده (متن ساده)"""
+    t = D[lang if lang in D else "fa"]
+    lang = lang if lang in D else "fa"
+    mem = db.execute("SELECT id, display_name FROM users WHERE space_id=? ORDER BY id LIMIT 2", (space_id,)).fetchall()
+    if len(mem) < 2:
+        return t["sc_solo"]
+    a, b = mem[0], mem[1]
+    rows = db.execute("SELECT kind, winner, COUNT(*) n FROM game_results WHERE space_id=? AND ((p1=? AND p2=?) OR (p1=? AND p2=?)) GROUP BY kind, winner",
+                      (space_id, a["id"], b["id"], b["id"], a["id"])).fetchall()
+    if not rows:
+        return f"{t['sc_title']}\n\n{t['sc_none']}"
+    per, ta, tb = {}, 0, 0
+    for r in rows:
+        k = per.setdefault(r["kind"], [0, 0, 0])
+        if r["winner"] == a["id"]:
+            k[0] += r["n"]; ta += r["n"]
+        elif r["winner"] == b["id"]:
+            k[1] += r["n"]; tb += r["n"]
+        else:
+            k[2] += r["n"]
+    icons = {"xo": "❌⭕", "rps": "✊✋✌️", "dice": "🎲"}
+    lines = [f"{t['sc_title']}", f"{a['display_name']}  🆚  {b['display_name']}", ""]
+    for kind in ("xo", "rps", "dice"):
+        if kind in per:
+            x, y, z = per[kind]
+            tie = "  (" + t["sc_tie"].format(n=_num(lang, z)) + ")" if z else ""
+            lines.append(f"{icons[kind]} {GAME[lang][kind]}: {_num(lang, x)} — {_num(lang, y)}{tie}")
+    lines += ["", f"🏁 {t['sc_total']}: {a['display_name']} {_num(lang, ta)} — {_num(lang, tb)} {b['display_name']}"]
+    return "\n".join(lines)
+
+
 def on_callback(db, cq, ctx):
     """همیشه به callback پاسخ می‌دهد (با هشدار کوتاه در صورت حرکت نامعتبر)"""
     parts = (cq.get("data") or "").split(":")
@@ -574,6 +628,8 @@ def on_callback(db, cq, ctx):
             users = _users(db, d)
             effect, note = _play(db, d, u["id"], parts[2], users)
             if effect:
+                if note == "over":
+                    _record(db, d)                    # نتیجه‌ی تمام‌شده برای جدول امتیاز (دقیقاً یک بار؛ بعدش بازی بسته است)
                 _save(db, d)
             elif note in D["fa"]:
                 judge = _other(d, d["state"].get("turn", u["id"])) if d["kind"] == "tod" else None

@@ -33,7 +33,7 @@ G = {
                       "🧠 مسابقه: /quiz /riddle /movie\n🎮 بازی دونفره: /tod (جرئت یا حقیقت) /xo (دوز) /rps (سنگ‌کاغذ‌قیچی) /dice (تاس)\n✨ سرگرمی: /challenge /love /dateidea\n"
                       "/poll سؤال | گزینه۱ | گزینه۲ — نظرسنجی\n\nبعضی دستورها دسته می‌پذیرن؛ مثلاً /question deep یا /quiz iran\n\n"
                       "برای وصل‌کردن گروه به فضای Elysium: /link"),
-        "help_member": ("\n\n🌌 ویژه‌ی اعضای فضا:\n/days — روزشمار\n/couple — وضعیت فضا\n/reason — یکی از دلیل‌های شیشه\n/memory — یه خاطره\n/song — یه آهنگ\n"
+        "help_member": ("\n\n🌌 ویژه‌ی اعضای فضا:\n/days — روزشمار\n/couple — وضعیت فضا\n/score — امتیاز بازی‌ها\n/reason — یکی از دلیل‌های شیشه\n/memory — یه خاطره\n/song — یه آهنگ\n"
                         "/ask سؤال — پرسیدن از هوش مصنوعی\n/daily — پیام صبحگاهی روشن/خاموش\n/lang — زبان گروه\n/unlink — قطع اتصال"),
         "link_ok": "✅ گروه به فضای «{space}» وصل شد.\nدستورها: /help — پیام صبحگاهی: /daily — قطع اتصال: /unlink",
         "link_already": "این گروه همین الان به فضای «{space}» وصله.",
@@ -67,7 +67,7 @@ G = {
                       "🧠 Contests: /quiz /riddle /movie\n🎮 Two-player games: /tod (truth or dare) /xo (tic-tac-toe) /rps (rock-paper-scissors) /dice (dice)\n✨ Fun: /challenge /love /dateidea\n"
                       "/poll question | option1 | option2 — a poll\n\nSome commands take a category, e.g. /question deep or /quiz iran\n\n"
                       "To connect this group to your Elysium space: /link"),
-        "help_member": ("\n\n🌌 For space members:\n/days — counters\n/couple — space status\n/reason — one of the jar's reasons\n/memory — a memory\n/song — a song\n"
+        "help_member": ("\n\n🌌 For space members:\n/days — counters\n/couple — space status\n/score — games scoreboard\n/reason — one of the jar's reasons\n/memory — a memory\n/song — a song\n"
                         "/ask question — ask the AI\n/daily — morning message on/off\n/lang — group language\n/unlink — disconnect"),
         "link_ok": "✅ This group is now connected to “{space}”.\nCommands: /help — morning message: /daily — disconnect: /unlink",
         "link_already": "This group is already connected to “{space}”.",
@@ -368,6 +368,12 @@ def cmd_days(ctx, arg):
     _raw(ctx, counters_text(ctx["db"], u, sp) if services.sorted_events(ctx["db"], sp, u["tz"]) else gt(ctx["lang"], "days_empty"))
 
 
+def cmd_score(ctx, arg):
+    if not _need_member(ctx):
+        return
+    _raw(ctx, duel.score_text(ctx["db"], ctx["space_id"], ctx["lang"]))
+
+
 def cmd_couple(ctx, arg):
     if not _need_member(ctx):
         return
@@ -441,10 +447,10 @@ def cmd_dice(ctx, arg):
 
 FUN_CMDS = {"/question": "question", "/wyr": "wyr", "/truth": "truth", "/dare": "dare", "/dateidea": "dateidea", "/love": "love", "/never": "never",
             "/mlt": "mlt", "/quiz": "quiz", "/riddle": "riddle", "/movie": "movie", "/challenge": "challenge", "/xo": "xo", "/rps": "rps", "/tod": "tod", "/jod": "tod"}
-PRIVATE_CMDS = set(FUN_CMDS) | {"/game", "/dice", "/poll", "/ask", "/days", "/couple"}
+PRIVATE_CMDS = set(FUN_CMDS) | {"/game", "/dice", "/poll", "/ask", "/days", "/couple", "/score"}
 CMDS = {"/start": cmd_start, "/help": cmd_help, "/link": cmd_link, "/unlink": cmd_unlink, "/daily": cmd_daily, "/lang": cmd_lang, "/days": cmd_days,
         "/couple": cmd_couple, "/reason": cmd_reason, "/memory": cmd_memory, "/song": cmd_song, "/ask": cmd_ask, "/poll": cmd_poll, "/dice": cmd_dice,
-        "/game": lambda ctx, arg: send_game_panel(ctx)}
+        "/score": cmd_score, "/game": lambda ctx, arg: send_game_panel(ctx)}
 
 
 def parse_command(text):

@@ -1056,6 +1056,44 @@ class T(unittest.TestCase):
             got = {fun.pick("truth", lang) for _ in range(12)}
             self.assertGreaterEqual(len(got), 8)
 
+    def test_game_scoreboard_and_backup_verify_and_errlog(self):
+        Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
+        self.pair("sca", "scb")
+        sql("UPDATE users SET tg_chat_id=9701 WHERE username='sca_u'"); sql("UPDATE users SET tg_chat_id=9702 WHERE username='scb_u'")
+        sent = lambda m="sendMessage": [o[1] for o in nt.OUTBOX if o[0] == m]
+        cb = lambda data, frm: {"update_id": self._bump(), "callback_query": {"id": "c", "from": {"id": frm, "first_name": "x"},
+                                 "message": {"chat": {"id": frm, "type": "private"}, "message_id": 5}, "data": data}}
+        nt.OUTBOX.clear(); self._tg(self._msg(9701, "/score"))
+        self.assertIn("هنوز هیچ بازی", sent()[-1]["text"])                         # هنوز بازی تمام‌شده‌ای نیست
+        nt.OUTBOX.clear(); self._tg(self._msg(9701, "/xo"))
+        did = [m for m in sent() if m.get("chat_id") == 9702][0]["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
+        self._tg(cb(f"dd:{did}:j", 9702))
+        for who, cell in ((9701, 0), (9702, 3), (9701, 1), (9702, 4), (9701, 2)):
+            self._tg(cb(f"dd:{did}:{cell}", who))                                  # الف برنده
+        self._tg(cb(f"dd:{did}:5", 9702)); self._tg(cb(f"dd:{did}:2", 9701))       # کلیک روی بازی تمام‌شده چیزی اضافه نمی‌کند
+        c = connect(); n = c.execute("SELECT COUNT(*) c FROM game_results").fetchone()["c"]
+        win = c.execute("SELECT winner FROM game_results ORDER BY id DESC LIMIT 1").fetchone()["winner"]
+        uid = c.execute("SELECT id FROM users WHERE username='sca_u'").fetchone()["id"]; c.close()
+        self.assertEqual(win, uid)
+        nt.OUTBOX.clear(); self._tg(self._msg(9702, "/score")); txt = sent()[-1]["text"]
+        self.assertIn("دوز: ۱ — ۰", txt); self.assertIn("مجموع", txt)
+        # بکاپ: ساخته می‌شود و بازیابی‌اش تأیید می‌شود؛ فایل خراب رد می‌شود
+        from elysium import ops, errlog
+        path = ops.backup_now(); bad = path.with_name("elysium-19990101-000000.db.gz"); bad.write_bytes(b"not a database")
+        try:
+            good, info = ops.verify_backup(path); self.assertTrue(good, info)
+            self.assertFalse(ops.verify_backup(bad)[0])
+        finally:                                                                       # فایل‌های این تست نباید روی تست‌های دیگر اثر بگذارند
+            bad.unlink(missing_ok=True); path.unlink(missing_ok=True)
+        # لاگ خطا: فقط نوع خطا و محل ثبت می‌شود
+        import logging
+        try:
+            raise ValueError("boom-test")
+        except ValueError:
+            logging.getLogger("elysium.test").exception("simulated")
+        rec = errlog.recent(5)[0]
+        self.assertEqual((rec["msg"], rec["exc"]), ("simulated", "ValueError: boom-test")); self.assertIn("test_api.py", rec["where"])
+
     def test_duel_two_player(self):
         Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
         self.pair("dua", "dub")
