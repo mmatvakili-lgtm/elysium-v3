@@ -1094,6 +1094,54 @@ class T(unittest.TestCase):
         rec = errlog.recent(5)[0]
         self.assertEqual((rec["msg"], rec["exc"]), ("simulated", "ValueError: boom-test")); self.assertIn("test_api.py", rec["where"])
 
+    def test_duel_turn_reminder(self):
+        from elysium import duel
+        Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
+        self.pair("rma", "rmb")
+        sql("UPDATE users SET tg_chat_id=9801 WHERE username='rma_u'"); sql("UPDATE users SET tg_chat_id=9802 WHERE username='rmb_u'")
+        sent = lambda: [o[1] for o in nt.OUTBOX if o[0] == "sendMessage"]
+        cb = lambda data, frm: {"update_id": self._bump(), "callback_query": {"id": "c", "from": {"id": frm, "first_name": "x"},
+                                 "message": {"chat": {"id": frm, "type": "private"}, "message_id": 5}, "data": data}}
+        nt.OUTBOX.clear(); self._tg(self._msg(9801, "/xo"))
+        did = [m for m in sent() if m.get("chat_id") == 9802][0]["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
+        self._tg(cb(f"dd:{did}:j", 9802))
+        age = lambda minutes: sql("UPDATE duels SET updated_at=? WHERE id=?", util.iso(util.now() - timedelta(minutes=minutes)), int(did))
+        run = lambda: (nt.OUTBOX.clear(), duel.remind_stale(c := connect()), c.close())[1]
+        old_quiet = duel._quiet; duel._quiet = lambda tz: False
+        try:
+            self.assertEqual(run(), 0)                                  # تازه است؛ هنوز زود است
+            age(20); nt.OUTBOX.clear(); n = run()
+            self.assertEqual(n, 1); m = [x for x in sent() if x.get("chat_id") == 9801]
+            self.assertEqual(len(m), 1); self.assertIn("منتظر", m[0]["text"])        # فقط نوبت‌دار (الف) خبردار می‌شود
+            self.assertEqual(run(), 0)                                  # برای همین توقف دوباره نمی‌فرستد
+            self._tg(cb(f"dd:{did}:0", 9801)); age(25)                  # حرکت کرد؛ حالا نوبت ب و توقف تازه
+            nt.OUTBOX.clear(); self.assertEqual(run(), 1); self.assertTrue([x for x in sent() if x.get("chat_id") == 9802])
+            age(60 * 5); self.assertEqual(run(), 0)                     # خیلی قدیمی: رها شده، مزاحمت نمی‌کنیم
+            duel._quiet = lambda tz: True; age(30); self.assertEqual(run(), 0)   # شب: ساکت
+        finally:
+            duel._quiet = old_quiet
+
+    def test_duel_turn_reminder_group(self):
+        from elysium import duel
+        Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
+        self.pair("rga", "rgb")
+        sql("UPDATE users SET tg_chat_id=9811 WHERE username='rga_u'"); sql("UPDATE users SET tg_chat_id=9812 WHERE username='rgb_u'")
+        gid = -100888
+        sql("INSERT OR IGNORE INTO tg_groups(chat_id,space_id,title,lang,linked_by,created_at) SELECT ?,space_id,'G','fa',id,? FROM users WHERE username='rga_u'", gid, util.iso())
+        sent = lambda: [o[1] for o in nt.OUTBOX if o[0] == "sendMessage"]
+        nt.OUTBOX.clear(); self._tg(self._gmsg(gid, 9811, "/tod"))
+        did = sent()[-1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[1]
+        self._tg({"update_id": self._bump(), "callback_query": {"id": "c", "from": {"id": 9812, "first_name": "x"},
+                  "message": {"chat": {"id": gid, "type": "supergroup"}, "message_id": 5}, "data": f"dd:{did}:j"}})
+        sql("UPDATE duels SET updated_at=? WHERE id=?", util.iso(util.now() - timedelta(minutes=20)), int(did))
+        old_quiet = duel._quiet; duel._quiet = lambda tz: False
+        try:
+            nt.OUTBOX.clear(); c = connect(); n = duel.remind_stale(c); c.close()
+            self.assertEqual(n, 1); m = sent()[-1]
+            self.assertEqual(m["chat_id"], gid); self.assertEqual(m["parse_mode"], "HTML"); self.assertIn("tg://user?id=9811", m["text"])   # نیکِ نوبت‌دار
+        finally:
+            duel._quiet = old_quiet
+
     def test_duel_two_player(self):
         Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
         self.pair("dua", "dub")

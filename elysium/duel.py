@@ -17,6 +17,9 @@ import random
 from . import notify as nt
 from .bot_games import BEATS, RPS, SYM, winner
 from . import fun
+from datetime import timedelta
+
+from . import util
 from .db import tx
 from .util import iso
 
@@ -33,6 +36,7 @@ D = {
            "need_space": "برای بازی دونفره اول باید عضو فضای مشترک باشی و تلگرامت به ربات وصل باشد.",
            "no_partner": "همراهت هنوز به فضا نپیوسته. بعد از پیوستنش دوباره امتحان کن.",
            "no_tg": "همراهت هنوز تلگرامش را به ربات وصل نکرده؛ بدون آن نمی‌تواند به بازی بپیوندد. از او بخواه ربات را باز کند و حسابش را وصل کند.",
+           "nudge": "⏰ {who}، حریفت منتظر حرکتِ توست ({game})", "nudge_g": "⏰ {who}، منتظر حرکتِ تو هستیم ({game}) 👆",
            "your_turn": "🔔 نوبت توست ({game})", "over": "🏁 {game} تمام شد.",
            "fmt_ask": "چند راند بازی کنیم؟ (فقط {who} انتخاب می‌کند)", "fmt_wait": "⏳ منتظر انتخاب تعداد راند توسط {who}…", "fmt_ask_me": "چند راند بازی کنیم؟",
            "fmt1": "۱️⃣ تک‌راند", "fmt3": "🏅 بهترین از ۳", "fmt5": "🏅 بهترین از ۵", "fmt7": "🏆 بهترین از ۷",
@@ -61,6 +65,7 @@ D = {
            "need_space": "To play two-player games you need to be in the shared space and have Telegram linked to the bot.",
            "no_partner": "Your partner hasn't joined the space yet. Try again once they do.",
            "no_tg": "Your partner hasn't linked Telegram to the bot yet, so they can't join. Ask them to open the bot and link their account.",
+           "nudge": "⏰ {who}, your partner is waiting for your move ({game})", "nudge_g": "⏰ {who}, we're waiting for your move ({game}) 👆",
            "your_turn": "🔔 Your turn ({game})", "over": "🏁 {game} is over.",
            "fmt_ask": "How many rounds? (only {who} chooses)", "fmt_wait": "⏳ Waiting for {who} to choose the rounds…", "fmt_ask_me": "How many rounds?",
            "fmt1": "1️⃣ Single round", "fmt3": "🏅 Best of 3", "fmt5": "🏅 Best of 5", "fmt7": "🏆 Best of 7",
@@ -371,6 +376,60 @@ def _ping(db, d, uid, key):
     users = _users(db, d)
     lang = users.get(uid, {}).get("lang", "fa")
     nt.send_text(d["msgs"][str(uid)][0], D[lang][key].format(game=GAME[lang][d["kind"]]))
+
+
+def _waiting_on(d):
+    """چه کسی باید حرکت کند (فهرست شناسه‌ها)"""
+    st, kind = d["state"], d["kind"]
+    if kind == "tod":
+        return [st["turn"]] if st["step"] == "pick" else [_other(d, st["turn"])]
+    if kind == "xo":
+        return [_xo_turn(d)]
+    if st.get("best") is None:
+        return [d["p1"]]
+    key = "picks" if kind == "rps" else "rolls"
+    return [u for u in (d["p1"], d["p2"]) if str(u) not in st.get(key, {})]
+
+
+def _quiet(tz):
+    """شب (۰ تا ۷ به وقت خود کاربر): یادآوری نمی‌فرستیم"""
+    try:
+        return 0 <= util.now().astimezone(util.zone(tz)).hour < 7
+    except Exception:
+        return False
+
+
+def remind_stale(db, after_min=10, until_h=3):
+    """بازی‌های دو نفره‌ای که بیش از چند دقیقه معطل مانده‌اند: یک یادآوری برای کسی که باید حرکت کند (برای هر توقف فقط یک بار)"""
+    lo = iso(util.now() - timedelta(hours=until_h)); hi = iso(util.now() - timedelta(minutes=after_min))
+    ids = [r["id"] for r in db.execute("SELECT id FROM duels WHERE status='playing' AND updated_at<? AND updated_at>? ORDER BY id LIMIT 50", (hi, lo))]
+    sent = 0
+    for did in ids:
+        with tx(db):
+            d = _get(db, did)
+            ts = (db.execute("SELECT updated_at FROM duels WHERE id=?", (did,)).fetchone() or {"updated_at": None})["updated_at"]
+            if not d or d["status"] != "playing" or d["state"].get("rem") == ts:
+                continue
+            d["state"]["rem"] = ts                                    # علامت «یادآوری شد»؛ updated_at عوض نمی‌شود تا زمان بازی دست نخورد
+            db.execute("UPDATE duels SET state=? WHERE id=? AND updated_at=?", (json.dumps(d["state"], ensure_ascii=False), did, ts))
+        users = _users(db, d)
+        late = [u for u in _waiting_on(d) if u in users]
+        tzs = {r["id"]: r["tz"] for r in db.execute("SELECT id, tz FROM users WHERE id IN (%s)" % ",".join("?" * len(late)), late)} if late else {}
+        late = [u for u in late if not _quiet(tzs.get(u))]
+        if not late:
+            continue
+        if _shared(d):
+            lang = d["state"].get("lang", "fa")
+            who = " ".join(_who(users, u, True) for u in late)
+            _send(d["state"]["chat"], D[lang]["nudge_g"].format(who=who, game=GAME[lang][d["kind"]]), None, True)
+            sent += 1
+        else:
+            for u in late:
+                if str(u) in d["msgs"]:
+                    lang = users[u]["lang"]
+                    nt.send_text(d["msgs"][str(u)][0], D[lang]["nudge"].format(who=users[u]["name"], game=GAME[lang][d["kind"]]))
+                    sent += 1
+    return sent
 
 
 def _toast(cq, text):
