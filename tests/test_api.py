@@ -583,6 +583,67 @@ class T(unittest.TestCase):
         finally:
             Config.GEMINI_API_KEY = old_key; reset()
 
+    def test_cycle_variable_lengths(self):
+        from datetime import date
+        from elysium import cycle
+        st = {"avg_cycle": 28, "avg_period": 5, "show_fertile": True}
+        def hist(seq):
+            ps, d = [], date(2026, 1, 1)
+            for n in seq:
+                ps.append({"id": len(ps) + 1, "start": d, "end": d + timedelta(days=4)}); d += timedelta(days=n)
+            ps.append({"id": 99, "start": d, "end": None}); return ps, d
+        self.assertTrue(cycle.is_variable([35, 26, 35, 26])); self.assertTrue(cycle.is_variable([30, 26, 35, 28, 33, 26]))
+        self.assertFalse(cycle.is_variable([28, 29, 29])); self.assertFalse(cycle.is_variable([28, 28, 29, 28, 27])); self.assertFalse(cycle.is_variable([26, 35]))
+        ps, last = hist([35, 26, 35, 26, 35, 26])
+        at = lambda elapsed: cycle.compute(ps, last + timedelta(days=elapsed - 1), st)
+        s = at(10)
+        self.assertTrue(s["variable"]); self.assertEqual(s["confidence"], "low")
+        self.assertLessEqual(s["range"][0], 27); self.assertGreaterEqual(s["range"][1], 35)         # بازه هر دو الگو را پوشش می‌دهد، نه یک میانگین ۳۰ روزه
+        self.assertNotEqual((s["range"][0], s["range"][1]), (30, 30))
+        s27 = at(28)                                                                                  # تا روز ۲۸ نیامده: چرخه‌ی ۲۶ روزه حذف می‌شود
+        self.assertEqual((s27["cycle_len"], s27["late"]), (35, 0)); self.assertGreaterEqual(s27["range"][0], 28)
+        self.assertGreater(s27["days_to_next"], 0)
+        s40 = at(40)                                                                                  # از همه‌ی چرخه‌های ثبت‌شده طولانی‌تر شده
+        self.assertTrue(s40["beyond"]); self.assertGreaterEqual(s40["late"], 1)
+        w = lambda p: (util.parse_date(p["to"]) - util.parse_date(p["from"])).days
+        p0 = at(1)["predictions"]; self.assertGreater(w(p0[5]), w(p0[0]))                            # عدم‌قطعیت چرخه‌های دورتر بیشتر است
+        f = at(1)["fertile"][0]; self.assertGreater((util.parse_date(f["to"]) - util.parse_date(f["from"])).days, 9)   # پنجره‌ی باروری عمداً پهن
+        self.assertIn("variable", cycle.hints(ps, s, cycle.stats(ps, 28, 5)))
+        # چرخه‌ی منظم دقیقاً مثل قبل می‌ماند
+        reg, rl = hist([28, 28, 29, 28, 27, 28]); r = cycle.compute(reg, rl + timedelta(days=9), st)
+        self.assertEqual((r["variable"], r["cycle_len"], r["spread"], r["confidence"]), (False, 28, 1, "high"))
+
+    def test_cycle_reminders_variable(self):
+        from datetime import datetime
+        from unittest import mock
+        from elysium import cycle
+        A, B = self.pair("cyva", "cyvb")
+        sql("UPDATE users SET tg_chat_id=131 WHERE username='cyva_u'"); sql("UPDATE users SET tg_chat_id=232 WHERE username='cyvb_u'")
+        now = datetime(2026, 10, 10, 12, 0, tzinfo=util.UTC); today = now.date()
+        A.req("put", "/api/cycle/settings", json={"enabled": True, "share_level": 1, "remind_partner": True, "remind_days": 2})
+        keys = lambda: sorted((o[1]["chat_id"], o[1]["key"]) for o in nt.OUTBOX if o[0] == "notify")
+        def setup(elapsed):                       # تاریخچه‌ی ۳۵/۲۶ و آخرین پریود elapsed روز قبل
+            sql("DELETE FROM cycle_periods"); sql("DELETE FROM cycle_notified")
+            d = today - timedelta(days=elapsed) - timedelta(days=sum([35, 26, 35, 26, 35, 26]))
+            for n in [35, 26, 35, 26, 35, 26, None]:
+                sql("INSERT INTO cycle_periods(user_id,start_day,end_day,created_at) SELECT id,?,?,? FROM users WHERE username='cyva_u'",
+                    d.isoformat(), (d + timedelta(days=4)).isoformat() if n else None, util.iso())
+                d += timedelta(days=n or 0)
+        with mock.patch.object(util, "local_now", lambda tz: now), self.app.app_context():
+            pick = None
+            for el in range(15, 40):               # روزی که ابتدای بازه دقیقاً ۲ روز دیگر است
+                setup(el)
+                s = cycle.compute(cycle.load_periods(get_db(), get_db().execute("SELECT id FROM users WHERE username='cyva_u'").fetchone()["id"]), today, dict(cycle.DEFAULTS, show_fertile=0))
+                if (util.parse_date(s["window"][0]) - today).days == 2 and s["confidence"] == "low":
+                    pick = el; break
+            self.assertIsNotNone(pick)
+            nt.OUTBOX.clear(); jobs.cycle_reminders(get_db())
+            self.assertEqual(keys(), [(131, "n_cycle_range")])                 # بازه می‌گوید، نه «۲ روز دیگر»؛ همراه هم پیام نادرست نمی‌گیرد
+            self.assertIn("بین", [o[1]["text"] for o in nt.OUTBOX][0])
+            nt.OUTBOX.clear(); jobs.cycle_reminders(get_db()); self.assertEqual(keys(), [])      # یک بار در هر چرخه
+            setup(33); nt.OUTBOX.clear(); jobs.cycle_reminders(get_db())
+            self.assertNotIn((131, "n_cycle_late"), keys())                    # چرخه‌ی ۳۵ روزه «دیرکرد» نیست
+
     def test_cycle_api_flow(self):
         A, B = self.pair("cyfa", "cyfb")
         today = util.local_today("Asia/Tehran")

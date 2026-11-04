@@ -140,7 +140,8 @@ export async function render(el, arg) {
       h("div", { class: "cy-ringwrap" }, root, h("div", { class: "cy-center" }, lbl, h("div", { class: "cy-day" }, num(st.day)), h("div", { class: "cy-sub" }, t("cy_of", { n: num(st.cycle_len) })))),
       h("div", { class: "cy-next" }, nextLabel, nextClock, nextDate),
       h("div", { class: "cy-chips" }, h("span", { class: "chip" }, t("cy_phase_day", { d: num(st.phase_day), n: num(st.phase_len) })),
-        h("span", { class: "chip" }, t("cy_window", { n: num(st.spread) })), st.cycles_learned ? h("span", { class: "chip" }, t("cy_learned", { n: num(st.cycles_learned) })) : null));
+        h("span", { class: "chip" }, t("cy_window", { n: num(st.spread) })), st.variable ? h("span", { class: "chip" }, t("cy_range", { a: num(st.range[0]), b: num(st.range[1]) })) : null,
+        h("span", { class: "chip" }, t("cy_conf_" + (st.confidence || "learning"))), st.cycles_learned ? h("span", { class: "chip" }, t("cy_learned", { n: num(st.cycles_learned) })) : null));
     let rolled = false;
     const tick = () => {
       const now = nowIn(tz), left = diffDays(st.next_start, now.iso);

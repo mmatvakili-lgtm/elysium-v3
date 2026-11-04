@@ -124,8 +124,14 @@ def cycle_reminders(db):
         if not state["has_data"] or state["stale"]:
             continue
         d, ref = state["days_to_next"], state["next_start"]
+        wide = state.get("variable") and state["confidence"] == "low" and not state.get("beyond") and state["range"][1] - state["range"][0] > 6
         if u["remind_self"]:
-            if 1 <= d <= u["remind_days"] and _once(db, u["id"], "soon", ref):
+            if wide:                              # چرخه‌ی خیلی متغیر: به‌جای «روز مشخص» بازه را می‌گوییم (یک بار در هر چرخه)
+                lo = (util.parse_date(state["window"][0]) - today).days
+                hi = (util.parse_date(state["window"][1]) - today).days
+                if 1 <= lo <= u["remind_days"] and _once(db, u["id"], "range", state["last_start"]):
+                    n += notify(u, "n_cycle_range", a=lo, b=hi)
+            elif 1 <= d <= u["remind_days"] and _once(db, u["id"], "soon", ref):
                 n += notify(u, "n_cycle_soon", days=d)
             elif d == 0 and _once(db, u["id"], "today", ref):
                 n += notify(u, "n_cycle_today")
@@ -136,9 +142,9 @@ def cycle_reminders(db):
             n += notify(u, "n_cycle_log")
         partner = db.execute("SELECT * FROM users WHERE space_id=? AND id!=?", (u["space_id"], u["id"])).fetchone() if u["space_id"] else None
         if partner and u["share_level"] >= 1 and u["remind_partner"] and cycle.load_settings(db, partner["id"])["watch_partner"]:
-            if 1 <= d <= u["remind_days"] and _once(db, u["id"], "p_soon", ref):
+            if not wide and 1 <= d <= u["remind_days"] and _once(db, u["id"], "p_soon", ref):
                 n += notify(partner, "n_cycle_soon_partner", name=u["display_name"], days=d)
-            if state["pms"] and u["remind_days"] < d <= 5 and _once(db, u["id"], "p_pms", ref):      # قبل از پیام «پریود نزدیک است»، نه هم‌زمان با آن
+            if state["pms"] and u["remind_days"] < d <= 5 and _once(db, u["id"], "p_pms", state["last_start"] if state.get("variable") else ref):      # قبل از پیام «پریود نزدیک است»، نه هم‌زمان با آن
                 n += notify(partner, "n_cycle_pms_partner", name=u["display_name"])
     return n
 
