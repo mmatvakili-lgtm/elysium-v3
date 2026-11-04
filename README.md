@@ -84,6 +84,7 @@ Open <http://localhost:5000>. Do not open `index.html` as a file: the app needs 
 | `TELEGRAM_TOKEN`, `TELEGRAM_BOT_USERNAME` | Optional. Bot token from BotFather and the bot's username without `@`. |
 | `TELEGRAM_WEBHOOK_SECRET`, `ELYSIUM_CRON_SECRET` | Created by `init`. |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Optional AI companion. |
+| `ELYSIUM_AI_TIMEOUT`, `ELYSIUM_AI_MAX_CONCURRENT` | AI call timeout in seconds (default 12) and max simultaneous AI calls (default 2). |
 | `ELYSIUM_DATA_DIR` | Where the database and uploads live (default `./data`). |
 | `ELYSIUM_OPEN_REGISTRATION`, `ELYSIUM_PLATFORM_INVITE` | Set registration to `0` to require a platform invite code. |
 | `ELYSIUM_ALLOWED_ORIGINS` | Needed only when the front end is served from another origin. |

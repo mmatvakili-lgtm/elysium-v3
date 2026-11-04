@@ -50,6 +50,7 @@ CURATED = {
     },
 }
 _LAST = {}
+_RECENT = {}                                   # آخرین پیشنهادهای هوش مصنوعی برای هر (فضا، نوع)؛ برای جلوگیری از تکرار
 
 
 def _history(raw):
@@ -105,13 +106,20 @@ def advisor():
     followup = util.clean(d.get("followup"), 300, multiline=True)
     if ai.available():
         first = ASK[lang][kind] + (("\n" + ("توضیح من: " if lang == "fa" else "My note: ") + note) if note else "")
-        sysp = SYSTEM[lang].format(tone=TONE[lang][tone], ctx=_ctx())
+        sp = one("SELECT * FROM spaces WHERE id=?", (g.user["space_id"],))
+        sysp = ai.with_about(SYSTEM[lang].format(tone=TONE[lang][tone], ctx=_ctx()), sp, lang)
+        recent = _RECENT.setdefault((g.user["space_id"], kind), [])
+        if recent and not followup:
+            sysp += ("\n\nپیشنهادهای اخیرِ قبلی (تکرارشان نکن و چیز تازه بده):\n" if lang == "fa" else "\n\nRecent earlier suggestions (do not repeat them; give something new):\n") \
+                + "\n".join("- " + r[:160].replace("\n", " ") for r in recent)
         if followup:
             hist = [("user", first)] + _history(d.get("history"))
             out = ai._generate(sysp, hist, followup, max_tokens=380)
         else:
             out = ai._generate(sysp, [], first, max_tokens=380)
         if out:
+            if not followup:
+                recent.append(out); del recent[:-3]
             return ok(text=out, source="ai", kind=kind)
     return ok(text=_curated(kind, lang), source="curated", kind=kind)
 

@@ -426,7 +426,7 @@ def cmd_ask(ctx, arg):
     system = ("You are Elysium, a warm assistant in a Telegram group of a couple and their close circle. Answer briefly (max ~6 sentences), clearly and kindly, "
               "in " + ("Persian" if lang == "fa" else "English") + ". Never ask for or reveal passwords, keys or private data.")
     out = ai._generate(system, [], q, max_tokens=600, temperature=0.8)
-    _raw(ctx, out.replace("[ALERT]", "").strip() if out else gt(lang, "ai_fail"))
+    _raw(ctx, out.replace("[ALERT]", "").strip() if out else gt(lang, "ai_busy" if ai.err_code() == "ai_busy" else "ai_fail"))
 
 
 # ---------------------------------------------------------------- نظرسنجی و تاس (برای همه)

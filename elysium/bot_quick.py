@@ -166,13 +166,28 @@ def tip(db, user):
         ask = ("به این دو نفر یک پیشنهاد کوتاه و مشخص برای یک فعالیت عاشقانه‌ی امروز یا همین هفته بده (۲ جمله)." if lang == "fa"
                else "Give this couple one short, concrete suggestion for a romantic activity today or this week (2 sentences).")
         sysp = ("تو دستیار گرم زوج‌ها هستی؛ فارسی و کوتاه جواب بده." if lang == "fa" else "You are a warm couples' assistant; reply briefly.") + f" streak={sp['streak']}"
-        out = ai._generate(sysp, [], ask, max_tokens=160)
+        sysp = ai.with_about(sysp, sp, lang)
+        out = ai.cached(f"tip:{sp['id']}:{util.local_today(sp['tz']).isoformat()}:{lang}", 1800, lambda: ai._generate(sysp, [], ask, max_tokens=160))
     if out:
         return nt.send_text(user["tg_chat_id"], tr(lang, "tip_head") + "\n" + out)
     nt.send_text(user["tg_chat_id"], tr(lang, "tip_ai_fail" if ai.available() else "tip_head") + "\n" + fun.pick("dateidea", lang))
 
 
 # ------------------------------------------------------------------ خلاصه‌ی هفتگی (کار زمان‌بندی)
+def _weekly_ai(sp, stats, week, lang):
+    """یک جمله‌ی گرم و مشخص برای پایان خلاصه‌ی هفتگی؛ فقط اگر فضا همدم هوشمند را روشن کرده باشد و فقط از شمارش‌ها (نه محتوا) ساخته می‌شود.
+    برای هر (فضا، هفته، زبان) یک بار ساخته می‌شود؛ خطا یعنی خلاصه‌ی ساده‌ی قبلی بدون هیچ تغییر."""
+    if not (sp["ai_enabled"] and ai.available()):
+        return ""
+    nums = ", ".join(f"{k}={v}" for k, v in stats.items()) + f", streak={sp['streak']}"
+    sysp = ai.with_about(("تو دستیار گرم یک زوج هستی. فقط یک جمله‌ی کوتاه، صمیمی و مشخص برای پایان خلاصه‌ی هفتگی‌شان بنویس (بدون اعداد خشک، بدون ایموجی بیش از دو تا). "
+                          "چیزی از خودت درباره‌ی محتوای نامه‌ها یا خاطره‌ها نساز؛ فقط به همین شمارش‌ها تکیه کن." if lang == "fa" else
+                          "You are a warm assistant for a couple. Write exactly one short, affectionate, specific sentence to end their weekly summary (no dry numbers, at most two emoji). "
+                          "Don't invent anything about the content of letters or memories; rely only on these counts."), sp, lang)
+    out = ai.cached(f"wk:{sp['id']}:{week}:{lang}", 86400, lambda: ai._generate(sysp, [], "This week's counts: " + nums, max_tokens=90, temperature=0.8))
+    return (out or "").replace("[ALERT]", "").strip()[:240]
+
+
 def weekly_summary(db):
     """خلاصه‌ی هفتگی: هر کاربر یکشنبه از ساعتی که خودش انتخاب کرده (پیش‌فرض ۱۸) می‌گیرد؛ برای هر کاربر و هفته فقط یک بار"""
     n = 0
@@ -191,7 +206,8 @@ def weekly_summary(db):
                 stats = dict(letters=c("letters"), memories=c("memories"), journal=c("journal"), missions=c("mission_done"), dreams=c("dreams"))
             total = sum(stats.values())
             lang = u["lang"] if u["lang"] in ("fa", "en") else "fa"
-            txt = "\n".join([tr(lang, "wk_head", space=sp["name"]), tr(lang, "wk_line", **stats), tr(lang, "wk_streak", n=sp["streak"]), tr(lang, "wk_nice" if total >= 3 else "wk_quiet")])
+            extra = _weekly_ai(sp, stats, week, lang)
+            txt = "\n".join([tr(lang, "wk_head", space=sp["name"]), tr(lang, "wk_line", **stats), tr(lang, "wk_streak", n=sp["streak"]), tr(lang, "wk_nice" if total >= 3 else "wk_quiet")] + ([extra] if extra else []))
             if u["tg_chat_id"] and u["tg_notify"]:
                 nt.send_text(u["tg_chat_id"], txt, nt.site_markup(tr(lang, "open_site")))
             n += 1

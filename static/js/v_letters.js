@@ -104,6 +104,26 @@ function lockedView(el, id, unlockAt, ctx) {
     keyBtn, S.space.keys < 1 ? h("p", { class: "hint" }, t("keys_hint")) : null, h("a", { class: "btn ghost", href: "#/letters" }, t("back"))));
 }
 
+// «بهتر کن»: پیش‌نویس را (فقط با زدن همین دکمه) برای بازنویسی می‌فرستد و نتیجه را پیش‌نمایش می‌دهد؛ تا کاربر «جایگزین کن» نزند متن او عوض نمی‌شود
+function polishSheet(body) {
+  const text = body.value.trim();
+  if (text.length < 10) { toast(t("polish_short_err")); return; }
+  let mode = "warm", busy = false, seq = 0;
+  const out = h("div", { class: "lt-body", style: { "white-space": "pre-wrap", "min-block-size": "90px" } });
+  const useBtn = h("button", { class: "btn", type: "button", disabled: true, onclick: () => { body.value = out.textContent; s.close(); toast(t("polish_done")); } }, t("polish_use"));
+  const seg = h("div", { class: "seg", role: "tablist" }, ["warm", "short", "poetic", "clear"].map((k) => h("button", { type: "button", role: "tab", "aria-selected": String(k === mode),
+    onclick: (e) => { mode = k; seg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", String(b === e.currentTarget))); run(); } }, t("polish_" + k))));
+  async function run() {
+    const my = ++seq; useBtn.disabled = true; out.textContent = t("polish_wait"); busy = true;
+    try { const r = await api.post("/api/ai/polish", { text, mode }); if (my !== seq) return; out.textContent = r.text; useBtn.disabled = false; }
+    catch (e) { if (my === seq) out.textContent = errMsg(e.code, e.data); }
+    finally { if (my === seq) busy = false; }
+  }
+  const s = sheet(t("polish_title"), h("div", { class: "stack" }, seg, out, h("p", { class: "muted small" }, t("polish_privacy")),
+    h("div", { class: "actions" }, useBtn, h("button", { class: "btn ghost", type: "button", onclick: () => s.close() }, t("cancel")))));
+  run();
+}
+
 async function compose(el, editId, ctx) {
   let l = null;
   if (editId) l = (await api.get("/api/letters/" + editId)).letter;
@@ -130,7 +150,8 @@ async function compose(el, editId, ctx) {
     h("div", { class: "row spread wrap" }, h("a", { class: "btn ghost small", href: "#/letters" }, icon("back"), t("back")),
       editId ? null : h("div", { class: "seg", role: "tablist" }, h("button", { type: "button", role: "tab", "aria-selected": "true" }, t("pg_mode_normal")), h("button", { type: "button", role: "tab", "aria-selected": "false", onclick: () => ctx.go("pigeon/new") }, t("pg_mode_pigeon")))),
     h("h2", null, editId ? t("edit_letter") : t("write_letter")),
-    h("div", { class: "field" }, h("label", null, t("title")), title), h("div", { class: "field" }, h("label", null, t("letter")), body),
+    h("div", { class: "field" }, h("label", null, t("title")), title), h("div", { class: "field" }, h("label", null, t("letter")), body,
+      S.config?.ai_available ? h("div", { class: "row wrap", style: { "margin-block-start": "8px" } }, h("button", { type: "button", class: "btn ghost small", onclick: () => polishSheet(body) }, icon("sparkle"), t("polish_btn"))) : null),
     h("label", { class: "switch" }, h("span", null, t("make_capsule")), capsule), capBox,
     l?.pigeon ? h("p", { class: "pg-risk" }, "🕊 ", t("pg_cancel_hint")) : h("div", { class: "field" }, h("label", null, t("delivery")), delivery), l?.pigeon ? null : schedBox,
     editId ? h("label", { class: "switch" }, h("span", null, t("renotify")), renotify) : null,
