@@ -430,7 +430,7 @@ def companion(db, user, sp, text):
         "SELECT role,text FROM ai_history WHERE user_id=? ORDER BY id DESC LIMIT 6", (user["id"],)).fetchall())]
     out, alert = ai.reply(user, sp, text, counters_text(db, user, sp), hist)
     if out is None:
-        return say(user, "ai_fail")
+        return say(user, ai.err_code())
     for role, t in (("user", text[:1500]), ("model", out[:1500])):
         db.execute("INSERT INTO ai_history(user_id,role,text,created_at) VALUES(?,?,?,?)", (user["id"], role, t, util.iso()))
     nt.send_text(user["tg_chat_id"], out or tr(user["lang"], "ai_fail"))

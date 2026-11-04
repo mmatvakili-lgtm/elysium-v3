@@ -30,10 +30,15 @@ def is_online(u):
     return bool(seen and (util.now() - seen).total_seconds() < 45)
 
 
+def _about(sp):
+    from . import ai
+    return ai.about_of(sp)
+
+
 def space_public(sp):
     return {"id": sp["id"], "name": sp["name"], "started_on": sp["started_on"], "calendar": sp["calendar"],
             "tz": sp["tz"], "ai_enabled": bool(sp["ai_enabled"]), "streak": sp["streak"],
-            "best_streak": sp["best_streak"], "keys": sp["keys"]}
+            "best_streak": sp["best_streak"], "keys": sp["keys"], "about": _about(sp)}
 
 
 def members(db, space_id):

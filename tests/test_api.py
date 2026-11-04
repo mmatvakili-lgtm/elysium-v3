@@ -510,6 +510,79 @@ class T(unittest.TestCase):
         r = c.put("/api/cycle/settings", {"enabled": True, **kw}) if hasattr(c, "put") else None
         return r
 
+    def test_ai_stability_profile_polish(self):
+        import time
+        from unittest import mock
+        from elysium import ai, bot_quick
+        class R:
+            def __init__(s, status=200, text="پاسخ آزمایشی"): s.status_code, s._t = status, text
+            def json(s): return {"candidates": [{"content": {"parts": [{"text": s._t}]}}]}
+        sent = []
+        def fake(status=200, text="پاسخ آزمایشی"):
+            def post(url, **kw):
+                sent.append(kw["json"]["system_instruction"]["parts"][0]["text"] + "\n§USER§" + kw["json"]["contents"][-1]["parts"][0]["text"]); return R(status, text)
+            return post
+        reset = lambda: (ai._state.update(cool_until=0.0, fails=0, last=None), ai._cache.clear(), sent.clear())
+        old_key = Config.GEMINI_API_KEY; Config.GEMINI_API_KEY = "test-key"
+        try:
+            # ۱) سهمیه‌ی تمام‌شده → استراحت: تماس بعدی اصلاً به شبکه نمی‌رود و پیام «مشغول» می‌دهد
+            reset()
+            with mock.patch.object(ai.requests, "post", side_effect=fake(429)) as m:
+                self.assertIsNone(ai._generate("s", [], "hi")); self.assertEqual(ai.err_code(), "ai_fail")
+                self.assertIsNone(ai._generate("s", [], "hi")); self.assertEqual(ai.err_code(), "ai_busy"); self.assertEqual(m.call_count, 1)
+            reset()
+            # ۲) همه‌ی جایگاه‌ها پر: منتظر نمی‌ماند
+            held = [ai._gate.acquire() for _ in range(Config.AI_MAX_CONCURRENT)]
+            old_wait = ai.QUEUE_WAIT; ai.QUEUE_WAIT = 0.05
+            try:
+                t0 = time.time(); self.assertIsNone(ai._generate("s", [], "hi")); self.assertLess(time.time() - t0, 1); self.assertEqual(ai.err_code(), "ai_busy")
+            finally:
+                ai.QUEUE_WAIT = old_wait
+                for _ in held: ai._gate.release()
+            reset()
+            with mock.patch.object(ai.requests, "post", side_effect=fake()):
+                self.assertEqual(ai._generate("s", [], "hi"), "پاسخ آزمایشی"); self.assertEqual(ai._state["fails"], 0)
+            # ۳) «درباره‌ی ما»: ذخیره، پاک‌سازی، و استفاده در پرامپت (نه در گروه)
+            A, B = self.pair("aia", "aib")
+            r = A.patch("/api/space", {"about": {"likes": "قهوه‌ی ترک  ", "avoid": "جاهای شلوغ", "evil": "x", "notes": "n" * 500}})
+            self.assertEqual(r.status_code, 200); ab = r.json["space"]["about"]
+            self.assertEqual((ab["likes"], ab["avoid"], len(ab["notes"]), "evil" in ab), ("قهوه‌ی ترک", "جاهای شلوغ", 300, False))
+            self.assertEqual(B.get("/api/me").json["space"]["about"]["likes"], "قهوه‌ی ترک")            # همراه هم می‌بیند
+            self.assertEqual(A.patch("/api/space", {"about": "bad"}).json["space"]["about"]["likes"], "قهوه‌ی ترک")   # ورودی نامعتبر نادیده گرفته می‌شود
+            reset()
+            with mock.patch.object(ai.requests, "post", side_effect=fake()):
+                self.assertEqual(A.post("/api/advisor", {"kind": "date"}).json["source"], "ai")
+                self.assertIn("قهوه‌ی ترک", sent[0]); self.assertIn("جاهای شلوغ", sent[0])
+                # ۴) ضدتکرار: پیشنهاد قبلی در پرامپت بعدی می‌آید
+                A.post("/api/advisor", {"kind": "date"}); self.assertIn("پیشنهادهای اخیرِ قبلی", sent[1]); self.assertIn("پاسخ آزمایشی", sent[1])
+            # ۵) «بهتر کن»: فقط متن نامه می‌رود، نه پروفایل و رویدادها؛ نامعتبر و پرتکرار محدود می‌شود
+            reset()
+            with mock.patch.object(ai.requests, "post", side_effect=fake(text="«نسخه‌ی بهتر»")):
+                r = A.post("/api/ai/polish", {"text": "دلم برایت تنگ شده و می‌خواهم زودتر ببینمت", "mode": "poetic"})
+                self.assertEqual((r.status_code, r.json["text"], r.json["mode"]), (200, "نسخه‌ی بهتر", "poetic"))      # گیومه‌ی دور متن حذف می‌شود
+                self.assertNotIn("قهوه‌ی ترک", sent[-1]); self.assertIn("ویراستار", sent[-1]); self.assertIn("دلم برایت", sent[-1])
+                self.assertEqual(A.post("/api/ai/polish", {"text": "کوتاه"}).status_code, 400)
+                self.assertEqual(A.post("/api/ai/polish", {"text": "x" * 20, "mode": "evil"}).json["mode"], "warm")
+            Config.GEMINI_API_KEY = ""
+            self.assertEqual(A.post("/api/ai/polish", {"text": "x" * 20}).status_code, 503)
+            Config.GEMINI_API_KEY = "test-key"
+            # ۶) پیشنهاد ربات: کش (یک تماس برای دو درخواست) و استفاده از پروفایل
+            reset(); c = connect()
+            u = c.execute("SELECT * FROM users WHERE username='aia_u'").fetchone(); sql("UPDATE users SET tg_chat_id=9951 WHERE username='aia_u'")
+            u = c.execute("SELECT * FROM users WHERE username='aia_u'").fetchone()
+            with mock.patch.object(ai.requests, "post", side_effect=fake()) as m:
+                bot_quick.tip(c, u); bot_quick.tip(c, u); self.assertEqual(m.call_count, 1); self.assertIn("قهوه‌ی ترک", sent[0])
+            # ۷) خلاصه‌ی هفتگی هوشمند: فقط اگر همدم هوشمند روشن باشد و فقط از شمارش‌ها
+            reset(); sp = dict(c.execute("SELECT * FROM spaces WHERE id=?", (u["space_id"],)).fetchone())
+            with mock.patch.object(ai.requests, "post", side_effect=fake(text="یک هفته‌ی خوب 💛")) as m:
+                self.assertEqual(bot_quick._weekly_ai(dict(sp, ai_enabled=0), {"letters": 1}, "w1", "fa"), ""); self.assertEqual(m.call_count, 0)
+                self.assertEqual(bot_quick._weekly_ai(dict(sp, ai_enabled=1), {"letters": 1}, "w1", "fa"), "یک هفته‌ی خوب 💛")
+                bot_quick._weekly_ai(dict(sp, ai_enabled=1), {"letters": 1}, "w1", "fa"); self.assertEqual(m.call_count, 1)
+                self.assertIn("letters=1", sent[-1]); self.assertNotIn("body", sent[-1])
+            c.close()
+        finally:
+            Config.GEMINI_API_KEY = old_key; reset()
+
     def test_cycle_variable_lengths(self):
         from datetime import date
         from elysium import cycle

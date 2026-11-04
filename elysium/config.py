@@ -44,6 +44,9 @@ class Config:
 
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
     GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-lite-latest")
+    # سرور تک‌پردازه است؛ هر تماس کند با Gemini همه را معطل می‌کند. پس مهلت کوتاه و سقف همزمانی داریم
+    AI_TIMEOUT = max(4, int(os.environ.get("ELYSIUM_AI_TIMEOUT", "12") or 12))
+    AI_MAX_CONCURRENT = max(1, int(os.environ.get("ELYSIUM_AI_MAX_CONCURRENT", "2") or 2))
 
     COOKIE_SECURE = _bool("ELYSIUM_COOKIE_SECURE", BASE_URL.startswith("https"))
     ALLOWED_ORIGINS = [x.strip().rstrip("/") for x in os.environ.get("ELYSIUM_ALLOWED_ORIGINS", "").split(",") if x.strip()]   # مثلاً https://my-site.netlify.app وقتی Netlify جلوی سرور است

@@ -25,7 +25,7 @@ export async function render(el, arg) {
   const root = h("div", { class: "stack" });
   const draw = async () => {
     await refreshMe();
-    const make = { profile: async () => [profile(), locationSection()], look: async () => [appearance()], security: async () => [await security()], telegram: async () => [telegram(), ...(S.user.tg_linked && S.config.telegram_bot ? [await tgGroups()] : [])], space: async () => [spaceSection(), danger()] };
+    const make = { profile: async () => [profile(), locationSection()], look: async () => [appearance()], security: async () => [await security()], telegram: async () => [telegram(), ...(S.user.tg_linked && S.config.telegram_bot ? [await tgGroups()] : [])], space: async () => [spaceSection(), ...(S.config.ai_available ? [aboutSection()] : []), danger()] };
     root.replaceChildren(...(await make[page]())); reveal(root);
   };
   const tabs = h("div", { class: "seg tabs-nav", role: "tablist", style: { "overflow-x": "auto", "max-inline-size": "100%" } }, PAGES.map((k) => h("button", { role: "tab", "aria-selected": String(page === k), onclick: () => { location.hash = "#/settings/" + k; } }, t("nav_" + (k === "look" ? "look" : k)))));
@@ -91,6 +91,18 @@ export async function render(el, arg) {
       h("button", { class: "btn ghost small", onclick: () => guarded(async (pw) => { const b = await api.blobPost("/api/export", { password: pw }); const a = h("a", { href: URL.createObjectURL(b), download: "elysium-export.zip" }); a.click(); toast(t("exported")); }) }, icon("download"), t("export_data")),
       h("button", { class: "btn danger small", onclick: async () => { if (!(await confirmBox(t("leave_space_q")))) return; guarded(async (pw) => { await api.post("/api/space/leave", { password: pw }); location.hash = ""; reload(); }); } }, t("leave_space"))));
     return section(t("space"), ...kids);
+  }
+
+  // ---------- درباره‌ی ما (برای پیشنهادهای هوشمند) ----------
+  function aboutSection() {
+    const ab = S.space.about || {}, keys = ["likes", "places", "avoid", "notes"];
+    const fields = Object.fromEntries(keys.map((k) => [k, h("textarea", { maxlength: 300, rows: 2, placeholder: t("about_" + k + "_ph") })]));
+    keys.forEach((k) => { fields[k].value = ab[k] || ""; });
+    return section(t("about_title"), h("p", { class: "muted small" }, t("about_hint")),
+      ...keys.map((k) => h("div", { class: "field" }, h("label", null, t("about_" + k)), fields[k])),
+      h("div", { class: "actions" }, h("button", { class: "btn", onclick: async () => {
+        try { const r = await api.patch("/api/space", { about: Object.fromEntries(keys.map((k) => [k, fields[k].value])) }); S.space.about = r.space.about; toast(t("saved")); }
+        catch (e) { toast(errMsg(e.code, e.data)); } } }, t("save"))));
   }
 
   // ---------- امنیت ----------

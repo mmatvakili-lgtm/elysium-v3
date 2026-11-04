@@ -75,6 +75,10 @@ def space_update():
         sets.append("calendar=?"); args.append(d["calendar"])
     if "ai_enabled" in d:
         sets.append("ai_enabled=?"); args.append(1 if d["ai_enabled"] else 0)
+    if isinstance(d.get("about"), dict):                    # «درباره‌ی ما»: فقط چهار فیلد متنی کوتاه؛ هر مقدار خالی یعنی پاک‌کردن
+        from . import ai
+        clean = {k: util.clean(d["about"].get(k), ai.ABOUT_MAX, multiline=True) for k in ai.ABOUT_KEYS}
+        sets.append("about=?"); args.append(json.dumps({k: v for k, v in clean.items() if v}, ensure_ascii=False))
     if "tz" in d and util.valid_tz(str(d["tz"])):
         sets.append("tz=?"); args.append(d["tz"])
     if sets:

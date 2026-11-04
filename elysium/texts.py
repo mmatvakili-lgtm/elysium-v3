@@ -49,6 +49,7 @@ T = {
         "unknown": "متوجه نشدم. از منو استفاده کن. 🌸", "canceled": "لغو شد.",
         "ai_off": "گفتگوی هوشمند برای این فضا خاموش است (از تنظیمات سایت روشنش کن).",
         "ai_fail": "الان نمی‌تونم جواب بدم. کمی بعد دوباره بگو. 🌙",
+        "ai_busy": "الان چند نفر هم‌زمان از من سؤال می‌پرسن یا سهمیه‌ام پره؛ یکی دو دقیقه‌ی دیگه دوباره بپرس. 🌙",
         # اعلان‌ها
         "n_letter": "💌 {name} برات نامه‌ای نوشته: «{title}»", "n_capsule": "⏳ {name} یک کپسول زمانی برات گذاشته که {when} باز می‌شود.",
         "n_unlocked": "🔓 کپسول «{title}» از طرف {name} حالا باز شد.",
@@ -153,6 +154,7 @@ T = {
         "unknown": "I didn't get that. Please use the menu. 🌸", "canceled": "Cancelled.",
         "ai_off": "The companion chat is off for this space (turn it on in site settings).",
         "ai_fail": "I can't answer right now. Try again in a bit. 🌙",
+        "ai_busy": "I'm busy with other requests or out of quota right now; please try again in a minute or two. 🌙",
         "n_letter": "💌 {name} wrote you a letter: “{title}”", "n_capsule": "⏳ {name} left you a time capsule that opens {when}.",
         "n_unlocked": "🔓 The capsule “{title}” from {name} just opened.",
         "n_echo": "📡 {name} sent an echo:\n{text}", "n_echo_voice": "📡 {name} sent a voice message.",
