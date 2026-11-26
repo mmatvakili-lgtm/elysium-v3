@@ -55,7 +55,7 @@ def _summary():
     periods = cycle.load_periods(db, uid)
     logs = cycle.load_logs(db, uid, today - timedelta(days=420))
     state = cycle.compute(periods, today, st)
-    stats = cycle.stats(periods, st["avg_cycle"], st["avg_period"])
+    stats = cycle.stats(periods, st["avg_cycle"], st["avg_period"], st)
     out.update({"periods": [_period_view(p) for p in periods[-48:]], "logs": [_log_view(x) for x in logs], "state": state,
                 "stats": stats, "hints": cycle.hints(periods, state, stats),
                 "insights": cycle.insights(periods, logs, state["cycle_len"], state["period_len"]) if state["has_data"] else None})
@@ -101,6 +101,22 @@ def settings_put():
             if n is None:
                 return sec.err("bad_value")
             new[k] = n
+    for lo_k, hi_k, limits, mid_k in (("cycle_min", "cycle_max", cycle.CYCLE_RANGE, "avg_cycle"), ("period_min", "period_max", cycle.PERIOD_RANGE, "avg_period")):
+        if lo_k in d or hi_k in d:
+            vals = []
+            for k in (lo_k, hi_k):
+                n = to_int(d.get(k, cur[k]), None, 0, limits[1])
+                if n is None or (n and n < limits[0]):
+                    return sec.err("bad_value")
+                vals.append(n)
+            lo, hi = vals
+            if bool(lo) != bool(hi):                       # تک‌کرانه معنی ندارد: دیگری همان مقدار می‌شود
+                lo = hi = lo or hi
+            if lo > hi:
+                lo, hi = hi, lo
+            new[lo_k], new[hi_k] = lo, hi
+            if lo:
+                new[mid_k] = int(round((lo + hi) / 2))       # عدد تکیِ قدیمی همیشه با وسط بازه هماهنگ می‌ماند
     if new["share_level"] == 0:
         new["remind_partner"] = 0
     cols = ",".join(("user_id", *cycle.SETTING_COLS, "updated_at"))

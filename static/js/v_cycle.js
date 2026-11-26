@@ -83,12 +83,12 @@ export async function render(el, arg) {
   function onboarding() {
     const cal = S.space?.calendar || "gregorian";
     const df = dateField(cal, addDays(D.today, -5));
-    let cyc = 28, per = 5;
-    const cycStep = stepper(cyc, 20, 45, (v) => { cyc = v; }), perStep = stepper(per, 2, 10, (v) => { per = v; });
+    let cyc = [28, 28], per = [5, 5];
+    const cycStep = rangeStepper(28, 28, 18, 60, (a, b) => { cyc = [a, b]; }), perStep = rangeStepper(5, 5, 2, 10, (a, b) => { per = [a, b]; });
     const go = h("button", { class: "btn", onclick: async () => {
       const day = df.value;
       if (!day || day > D.today) return toast(errMsg("bad_date"), true);
-      if (!(await act(() => api.put("/api/cycle/settings", { enabled: true, avg_cycle: cyc, avg_period: per })))) return;
+      if (!(await act(() => api.put("/api/cycle/settings", { enabled: true, cycle_min: cyc[0], cycle_max: cyc[1], period_min: per[0], period_max: per[1] })))) return;
       await act(() => api.post("/api/cycle/period", { start_day: day }));
     } }, icon("moon"), t("cy_start"));
     return h("section", { class: "panel glass reveal cy-intro" },
@@ -96,7 +96,7 @@ export async function render(el, arg) {
       h("h2", null, t("cy_intro_title")), h("p", { class: "muted" }, t("cy_intro_text")),
       h("ul", { class: "cy-points" }, ["cy_pt_private", "cy_pt_predict", "cy_pt_share"].map((k) => h("li", null, icon("check"), t(k)))),
       h("div", { class: "field" }, h("label", null, t("cy_last_start")), df.el),
-      h("div", { class: "field" }, h("label", null, t("cy_typ_cycle")), cycStep, h("span", { class: "hint" }, t("cy_typ_hint"))),
+      h("div", { class: "field" }, h("label", null, t("cy_typ_cycle")), cycStep, h("span", { class: "hint" }, t("cy_range_hint"))),
       h("div", { class: "field" }, h("label", null, t("cy_typ_period")), perStep),
       h("div", { class: "actions" }, ...(S.partner ? [h("a", { class: "btn", href: "#/cycle/partner" }, icon("heart"), t("cy_just_partner")), (go.classList.add("ghost"), go)] : [go])), h("p", { class: "hint" }, t("cy_disclaimer")),
       h("button", { class: "btn ghost small", onclick: async () => { try { await api.patch("/api/profile", { gender: "male" }); S.user.gender = "male"; stop(); location.hash = "#/cycle/partner"; render(el, "partner"); } catch (e) { toast(errMsg(e.code, e.data), true); } } }, t("cy_i_am_male")));
@@ -104,9 +104,23 @@ export async function render(el, arg) {
 
   function stepper(value, min, max, onchange) {
     const val = h("b", null, num(value));
-    const set = (v) => { value = clamp(v, min, max); val.textContent = num(value); onchange(value); };
-    return h("div", { class: "cy-step" }, h("button", { class: "icon-btn", type: "button", "aria-label": "−", onclick: () => set(value - 1) }, "−"), val,
+    const set = (v, silent) => { value = clamp(v, min, max); val.textContent = num(value); if (!silent) onchange(value); };
+    const el = h("div", { class: "cy-step" }, h("button", { class: "icon-btn", type: "button", "aria-label": "−", onclick: () => set(value - 1) }, "−"), val,
       h("button", { class: "icon-btn", type: "button", "aria-label": "+", onclick: () => set(value + 1) }, "+"));
+    el.set = set;
+    return el;
+  }
+
+  // «از … تا …»: دو شمارنده که همیشه min ≤ max می‌مانند. onchange(lo, hi) فقط با دستِ کاربر صدا زده می‌شود.
+  function rangeStepper(lo, hi, min, max, onchange) {
+    let a, b;
+    const fire = () => onchange(a.v, b.v);
+    a = stepper(lo, min, max, (v) => { a.v = v; if (v > b.v) { b.v = v; b.set(v, true); } fire(); });
+    b = stepper(hi, min, max, (v) => { b.v = v; if (v < a.v) { a.v = v; a.set(v, true); } fire(); });
+    a.v = clamp(lo, min, max); b.v = clamp(hi, min, max);
+    const el = h("div", { class: "cy-rangesteps" }, h("span", { class: "sep" }, t("cy_from")), a, h("span", { class: "sep" }, t("cy_to")), b);
+    el.setBoth = (x, y) => { a.v = x; b.v = y; a.set(x, true); b.set(y, true); };
+    return el;
   }
 
   // ------------------------------------------------------------ امروز: حلقه‌ی زنده
@@ -141,6 +155,7 @@ export async function render(el, arg) {
       h("div", { class: "cy-next" }, nextLabel, nextClock, nextDate),
       h("div", { class: "cy-chips" }, h("span", { class: "chip" }, t("cy_phase_day", { d: num(st.phase_day), n: num(st.phase_len) })),
         h("span", { class: "chip" }, t("cy_window", { n: num(st.spread) })), st.variable ? h("span", { class: "chip" }, t("cy_range", { a: num(st.range[0]), b: num(st.range[1]) })) : null,
+        st.model?.pattern ? h("span", { class: "chip" }, t("cy_pat_" + st.model.pattern)) : null,
         h("span", { class: "chip" }, t("cy_conf_" + (st.confidence || "learning"))), st.cycles_learned ? h("span", { class: "chip" }, t("cy_learned", { n: num(st.cycles_learned) })) : null));
     let rolled = false;
     const tick = () => {
@@ -234,18 +249,21 @@ export async function render(el, arg) {
     const st = D.state;
     const inPred = (st.predictions || []).some((p) => p.start <= day && day <= p.end);
     const inWin = (st.predictions || []).some((p) => p.from <= day && day <= p.to);
-    sheet(fmtDate(day, { dateStyle: "full" }), h("div", { class: "stack" }, h("p", null, inPred ? t("cy_day_pred") : inWin ? t("cy_day_window") : t("cy_day_future")), h("p", { class: "hint" }, t("cy_disclaimer"))));
+    const hx = (st.heat || []).find((x) => x.d === day);
+    sheet(fmtDate(day, { dateStyle: "full" }), h("div", { class: "stack" }, h("p", null, inPred ? t("cy_day_pred") : inWin ? t("cy_day_window") : t("cy_day_future")),
+      hx ? h("p", null, t("cy_day_prob", { p: num(Math.round(hx.p * 100)) })) : null, h("p", { class: "hint" }, t("cy_disclaimer"))));
   }
 
   // ------------------------------------------------------------ تقویم
   function daySets() {
     const st = D.state, P = st.has_data ? st.period_len : D.settings.avg_period;
-    const period = new Set(), pred = new Set(), fert = new Set(), peak = new Set(), logs = new Set(D.logs.map((x) => x.day));
+    const period = new Set(), pred = new Set(), soft = new Set(), heat = new Map(), fert = new Set(), peak = new Set(), logs = new Set(D.logs.map((x) => x.day));
     const range = (a, b, set) => { for (let i = 0; i <= Math.min(diffDays(b, a), 40); i++) set.add(addDays(a, i)); };
     D.periods.forEach((p) => range(p.start, p.end || addDays(p.start, Math.min(P, diffDays(D.today, p.start) + 1) - 1), period));
-    (st.predictions || []).forEach((p) => range(p.start, p.end, pred));
+    (st.predictions || []).forEach((p) => { range(p.start, p.end, pred); if (p.end_hi && p.end_hi > p.end) range(addDays(p.end, 1), p.end_hi, soft); });
+    (st.heat || []).forEach((x) => heat.set(x.d, x));
     (st.fertile || []).forEach((f) => { range(f.from, f.to, fert); peak.add(f.peak); });
-    return { period, pred, fert, peak, logs };
+    return { period, pred, soft, heat, fert, peak, logs };
   }
 
   function calendarView() {
@@ -258,12 +276,14 @@ export async function render(el, arg) {
     const cells = Array.from({ length: off }, () => h("div", { class: "cy-cell off" }));
     for (let d = 1; d <= len; d++) {
       const iso = fromCal(ym.y, ym.m, d, cal);
-      const cls = ["cy-cell", sets.period.has(iso) ? "period" : "", sets.pred.has(iso) && !sets.period.has(iso) ? "pred" : "", sets.fert.has(iso) ? "fertile" : "", sets.peak.has(iso) ? "peak" : "",
-        iso === D.today ? "today" : "", sets.logs.has(iso) ? "logged" : "", iso > D.today ? "future" : ""].filter(Boolean).join(" ");
-      cells.push(h("button", { class: cls, "aria-label": fmtDate(iso, { dateStyle: "full" }), onclick: () => logSheet(iso) }, num(d)));
+      const hx = !sets.period.has(iso) ? sets.heat.get(iso) : null;
+      const cls = ["cy-cell", sets.period.has(iso) ? "period" : "", sets.pred.has(iso) && !sets.period.has(iso) ? "pred" : "", sets.soft.has(iso) && !sets.period.has(iso) && !sets.pred.has(iso) ? "pred-soft" : "",
+        hx ? "heat" : "", hx && hx.h >= 0.95 ? "pk" : "", sets.fert.has(iso) ? "fertile" : "", sets.peak.has(iso) ? "peak" : "",
+        iso === D.today ? "is-today" : "", sets.logs.has(iso) ? "logged" : "", iso > D.today ? "future" : ""].filter(Boolean).join(" ");
+      cells.push(h("button", { class: cls, style: hx ? { "--heat": hx.h } : null, "aria-label": fmtDate(iso, { dateStyle: "full" }), onclick: () => logSheet(iso) }, num(d)));
     }
     const shift = (n) => { let m = ym.m + n, y = ym.y; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } ym = { y, m }; paint(); };
-    const legend = [["period", "cy_lg_period"], ["pred", "cy_lg_pred"], D.settings.show_fertile ? ["fertile", "cy_lg_fertile"] : null, ["logged", "cy_lg_logged"]].filter(Boolean)
+    const legend = [["period", "cy_lg_period"], ["pred", "cy_lg_pred"], D.state.heat?.length ? ["heat", "cy_lg_heat"] : null, D.settings.show_fertile ? ["fertile", "cy_lg_fertile"] : null, ["logged", "cy_lg_logged"]].filter(Boolean)
       .map(([k, l]) => h("span", { class: "cy-lg" }, h("i", { class: "cy-sw " + k }), t(l)));
     return h("section", { class: "panel glass reveal" },
       h("div", { class: "row spread cy-monthbar" }, h("button", { class: "icon-btn", "aria-label": t("prev"), onclick: () => shift(-1) }, icon(fa ? "right" : "left")),
@@ -288,6 +308,31 @@ export async function render(el, arg) {
     return root;
   }
 
+  // «بازه‌ی چرخه»: بازه‌ی واردشده، بازه‌ی دیده‌شده، توزیع احتمال چرخه‌ی بعدی و پیشنهاد اصلاح بازه
+  function rangeCard(st, s) {
+    const ur = s.user_range, kids = [h("h3", null, t("cy_range_title"))];
+    const line = (l, v) => h("div", { class: "row spread" }, h("span", { class: "muted" }, l), h("b", null, v));
+    kids.push(line(t("cy_range_entered"), ur ? `${num(ur[0])}–${num(ur[1])}` : "–"));
+    kids.push(line(t("cy_range_seen"), s.min != null ? `${num(s.min)}–${num(s.max)}` : "–"));
+    kids.push(line(t("cy_range_next"), st.variable ? `${num(st.range[0])}–${num(st.range[1])}` : num(st.cycle_len)));
+    const dist = st.model?.dist;
+    if (st.variable && dist && dist.length > 1) {
+      const W = 320, H = 96, top = Math.max(...dist.map((d) => d[1])), bw = (W - 20) / dist.length;
+      const g = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "cy-dist", role: "img", "aria-label": t("cy_dist_title") });
+      dist.forEach(([L, p], i) => {
+        const hh = Math.max(2, (p / top) * (H - 26)), x = 10 + i * bw;
+        g.append(svg("rect", { x: x + 1, y: H - 16 - hh, width: Math.max(2, bw - 2), height: hh, rx: 3, class: "bar" + (L >= st.model.q25 && L <= st.model.q75 ? " in" : "") }));
+        if (dist.length <= 16 || i % 2 === 0) g.append(svg("text", { x: x + bw / 2, y: H - 4, "text-anchor": "middle" }, num(L)));
+      });
+      kids.push(h("h4", null, t("cy_dist_title")), g, h("p", { class: "hint" }, t("cy_dist_hint")));
+    }
+    const sug = s.suggest_range;
+    if (sug && (!ur || ur[0] !== sug[0] || ur[1] !== sug[1]) && (!ur || (D.hints || []).includes("range_off")))
+      kids.push(h("div", { class: "cy-suggest" }, h("span", null, t("cy_suggest", { a: num(sug[0]), b: num(sug[1]) })),
+        h("button", { class: "btn small", onclick: () => save({ cycle_min: sug[0], cycle_max: sug[1] }) }, t("cy_suggest_apply"))));
+    return h("section", { class: "panel glass reveal cy-range" }, ...kids);
+  }
+
   function insightsView() {
     const st = D.state, s = D.stats, ins = D.insights, out = [];
     if (!st.has_data) return startPeriodCard();
@@ -295,6 +340,7 @@ export async function render(el, arg) {
     out.push(h("section", { class: "panel glass reveal" }, h("div", { class: "cy-stats" },
       stat(s.avg ? fix1(s.avg) : num(st.cycle_len), t("cy_st_len")), stat(num(s.avg_period), t("cy_st_period")),
       stat(s.regularity ? t("reg_" + s.regularity) : "–", t("cy_st_reg")), stat(num(s.total_periods), t("cy_st_count")))));
+    out.push(rangeCard(st, s));
     if (s.lengths.length) {
       const W = 320, H = 110, max = Math.max(...s.lengths, st.cycle_len) + 4, bw = Math.min(34, 260 / s.lengths.length);
       const g = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "cy-chart", role: "img", "aria-label": t("cy_lens_title") });
@@ -373,9 +419,9 @@ export async function render(el, arg) {
     if (male) return h("div", { class: "stack" }, watchPanel());
     return h("div", { class: "stack" },
       h("section", { class: "panel glass reveal" }, h("h3", null, t("cy_track_title")), sw("enabled", t("cy_enabled"), t("cy_enabled_hint")),
-        h("div", { class: "row spread" }, h("span", null, t("cy_typ_cycle")), stepper(st.avg_cycle, 20, 45, (v) => later("ac", () => save({ avg_cycle: v })))),
-        h("div", { class: "row spread" }, h("span", null, t("cy_typ_period")), stepper(st.avg_period, 2, 10, (v) => later("ap", () => save({ avg_period: v })))),
-        h("span", { class: "hint" }, t("cy_typ_hint"))),
+        h("div", { class: "cy-rangerow" }, h("span", null, t("cy_typ_cycle")), rangeStepper(st.cycle_min || st.avg_cycle, st.cycle_max || st.avg_cycle, 18, 60, (a, b) => later("cr", () => save({ cycle_min: a, cycle_max: b })))),
+        h("div", { class: "cy-rangerow" }, h("span", null, t("cy_typ_period")), rangeStepper(st.period_min || st.avg_period, st.period_max || st.avg_period, 2, 10, (a, b) => later("pr", () => save({ period_min: a, period_max: b })))),
+        h("span", { class: "hint" }, t("cy_range_hint"))),
       h("section", { class: "panel glass reveal" }, h("h3", null, t("cy_remind_title")),
         !linked ? h("p", { class: "muted" }, t("cy_need_tg"), " ", h("a", { href: "#/settings/telegram" }, t("cy_connect_tg"))) : null,
         sw("remind_self", t("cy_remind_self"), t("cy_remind_self_hint")), remindDays, sw("remind_log", t("cy_remind_log"), t("cy_remind_log_hint"))),
