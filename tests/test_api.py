@@ -613,6 +613,83 @@ class T(unittest.TestCase):
         reg, rl = hist([28, 28, 29, 28, 27, 28]); r = cycle.compute(reg, rl + timedelta(days=9), st)
         self.assertEqual((r["variable"], r["cycle_len"], r["spread"], r["confidence"]), (False, 28, 1, "high"))
 
+    def test_cycle_range_model(self):
+        from datetime import date
+        from elysium import cycle, cycle_model as cm
+        st = {"avg_cycle": 30, "avg_period": 5, "show_fertile": True}
+        one = [{"id": 1, "start": date(2026, 10, 1), "end": date(2026, 10, 5)}]
+        at = lambda day, **kw: cycle.compute(one, date(2026, 10, 1) + timedelta(days=day - 1), dict(st, **kw))
+        # بدون تاریخچه و بدون بازه: چیزی برای مدل‌سازی نیست؛ با بازه: توزیع نرمال‌شده
+        self.assertIsNone(cm.distribution([], 1, None))
+        d = cm.distribution([], 1, (26, 35)); self.assertAlmostEqual(sum(d["p"].values()), 1.0, places=6)
+        s = at(1, cycle_min=26, cycle_max=35)
+        self.assertTrue(s["variable"]); self.assertEqual(s["range"], [26, 35]); self.assertEqual(s["confidence"], "learning"); self.assertEqual(s["user_range"], [26, 35])
+        # هر روزِ بدون پریود، بازه را تنگ می‌کند (شرطی‌سازی)؛ بعد از بازه‌ی خودش هم درست «دیرکرد» محاسبه می‌شود
+        s27, s31 = at(27, cycle_min=26, cycle_max=35), at(31, cycle_min=26, cycle_max=35)
+        self.assertGreaterEqual(s27["range"][0], 27); self.assertGreaterEqual(s31["range"][0], 31); self.assertEqual(s31["late"], 0)
+        self.assertGreaterEqual(at(45, cycle_min=26, cycle_max=35)["late"], 9)
+        # بازه‌ی باریک یا ندادن بازه = الگوریتم قبلی
+        self.assertFalse(at(10, cycle_min=27, cycle_max=29)["variable"]); self.assertFalse(at(10)["variable"])
+        self.assertEqual(at(10, cycle_min=30, cycle_max=30)["cycle_len"], 30)
+        # احتمال روزبه‌روز: برای چرخه‌ی اول ≈ ۱، بیشینه‌ی هر چرخه = ۱، و با افق پهن‌تر می‌شود
+        first = [x for x in s["heat"] if x["i"] == 1]
+        self.assertGreater(sum(x["p"] for x in first), 0.9); self.assertEqual(max(x["h"] for x in first), 1.0)
+        w = lambda i: len([x for x in s["heat"] if x["i"] == i]); self.assertGreater(w(3), w(1))
+        self.assertTrue(all(x["i"] <= 3 for x in s["heat"])); self.assertEqual(len(s["predictions"]), 6)
+        # تاریخچه‌ی منظم بر بازه‌ی پهن غلبه می‌کند (بدون تغییر نسبت به قبل)
+        ps, d0 = [], date(2026, 1, 1)
+        for n in [28, 28, 29, 28, 27, 28]:
+            ps.append({"id": len(ps) + 1, "start": d0, "end": d0 + timedelta(days=4)}); d0 += timedelta(days=n)
+        ps.append({"id": 99, "start": d0, "end": None})
+        base, wide = cycle.compute(ps, d0 + timedelta(days=9), st), cycle.compute(ps, d0 + timedelta(days=9), dict(st, cycle_min=24, cycle_max=34))
+        self.assertEqual((wide["variable"], wide["cycle_len"], wide["spread"]), (False, base["cycle_len"], base["spread"]))
+        # الگوی یک‌درمیان شناسایی می‌شود و پیش‌بینی را به سمت چرخه‌ی «نوبت» می‌برد
+        self.assertEqual(cm.sequence([35, 26, 35, 26, 35, 26])["pattern"], "alternating"); self.assertIsNone(cm.sequence([28, 29, 28, 29]))
+        self.assertIsNone(cm.sequence([27, 31, 28, 30, 29, 28]))
+        f_after_short = cycle.forecast([35, 26, 35, 26, 35, 26], 1); f_after_long = cycle.forecast([26, 35, 26, 35, 26, 35], 1)
+        self.assertGreater(f_after_short["point"], f_after_long["point"])
+        # روند صعودی
+        self.assertEqual(cm.sequence([26, 27, 28, 30, 31, 33, 34])["pattern"], "trend_up")
+        # هم‌پیچی: عدم‌قطعیت با افق بیشتر می‌شود
+        hz = cm.horizon({27: .5, 28: .5}, {26: .5, 30: .5}, 4)
+        wd = [cm.quantile(x, .9) - cm.quantile(x, .1) for x in hz]; self.assertEqual(wd, sorted(wd)); self.assertGreater(wd[-1], wd[0])
+        self.assertEqual(cycle.user_range({"cycle_min": 40, "cycle_max": 30}), None); self.assertEqual(cycle.user_range({"cycle_min": 0, "cycle_max": 30}), None)
+        self.assertEqual(cycle.user_range({}), None)
+
+    def test_cycle_range_api(self):
+        A, B = self.pair("cyrg", "cyrh")
+        put = lambda **kw: A.req("put", "/api/cycle/settings", json=kw)
+        r = put(enabled=True, cycle_min=26, cycle_max=34, period_min=4, period_max=7)
+        self.assertEqual(r.status_code, 200); s = r.json["settings"]
+        self.assertEqual((s["cycle_min"], s["cycle_max"], s["avg_cycle"], s["period_min"], s["period_max"], s["avg_period"]), (26, 34, 30, 4, 7, 6))
+        s = put(cycle_min=40, cycle_max=30).json["settings"]; self.assertEqual((s["cycle_min"], s["cycle_max"]), (30, 40))      # جابه‌جا → اصلاح
+        s = put(cycle_min=27, cycle_max=0).json["settings"]; self.assertEqual((s["cycle_min"], s["cycle_max"], s["avg_cycle"]), (27, 27, 27))   # تک‌کرانه = هر دو
+        self.assertEqual(put(cycle_min=5).status_code, 400); self.assertEqual(put(cycle_max=99).status_code, 400)
+        s = put(cycle_min=0, cycle_max=0).json["settings"]; self.assertEqual((s["cycle_min"], s["cycle_max"]), (0, 0))        # پاک‌کردن بازه
+        put(cycle_min=26, cycle_max=35)
+        A.post("/api/cycle/period", {"start_day": (util.now().date() - timedelta(days=4)).isoformat()})
+        d = A.get("/api/cycle").json
+        self.assertEqual(d["state"]["user_range"], [26, 35]); self.assertEqual(d["stats"]["user_range"], [26, 35]); self.assertTrue(d["state"]["variable"])
+        self.assertTrue(d["state"]["heat"]); self.assertEqual(d["settings"]["cycle_min"], 26)
+        self.assertEqual(B.get("/api/cycle").json["settings"].get("cycle_min", 0), 0)                                          # همراه چیزی از تنظیمات نمی‌بیند
+
+    def test_cycle_reminder_with_user_range(self):
+        from datetime import datetime
+        from unittest import mock
+        from elysium import cycle
+        A, B = self.pair("cyrr", "cyrs")
+        sql("UPDATE users SET tg_chat_id=9161 WHERE username='cyrr_u'")
+        now = datetime(2026, 10, 10, 12, 0, tzinfo=util.UTC); today = now.date()
+        A.req("put", "/api/cycle/settings", json={"enabled": True, "remind_days": 2, "cycle_min": 26, "cycle_max": 35})
+        with mock.patch.object(util, "local_now", lambda tz: now), self.app.app_context():
+            sql("DELETE FROM cycle_periods"); sql("DELETE FROM cycle_notified")
+            sql("INSERT INTO cycle_periods(user_id,start_day,end_day,created_at) SELECT id,?,?,? FROM users WHERE username='cyrr_u'",
+                (today - timedelta(days=24)).isoformat(), (today - timedelta(days=20)).isoformat(), util.iso())      # بازه از ۲ روز دیگر شروع می‌شود
+            nt.OUTBOX.clear(); jobs.cycle_reminders(get_db())
+            sent = [(o[1]["chat_id"], o[1]["key"]) for o in nt.OUTBOX if o[0] == "notify"]
+            self.assertEqual(sent, [(9161, "n_cycle_range")])                   # با اینکه هنوز تاریخچه نیست، «بازه» می‌گوید نه یک روز دقیق
+            sql("UPDATE users SET tg_chat_id=NULL WHERE username='cyrr_u'"); sql("DELETE FROM cycle_periods"); sql("DELETE FROM cycle_notified"); nt.OUTBOX.clear()
+
     def test_cycle_reminders_variable(self):
         from datetime import datetime
         from unittest import mock

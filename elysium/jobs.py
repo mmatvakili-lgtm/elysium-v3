@@ -112,7 +112,7 @@ def cycle_reminders(db):
     """یادآور شروع پریود (برای خودش و، فقط با اجازه‌ی صریح، برای همراه) + یادآور ثبت روزانه"""
     n = 0
     rows = db.execute("""SELECT u.*, s.avg_cycle, s.avg_period, s.show_fertile, s.remind_self, s.remind_partner, s.remind_days,
-                                s.share_level, s.remind_log
+                                s.share_level, s.remind_log, s.cycle_min, s.cycle_max, s.period_min, s.period_max
                          FROM users u JOIN cycle_settings s ON s.user_id=u.id
                          WHERE s.enabled=1 AND u.tg_chat_id IS NOT NULL""").fetchall()
     for u in rows:
@@ -124,7 +124,7 @@ def cycle_reminders(db):
         if not state["has_data"] or state["stale"]:
             continue
         d, ref = state["days_to_next"], state["next_start"]
-        wide = state.get("variable") and state["confidence"] == "low" and not state.get("beyond") and state["range"][1] - state["range"][0] > 6
+        wide = state.get("variable") and state["confidence"] in ("low", "learning") and not state.get("beyond") and state["range"][1] - state["range"][0] > 6
         if u["remind_self"]:
             if wide:                              # چرخه‌ی خیلی متغیر: به‌جای «روز مشخص» بازه را می‌گوییم (یک بار در هر چرخه)
                 lo = (util.parse_date(state["window"][0]) - today).days
