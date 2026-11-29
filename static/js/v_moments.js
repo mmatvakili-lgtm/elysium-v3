@@ -19,6 +19,12 @@ export async function render(el, arg) {
   return () => stop?.();
 }
 
+// یک پنل بدون نوار تب (برای بخش «احساس»): kind = "echo" | "doodle"
+export async function renderPane(el, kind) {
+  const body = h("div"); el.replaceChildren(body);
+  return await (kind === "doodle" ? doodles(body) : echoes(body));
+}
+
 // ---------------------------------------------------------------- پژواک
 async function echoes(box) {
   const chat = h("div", { class: "chat", role: "log" });
@@ -113,7 +119,7 @@ async function doodles(box) {
 }
 
 export function showLiveDoodle(d) {
-  const close = async (reply) => { v.remove(); try { await api.post(`/api/doodles/${d.id}/seen`); } catch {} if (reply) location.hash = "#/moments/doodle"; };
+  const close = async (reply) => { v.remove(); try { await api.post(`/api/doodles/${d.id}/seen`); } catch {} if (reply) location.hash = "#/feelings/draw"; };
   const v = h("div", { class: "live-doodle", role: "dialog", "aria-modal": "true" }, h("p", { class: "display", style: { "font-size": "22px" } }, t("doodle_from", { name: S.partner?.display_name || "" })),
     d.kind === "video" ? h("video", { src: d.url, controls: true, autoplay: true, playsinline: true }) : h("img", { src: d.url, alt: d.caption || "" }), d.caption ? h("p", null, d.caption) : null,
     h("div", { class: "row" }, h("button", { class: "btn", onclick: () => close(true) }, icon("pen"), t("reply")), h("button", { class: "btn ghost", onclick: () => close(false) }, t("close"))));

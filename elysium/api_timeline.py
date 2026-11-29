@@ -31,7 +31,7 @@ def _anniversaries(d, today, calendar, recurring, title, emoji, eid):
         occ = util.from_cal(year, sm, day, calendar)
         if occ <= today:
             out.append({"id": f"a{eid}-{year}", "date": occ.isoformat(), "kind": "anniv", "title": title, "emoji": emoji or "🎉",
-                        "years": (year - sy) if recurring == 1 else 0, "route": "#/timeline/events"})
+                        "years": (year - sy) if recurring == 1 else 0, "route": "#/timeline/upcoming"})
     return out
 
 
@@ -87,16 +87,16 @@ def timeline():
         if not d:
             continue
         if d <= today:
-            add("event", r["id"], day=d.isoformat(), title=r["title"], emoji=r["emoji"] or "📌", route="#/timeline/events")
+            add("event", r["id"], day=d.isoformat(), title=r["title"], emoji=r["emoji"] or "📌", route="#/timeline/upcoming")
         if r["recurring"]:
             items.extend(_anniversaries(d, today, cal, r["recurring"], r["title"], r["emoji"], r["id"]))
         for occ, yrs in _future_occurrences(d, today, cal, r["recurring"]):
             planned.append({"id": f"pe{r['id']}-{occ.isoformat()}", "date": occ.isoformat(), "kind": "event" if not yrs else "anniv", "title": r["title"],
-                            "emoji": r["emoji"] or "📌", "years": yrs, "days": (occ - today).days, "route": "#/timeline/events"})
+                            "emoji": r["emoji"] or "📌", "years": yrs, "days": (occ - today).days, "route": "#/timeline/upcoming"})
         v = util.event_view(r, today, cal)
         if v["next"] and not v["today"]:
             upcoming.append({"id": f"e{r['id']}", "date": v["next"]["date"], "kind": "event", "title": r["title"], "emoji": r["emoji"] or "📌",
-                             "days": v["next"]["days"], "years": v["next"]["years"], "route": "#/timeline/events"})
+                             "days": v["next"]["days"], "years": v["next"]["years"], "route": "#/timeline/upcoming"})
 
     for m in q("SELECT * FROM memories WHERE space_id=? ORDER BY id DESC LIMIT ?", (sid, CAP)):
         add("memory", m["id"], ts=m["created_at"], day=util.parse_date(m["memory_date"]).isoformat() if util.parse_date(m["memory_date"]) else None,
@@ -141,7 +141,7 @@ def timeline():
 
     for d in q("SELECT * FROM doodles WHERE space_id=? ORDER BY id DESC LIMIT ?", (sid, CAP)):
         add("doodle", d["id"], ts=d["created_at"], title=d["caption"] or "", emoji="🖌", thumb=file_url(sid, d["file"]),
-            who=names.get(d["sender_id"], ""), mine=d["sender_id"] == me, route="#/moments/doodle")
+            who=names.get(d["sender_id"], ""), mine=d["sender_id"] == me, route="#/feelings/draw")
 
     for p in q("SELECT * FROM pigeons WHERE space_id=? AND fate='deliver' AND arrive_at<=? ORDER BY id DESC LIMIT ?", (sid, util.iso(), CAP)):
         add("pigeon", p["id"], ts=p["arrive_at"], title=f"{p['from_city'] or ''} → {p['to_city'] or ''}".strip(" →"), emoji="🕊",

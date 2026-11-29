@@ -564,8 +564,15 @@ def reason_delete(rid):
 
 
 # =========================================================== یادگاری‌ها
+KEEP_KINDS = ("ours", "gave", "got")          # مال هر دو / نویسنده به پارتنرش داده / نویسنده از پارتنرش گرفته
+_FLIP = {"gave": "got", "got": "gave", "ours": "ours"}
+
+
 def _keep_view(k):
-    return {"id": k["id"], "emoji": k["emoji"], "title": k["title"], "story": k["story"] or "", "mine": k["author_id"] == g.user["id"]}
+    mine = k["author_id"] == g.user["id"]
+    kind = k["kind"] if k["kind"] in KEEP_KINDS else "ours"
+    return {"id": k["id"], "emoji": k["emoji"], "title": k["title"], "story": k["story"] or "", "mine": mine,
+            "kind": kind if mine else _FLIP[kind]}         # از دید کسی که نگاه می‌کند: «من دادم» یا «بهم داد»
 
 
 @bp.get("/keepsakes")
@@ -581,8 +588,9 @@ def keepsake_create():
     title, emoji = util.clean(d.get("title"), 60), util.clean(d.get("emoji"), 8)
     if not title or not emoji:
         return sec.err("bad_keepsake")
-    run("INSERT INTO keepsakes(space_id,author_id,emoji,title,story,created_at) VALUES(?,?,?,?,?,?)",
-        (g.user["space_id"], g.user["id"], emoji, title, util.clean(d.get("story"), 3000, multiline=True), util.iso()))
+    kind = d.get("kind") if d.get("kind") in KEEP_KINDS else "ours"
+    run("INSERT INTO keepsakes(space_id,author_id,emoji,title,story,kind,created_at) VALUES(?,?,?,?,?,?,?)",
+        (g.user["space_id"], g.user["id"], emoji, title, util.clean(d.get("story"), 3000, multiline=True), kind, util.iso()))
     return ok()
 
 
@@ -590,9 +598,9 @@ def keepsake_create():
 @sec.in_space
 def keepsake_edit(kid):
     d = body()
-    run("UPDATE keepsakes SET emoji=COALESCE(NULLIF(?,''),emoji), title=COALESCE(NULLIF(?,''),title), story=? WHERE id=? AND space_id=? AND author_id=?",
+    run("UPDATE keepsakes SET emoji=COALESCE(NULLIF(?,''),emoji), title=COALESCE(NULLIF(?,''),title), story=?, kind=COALESCE(?,kind) WHERE id=? AND space_id=? AND author_id=?",
         (util.clean(d.get("emoji"), 8), util.clean(d.get("title"), 60), util.clean(d.get("story"), 3000, multiline=True),
-         kid, g.user["space_id"], g.user["id"]))
+         d.get("kind") if d.get("kind") in KEEP_KINDS else None, kid, g.user["space_id"], g.user["id"]))
     return ok()
 
 
