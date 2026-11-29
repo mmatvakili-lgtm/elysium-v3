@@ -545,23 +545,19 @@ html.drawer-open .constellation-layer .cstar, body:has(#layer > *) .constellatio
 
 /* --- تقویم */
 .cy-monthbar { margin-block-end: 12px; }
-.cy-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; inline-size: 100%; max-inline-size: 560px; margin-inline: auto; }
+.cy-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .cy-dow { text-align: center; font-size: 12px; color: var(--faint); padding-block-end: 4px; }
-.cy-cell { position: relative; min-inline-size: 0; padding: 0; margin: 0; aspect-ratio: 1; border-radius: 14px; display: grid; place-items: center; background: var(--glass); border: 1px solid transparent; font-size: 14px; transition: transform .35s var(--spring), background .3s, border-color .3s; }
+.cy-cell { position: relative; aspect-ratio: 1; border-radius: 14px; display: grid; place-items: center; background: var(--glass); border: 1px solid transparent; font-size: 14px; transition: transform .35s var(--spring), background .3s, border-color .3s; }
 .cy-cell:hover { transform: translateY(-2px) scale(1.06); }
 .cy-cell.off { visibility: hidden; }
 .cy-cell.future { opacity: .8; }
 .cy-cell.period { background: color-mix(in srgb, var(--ph-menstrual) 40%, transparent); border-color: color-mix(in srgb, var(--ph-menstrual) 75%, transparent); font-weight: 700; }
 .cy-cell.pred { border: 1.5px dashed var(--ph-menstrual); }
-.cy-cell.pred-soft { border: 1px dashed color-mix(in srgb, var(--ph-menstrual) 55%, transparent); }
-.cy-cell.heat { background: color-mix(in srgb, var(--ph-menstrual) calc(var(--heat, 0) * 38%), var(--glass)); }
-.cy-cell.heat.pk { border: 1.5px solid color-mix(in srgb, var(--ph-menstrual) 70%, transparent); font-weight: 700; }
-.cy-sw.heat { background: linear-gradient(90deg, color-mix(in srgb, var(--ph-menstrual) 12%, var(--glass)), color-mix(in srgb, var(--ph-menstrual) 38%, var(--glass))); border: 1px dashed var(--ph-menstrual); }
 .cy-cell.fertile { box-shadow: inset 0 -3px 0 var(--ph-ovulation); }
 .cy-cell.peak { background: color-mix(in srgb, var(--ph-ovulation) 30%, transparent); }
-.cy-cell.is-today { outline: 2px solid var(--accent); outline-offset: 2px; font-weight: 800; }
+.cy-cell.today { outline: 2px solid var(--accent); outline-offset: 2px; font-weight: 800; }
 .cy-cell.logged::after { content: ""; position: absolute; inset-block-end: 6px; left: 50%; transform: translateX(-50%); inline-size: 5px; block-size: 5px; border-radius: 50%; background: var(--accent); }
-.cy-legend { position: static; clear: both; display: flex; flex-wrap: wrap; gap: 14px; margin-block: 14px 4px; color: var(--muted); font-size: 12px; }
+.cy-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-block: 14px 4px; color: var(--muted); font-size: 12px; }
 .cy-lg { display: inline-flex; align-items: center; gap: 6px; }
 .cy-sw { inline-size: 14px; block-size: 14px; border-radius: 5px; display: inline-block; background: var(--glass-hi); }
 .cy-sw.period { background: var(--ph-menstrual); }
@@ -1372,14 +1368,3 @@ button.lt-seal:hover{filter:brightness(1.12)}
 .skel i { display: block; block-size: 96px; border-radius: var(--r-lg); border: 1px solid var(--stroke); background: linear-gradient(100deg, var(--glass) 30%, var(--glass-hi) 50%, var(--glass) 70%) var(--glass); background-size: 220% 100%; animation: skel 1.3s linear infinite; }
 .skel i.tall { block-size: 150px; }
 @keyframes skel { from { background-position: 120% 0; } to { background-position: -120% 0; } }
-
-/* بازه‌ی چرخه */
-.cy-range { display: grid; gap: 10px; }
-.cy-rangerow { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.cy-rangesteps { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.cy-rangesteps .sep { color: var(--muted); }
-.cy-dist { inline-size: 100%; block-size: auto; }
-.cy-dist .bar { fill: color-mix(in srgb, var(--ph-menstrual) 55%, transparent); }
-.cy-dist .bar.in { fill: var(--ph-menstrual); }
-.cy-dist text { fill: var(--muted); font-size: 9px; }
-.cy-suggest { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 12px; border-radius: 14px; background: var(--glass); }
