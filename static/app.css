@@ -1385,3 +1385,18 @@ button.lt-seal:hover{filter:brightness(1.12)}
 .cy-dist .bar.in { fill: var(--ph-menstrual); }
 .cy-dist text { fill: var(--muted); font-size: 9px; }
 .cy-suggest { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 12px; border-radius: 14px; background: var(--glass); }
+
+/* پت مشترک */
+.pet-hero{display:grid;justify-items:center;gap:10px;text-align:center}.pet-name{margin:0}.pet-say{margin:0;color:var(--muted)}
+.pet-stage{position:relative;inline-size:200px;block-size:190px;display:grid;place-items:center}.pet-glow{position:absolute;inset:14px;border-radius:50%;background:radial-gradient(circle,rgba(var(--accent-rgb),.35),transparent 70%)}
+.pet-body{position:relative;font-size:120px;line-height:1;animation:petbob 3s ease-in-out infinite}
+.pet-acc{position:absolute;line-height:1;pointer-events:none;animation:petbob 3s ease-in-out infinite}
+.pet-acc.hat{font-size:56px;inset-block-start:0;inset-inline-start:calc(50% - 28px)}.pet-acc.crown{font-size:54px;inset-block-start:0;inset-inline-start:calc(50% - 27px)}
+.pet-acc.bow{font-size:40px;inset-block-start:12px;inset-inline-end:34px}.pet-acc.flower{font-size:38px;inset-block-start:10px;inset-inline-start:34px}
+.pet-acc.headphones{font-size:100px;inset-block-start:8px;inset-inline-start:calc(50% - 50px);opacity:.9}
+.pet-acc.glasses{font-size:56px;inset-block-start:68px;inset-inline-start:calc(50% - 28px)}.pet-acc.scarf{font-size:60px;inset-block-end:2px;inset-inline-start:calc(50% - 30px)}.pet-acc.cape{font-size:60px;inset-block-end:0;inset-inline-start:calc(50% - 30px);opacity:.9}
+@keyframes petbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}@media (prefers-reduced-motion:reduce){.pet-body,.pet-acc{animation:none}}
+.pet-bar{inline-size:min(260px,100%);block-size:10px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}.pet-bar i{display:block;block-size:100%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:inherit;transition:inline-size .6s}
+.pet-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px}.pet-card{display:grid;justify-items:center;gap:4px;padding:12px 6px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid transparent;color:var(--text);text-align:center}
+.pet-card .em{font-size:2rem}.pet-card small{color:var(--muted)}.pet-card:disabled{opacity:.45}.pet-card.on{border-color:rgba(var(--accent-rgb),.6);background:rgba(var(--accent-rgb),.14)}
+.pet-kinds{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.pet-kind{display:grid;justify-items:center;gap:2px;padding:12px 4px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid transparent;color:var(--text)}.pet-kind span{font-size:2.2rem}.pet-kind.on{border-color:rgba(var(--accent-rgb),.6);background:rgba(var(--accent-rgb),.14)}

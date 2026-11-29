@@ -97,7 +97,7 @@ def main():
         watch(A, "A"); watch(B, "B")
         codes = register(A, "amir_t", "امیر")
         check("10 recovery codes shown", len(codes) == 10)
-        A.wait_for_selector("text=فضای خودتان را بسازید")
+        A.wait_for_selector("text=فضای خودتون رو بساز")
         A.locator("form input[type=text]").first.fill("خانه"); A.locator("form button[type=submit]").click(); A.wait_for_selector(".codebox")
         code = A.locator(".codebox").first.inner_text()
         register(B, "sara_t", "سارا"); B.get_by_role("tab", name="پیوستن با کد").click()
@@ -148,6 +148,14 @@ def main():
         check("event added", A.locator(".occ-row").count() == n0 + 1)
         A.locator(".occ-row").first.locator("button[aria-label='حذف']").click(); A.locator(".sheet .btn.danger").click(); time.sleep(.8)
         check("delete after confirm works", A.locator(".occ-row").count() == n0)
+
+        print("7b) shared pet")
+        A.goto(BASE + "/#/pet"); A.wait_for_selector(".pet-kinds")
+        A.locator(".pet-kind").nth(1).click(); A.locator("input.input").fill("میمی"); A.get_by_role("button", name="بیاریمش خونه").click()
+        A.wait_for_selector(".pet-hero")
+        check("pet created and shown", "میمی" in A.locator(".pet-name").inner_text())
+        A.locator(".pet-card").first.click(); time.sleep(.6)
+        check("free daily meal given once", A.locator(".pet-card").first.is_disabled())
 
         print("8) echoes (text + voice) and canvas (drawing + photo)")
         A.goto(BASE + "/#/feelings/echo"); A.wait_for_selector(".composer textarea"); A.locator(".composer textarea").fill("سلام از امیر"); A.keyboard.press("Enter"); A.wait_for_selector(".bubble")
@@ -201,7 +209,7 @@ def main():
         A.goto(BASE + "/#/constellation"); A.wait_for_selector(".sky-arena", timeout=8000)
         for px in (.3, .6):
             bx = A.locator(".sky-arena").bounding_box(); A.mouse.click(bx["x"] + bx["width"] * px, bx["y"] + bx["height"] * .5); A.wait_for_selector(".sheet input[type=text]")
-            A.locator(".sheet input[type=text]").fill("آرزو %s" % px); A.locator(".sheet .btn", has_text="بگذار").click(); time.sleep(.9)
+            A.locator(".sheet input[type=text]").fill("آرزو %s" % px); A.locator(".sheet .btn", has_text="بذار").click(); time.sleep(.9)
         check("two stars placed on the shared sky", A.locator(".sky-star").count() == 2)
         A.get_by_role("button", name="وصل‌کردن ستاره‌ها").click(); A.locator(".sky-star").nth(0).click(); A.locator(".sky-star").nth(1).click(); time.sleep(1)
         check("stars connected", "۱ خط" in A.inner_text(".sky2-title ~ p") or "1 خط" in A.inner_text(".sky2-title ~ p"))
@@ -259,7 +267,7 @@ def main():
         for _ in range(3):
             if B.locator(".live-doodle").count():
                 B.keyboard.press("Escape"); time.sleep(.6)
-        B.get_by_role("button", name="فعال‌سازی اعلان گوشی").click(); B.wait_for_selector("text=اعلان گوشی روی این دستگاه فعال است", timeout=10000)
+        B.get_by_role("button", name="فعال کردن اعلان گوشی").click(); B.wait_for_selector("text=اعلان گوشی روی این دستگاه فعاله", timeout=10000)
         c = dbconnect(); n_subs = c.execute("SELECT COUNT(*) FROM push_subs").fetchone()[0]; c.close()
         check("phone push: service worker registered from /sw.js and subscription stored", n_subs == 1 and B.evaluate("navigator.serviceWorker.getRegistration().then(r => !!r)"))
 
@@ -367,7 +375,7 @@ def main():
         try: A.wait_for_selector(".map-arena", timeout=10000)
         except Exception: print("MAPDBG", A.inner_text("body")[:300], errors[-3:]); raise
         bx = A.locator(".map-arena").bounding_box(); A.mouse.click(bx["x"] + bx["width"] * .55, bx["y"] + bx["height"] * .4); A.wait_for_selector(".sheet input[type=text]", timeout=5000)
-        A.locator(".sheet input[type=text]").first.fill("Dream"); A.locator(".sheet .btn", has_text="روی نقشه بگذار").click(); time.sleep(1.2)
+        A.locator(".sheet input[type=text]").first.fill("Dream"); A.locator(".sheet .btn", has_text="بذار روی نقشه").click(); time.sleep(1.2)
         check("pin placed on the map and listed", A.locator(".map-pin").count() == 1 and "Dream" in A.inner_text("body"))
 
         print("12h) together: missions, dreams, journal, wrapped")
