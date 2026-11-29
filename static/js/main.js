@@ -16,7 +16,7 @@ const VIEWS = {
   keepsakes: () => import("./v_keepsakes.js"), moments: () => import("./v_moments.js"), settings: () => import("./v_settings.js"),
   sky: () => import("./v_sky.js"), constellation: () => import("./v_constellation.js"), cycle: () => import("./v_cycle.js"), feelings: () => import("./v_feelings.js"),
   timeline: () => import("./v_timeline.js"), map: () => import("./v_map.js"),
-  know: () => import("./v_know.js"), missions: () => import("./v_missions.js"), dreams: () => import("./v_dreams.js"), journal: () => import("./v_journal.js"), wrapped: () => import("./v_wrapped.js"), advisor: () => import("./v_advisor.js"), admin: () => import("./v_admin.js"),
+  know: () => import("./v_know.js"), missions: () => import("./v_missions.js"), pet: () => import("./v_pet.js"), dreams: () => import("./v_dreams.js"), journal: () => import("./v_journal.js"), wrapped: () => import("./v_wrapped.js"), advisor: () => import("./v_advisor.js"), admin: () => import("./v_admin.js"),
   pigeon: () => import("./v_pigeon.js"),            // نامه با کبوتر
 };
 const BG = { ember: "#050505", gold: "#120e00", moon: "#070a13", dawn: "#F5EEE2" };

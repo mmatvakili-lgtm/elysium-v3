@@ -10,7 +10,7 @@ export const GROUPS = [
   { id: "mem", icon: "image", label: "grp_mem", items: [["gallery", "image", "nav_gallery"], ["gallery/galaxy", "sparkle", "nav_galaxy"], ["music", "music", "nav_music"]] },
   { id: "us", icon: "heart", label: "grp_us", items: [["timeline", "calendar", "nav_timeline"], ["map", "pin", "nav_map"], ["sky", "cloud", "nav_sky"], ["keepsakes", "gem", "nav_keepsakes"], ["keepsakes/reasons", "heart", "nav_reasons"], ["constellation", "star", "nav_constellation"]] },
   { id: "cycle", single: true, icon: "moon", route: "cycle", label: "nav_cycle" },
-  { id: "together", icon: "star", label: "grp_together", items: [["know", "heart", "nav_know"], ["missions", "check", "nav_missions"], ["dreams", "sparkle", "nav_dreams"], ["journal", "book", "nav_journal"], ["advisor", "sparkle", "nav_advisor"], ["wrapped", "gem", "nav_wrapped"]] },
+  { id: "together", icon: "star", label: "grp_together", items: [["know", "heart", "nav_know"], ["missions", "check", "nav_missions"], ["pet", "heart", "nav_pet"], ["dreams", "sparkle", "nav_dreams"], ["journal", "book", "nav_journal"], ["advisor", "sparkle", "nav_advisor"], ["wrapped", "gem", "nav_wrapped"]] },
   { id: "me", icon: "gear", label: "grp_me", items: [["settings/profile", "user", "nav_profile"], ["settings/look", "palette", "nav_look"], ["settings/security", "shield", "nav_security"], ["settings/telegram", "send", "nav_telegram"], ["settings/space", "home", "nav_space"], ["admin", "shield", "nav_admin"]] },
 ];
 const DOCK = [["home", "home", "nav_home"], ["letters", "mail", "nav_letters"], ["gallery", "image", "nav_gallery"], ["music", "music", "nav_music"]];

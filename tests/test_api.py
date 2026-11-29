@@ -1033,6 +1033,32 @@ class T(unittest.TestCase):
         self.assertEqual(B.get("/api/places").json["places"], [])
         self.assertEqual(Client(self.app).get("/api/places").status_code, 401)
 
+    def test_pet_points_shop(self):
+        A, B = self.pair("pta", "ptb")
+        self.assertIsNone(A.get("/api/pet").json["pet"])
+        self.assertEqual(A.post("/api/pet/feed", {"food": "daily"}).status_code, 404)
+        self.assertEqual(A.post("/api/pet", {"kind": "lion", "name": "x"}).status_code, 400)
+        self.assertEqual(A.post("/api/pet", {"kind": "cat", "name": ""}).status_code, 400)
+        r = A.post("/api/pet", {"kind": "cat", "name": "Mimi"}).json
+        self.assertEqual((r["pet"]["kind"], r["pet"]["name"], r["balance"]), ("cat", "Mimi", 0))
+        self.assertEqual(B.get("/api/pet").json["pet"]["name"], "Mimi")                  # مشترک
+        self.assertEqual(A.post("/api/pet/feed", {"food": "daily"}).status_code, 200)       # رایگان
+        self.assertEqual(A.post("/api/pet/feed", {"food": "daily"}).status_code, 409)       # روزی یک بار برای هر نفر
+        self.assertEqual(B.post("/api/pet/feed", {"food": "daily"}).status_code, 200)
+        self.assertEqual(A.post("/api/pet/buy", {"item": "crown"}).status_code, 402)        # امتیاز نیست
+        for i in range(3):                                                                  # ۳ ماموریت با هم = ۹ امتیاز
+            A.post(f"/api/missions/{i}/done", {}); B.post(f"/api/missions/{i}/done", {})
+        self.assertEqual(A.get("/api/pet").json["balance"], 9)
+        r = B.post("/api/pet/buy", {"item": "hat"}).json                                    # ۵ امتیاز، خودکار پوشیده می‌شود
+        self.assertEqual((r["balance"], r["pet"]["worn"]), (4, ["hat"]))
+        self.assertEqual(A.post("/api/pet/buy", {"item": "hat"}).status_code, 409)
+        r = A.post("/api/pet/buy", {"item": "bow"}).json                                    # هم‌جایگاه: جای کلاه را می‌گیرد
+        self.assertEqual((r["balance"], r["pet"]["worn"]), (1, ["bow"]))
+        self.assertEqual(A.post("/api/pet/wear", {"item": "hat", "on": True}).json["pet"]["worn"], ["hat"])
+        self.assertEqual(A.post("/api/pet/wear", {"item": "hat", "on": False}).json["pet"]["worn"], [])
+        self.assertEqual(A.post("/api/pet/wear", {"item": "crown"}).status_code, 400)        # نخریده
+        self.assertEqual(A.post("/api/pet/feed", {"food": "feast"}).status_code, 402)
+
     def test_together_missions_dreams_journal(self):
         from elysium import missions as M
         A, B = self.pair("toa", "tob")
