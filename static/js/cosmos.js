@@ -100,11 +100,9 @@ function planet({ size = 200, kind = "ember", seed = 7, ring = false, moons = 0,
     }
     oc.putImageData(img, 0, 0);
   };
-  const ringBand = (c, cx, cy, rx, ry, front) => {            // نیم‌حلقه‌ی پشت (بالا) یا جلو (پایین)
-    const [r, g, b] = K.ring, a0 = front ? 0 : Math.PI, a1 = front ? Math.PI : Math.PI * 2;
-    for (const [k, w, al] of [[1.38, 0.16, 0.5], [1.58, 0.1, 0.34], [1.74, 0.2, 0.42], [1.98, 0.05, 0.22]]) {
-      c.strokeStyle = `rgba(${r},${g},${b},${al})`; c.lineWidth = w * rx * 0.62; c.beginPath(); c.ellipse(cx, cy, rx * k * 0.5, ry * k * 0.5, 0, a0, a1); c.stroke();
-    }
+  const ringBand = (c, cx, cy, rx, ry, front) => {            // مدار: یک خط سفید خیلی نازک (نیم‌حلقه‌ی پشت یا جلو)
+    c.strokeStyle = "rgba(255,255,255,.7)"; c.lineWidth = Math.max(1, cvs.width / 600);
+    c.beginPath(); c.ellipse(cx, cy, rx * 0.875, ry * 0.875, 0, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2); c.stroke();
   };
   const draw = (dt = 0) => {
     rot += (dt / 1000) * 0.11 * speed; renderSphere();

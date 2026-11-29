@@ -613,6 +613,15 @@ class T(unittest.TestCase):
         reg, rl = hist([28, 28, 29, 28, 27, 28]); r = cycle.compute(reg, rl + timedelta(days=9), st)
         self.assertEqual((r["variable"], r["cycle_len"], r["spread"], r["confidence"]), (False, 28, 1, "high"))
 
+    def test_keepsake_direction(self):
+        A, B = self.pair("kpa", "kpb")
+        self.assertEqual(A.post("/api/keepsakes", {"emoji": "🌹", "title": "گل خشک", "kind": "gave"}).status_code, 200)
+        self.assertEqual(A.post("/api/keepsakes", {"emoji": "🎟️", "title": "بلیت", "kind": "evil"}).status_code, 200)         # نامعتبر → مال هر دو
+        ka = {k["title"]: k for k in A.get("/api/keepsakes").json["keepsakes"]}; kb = {k["title"]: k for k in B.get("/api/keepsakes").json["keepsakes"]}
+        self.assertEqual((ka["گل خشک"]["kind"], kb["گل خشک"]["kind"], ka["بلیت"]["kind"], kb["بلیت"]["kind"]), ("gave", "got", "ours", "ours"))   # از دید هر نفر
+        kid = ka["گل خشک"]["id"]; self.assertEqual(A.req("put", f"/api/keepsakes/{kid}", json={"title": "گل", "kind": "got", "story": ""}).status_code, 200)
+        self.assertEqual({k["title"]: k["kind"] for k in A.get("/api/keepsakes").json["keepsakes"]}["گل"], "got")
+
     def test_cycle_range_model(self):
         from datetime import date
         from elysium import cycle, cycle_model as cm

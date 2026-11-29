@@ -76,7 +76,8 @@ export async function render(el) {
     h("button", { class: "btn ghost small", onclick: () => { view = { lon: 30, lat: 25, z: 1 }; place(); } }, t("map_reset")),
     h("button", { class: "btn ghost small", "aria-pressed": "true", onclick: (e) => { trip = !trip; e.currentTarget.setAttribute("aria-pressed", String(trip)); e.currentTarget.classList.toggle("on", trip); } }, icon("pin"), t("map_trip")));
   tools.lastChild.classList.add("on");
-  const addBtn = h("button", { class: "btn", onclick: () => addSheet() }, icon("plus"), t("map_add"));
+  const addBtn = h("div", { class: "row wrap", style: { gap: "8px" } }, h("button", { class: "btn", onclick: () => addSheet(null, "been") }, icon("plus"), t("map_add_been")),
+    h("button", { class: "btn ghost", onclick: () => addSheet(null, "wish") }, icon("plus"), t("map_add_wish")));
   el.replaceChildren(h("div", { class: "stack" }, h("div", { class: "row spread" }, h("p", { class: "muted small" }, t("map_intro")), addBtn), stats, tools, h("p", { class: "muted small map-hint" }, t("map_hint")), arena, list));
   const c = cv.getContext("2d"); let Wd = 0, Ht = 0;
   const FF = () => getComputedStyle(document.body).fontFamily || "sans-serif";
@@ -172,7 +173,7 @@ export async function render(el) {
     if (!G) { try { G = await loadGeo(); } catch { G = null; toast(t("map_geo_fail"), true); } }
     markCountries();
     const stat = (v, l) => h("div", { class: "tl-stat" }, h("b", null, num(v)), h("span", null, t(l)));
-    stats.replaceChildren(stat(D.been, "map_st_been"), stat(D.wish, "map_st_wish"), stat(D.countries, "map_st_countries"));
+    stats.replaceChildren(stat(D.been, "map_st_been"), stat(D.wish, "map_st_wish"));
     pins.replaceChildren(...D.places.map((p) => h("button", { class: "map-pin " + p.kind, "data-lon": p.lon, "data-lat": p.lat, "aria-label": p.name, title: p.name, onclick: (e) => { e.stopPropagation(); detail(p); } }, p.emoji)));
     const row = (p) => h("a", { class: "tl-item k-" + (p.kind === "been" ? "memory" : "song"), href: "javascript:void 0", onclick: () => { view = { lon: p.lon, lat: p.lat, z: Math.max(view.z, 4) }; place(); arena.scrollIntoView({ behavior: "smooth", block: "center" }); } },
       h("span", { class: "tl-dot" }, p.emoji), h("span", { class: "tl-txt" }, h("b", null, p.name), h("small", null, [p.country, p.kind === "been" && p.visited_on ? fmtDate(p.visited_on, { dateStyle: "medium" }) : "", p.who].filter(Boolean).join(" · "))));
@@ -224,10 +225,10 @@ export async function render(el) {
   arena.addEventListener("wheel", (e) => { e.preventDefault(); const r = arena.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
 
   // ---------- افزودن
-  function addSheet(at) {
-    let kind = "wish", emoji = "🌠", pick = at ? { name: "", country: at.country || "", lat: at.lat, lon: at.lon } : null;
+  function addSheet(at, kind0 = "wish") {
+    let kind = kind0, emoji = kind0 === "been" ? "📍" : "🌠", pick = at ? { name: "", country: at.country || "", lat: at.lat, lon: at.lon } : null;
     const q = h("input", { type: "search", placeholder: t("map_search_ph"), autocomplete: "off" }), res = h("div", { class: "geo-results" }), name = h("input", { type: "text", maxlength: 80, placeholder: t("map_name_ph") }), note = h("input", { type: "text", maxlength: 300, placeholder: t("map_note_ph") });
-    const df = dateField(S.space?.calendar || "gregorian", null), dateField_ = h("div", { class: "field", hidden: true }, h("label", null, t("map_when")), df.el), err = h("p", { class: "error", role: "alert" });
+    const df = dateField(S.space?.calendar || "gregorian", null), dateField_ = h("div", { class: "field", hidden: kind !== "been" }, h("label", null, t("map_when")), df.el), err = h("p", { class: "error", role: "alert" });
     const chosen = h("p", { class: "muted small" }, pick ? (pick.country ? "📍 " + pick.country : "📍 " + pick.lat.toFixed(2) + ", " + pick.lon.toFixed(2)) : t("map_pick_hint"));
     const search = async () => { if (q.value.trim().length < 2) return; res.replaceChildren(h("p", { class: "muted small" }, "…"));
       const { results } = await api.get("/api/geo/search?q=" + encodeURIComponent(q.value.trim()));

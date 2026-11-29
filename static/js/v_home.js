@@ -58,14 +58,14 @@ export async function render(el) {
   }
   const inbox = [];
   if (d.unread.letters) inbox.push(h("a", { class: "item", href: "#/letters" }, icon("mail"), h("span", { class: "grow" }, t("unread_letters", { n: num(d.unread.letters) }))));
-  if (d.unread.echoes) inbox.push(h("a", { class: "item", href: "#/moments/echo" }, icon("pen"), h("span", { class: "grow" }, t("unread_echoes", { n: num(d.unread.echoes) }))));
+  if (d.unread.echoes) inbox.push(h("a", { class: "item", href: "#/feelings/echo" }, icon("pen"), h("span", { class: "grow" }, t("unread_echoes", { n: num(d.unread.echoes) }))));
   if (d.unread.feelings) inbox.push(h("a", { class: "item", href: "#/feelings/inbox" }, icon("palette"), h("span", { class: "grow" }, t("unread_feelings", { n: num(d.unread.feelings) }))));
   if (d.locked_capsules) inbox.push(h("a", { class: "item", href: "#/letters" }, icon("lock"), h("span", { class: "grow" }, t("locked_capsules", { n: num(d.locked_capsules) }))));
   rows.push(...inbox);
   if (rows.length) parts.push(h("div", { class: "today glass reveal" }, rows));
   if (sky.me || sky.partner) parts.push(h("div", { class: "sky-mini reveal" }, sceneCard(sky.me, S.user.display_name, false, stops), sceneCard(sky.partner, p?.display_name || "—", false, stops)));
   const evs = [...d.today, ...d.upcoming];
-  if (evs.length) parts.push(h("div", { class: "reveal" }, h("div", { class: "section-title" }, h("h3", null, t("coming_up")), h("a", { href: "#/timeline/events", class: "small muted" }, t("see_all"))), h("div", { class: "panel glass" }, evs.map(eventRow))));
+  if (evs.length) parts.push(h("div", { class: "reveal" }, h("div", { class: "section-title" }, h("h3", null, t("coming_up")), h("a", { href: "#/timeline/upcoming", class: "small muted" }, t("see_all"))), h("div", { class: "panel glass" }, evs.map(eventRow))));
   if (lane) parts.push(h("a", { href: "#/gallery", class: "lane reveal", "data-tilt": "4" }, h("img", { src: lane.thumb || lane.url, alt: lane.story || t("memory"), loading: "lazy" }), h("p", { class: "cap" }, [lane.on_this_day ? t("on_this_day") + " · " : "", lane.story || (lane.memory_date ? fmtDate(lane.memory_date) : "")].join(""))));
   if (!evs.length && !lane && !d.milestone) parts.push(empty(t("home_empty")));
   el.replaceChildren(...parts);

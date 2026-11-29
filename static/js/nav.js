@@ -6,9 +6,10 @@ import { sfx } from "./sfx.js";
 
 export const GROUPS = [
   { id: "home", single: true, icon: "home", route: "home", label: "nav_home" },
-  { id: "talk", icon: "mail", label: "grp_talk", items: [["letters", "mail", "nav_letters"], ["pigeon", "bird", "nav_pigeon"], ["moments/echo", "pen", "nav_echo"], ["moments/doodle", "brush", "nav_doodle"], ["feelings", "palette", "nav_feelings"], ["vault", "lock", "nav_vault"]] },
-  { id: "mem", icon: "image", label: "grp_mem", items: [["gallery", "image", "nav_gallery"], ["gallery/galaxy", "sparkle", "nav_galaxy"], ["music", "music", "nav_music"], ["keepsakes", "gem", "nav_keepsakes"]] },
-  { id: "us", icon: "heart", label: "grp_us", items: [["timeline", "calendar", "nav_timeline"], ["map", "pin", "nav_map"], ["sky", "cloud", "nav_sky"], ["keepsakes/reasons", "heart", "nav_reasons"], ["constellation", "star", "nav_constellation"], ["cycle", "moon", "nav_cycle"]] },
+  { id: "talk", icon: "mail", label: "grp_talk", items: [["letters", "mail", "nav_letters"], ["pigeon", "bird", "nav_pigeon"], ["feelings", "palette", "nav_feelings"], ["vault", "lock", "nav_vault"]] },
+  { id: "mem", icon: "image", label: "grp_mem", items: [["gallery", "image", "nav_gallery"], ["gallery/galaxy", "sparkle", "nav_galaxy"], ["music", "music", "nav_music"]] },
+  { id: "us", icon: "heart", label: "grp_us", items: [["timeline", "calendar", "nav_timeline"], ["map", "pin", "nav_map"], ["sky", "cloud", "nav_sky"], ["keepsakes", "gem", "nav_keepsakes"], ["keepsakes/reasons", "heart", "nav_reasons"], ["constellation", "star", "nav_constellation"]] },
+  { id: "cycle", single: true, icon: "moon", route: "cycle", label: "nav_cycle" },
   { id: "together", icon: "star", label: "grp_together", items: [["know", "heart", "nav_know"], ["missions", "check", "nav_missions"], ["dreams", "sparkle", "nav_dreams"], ["journal", "book", "nav_journal"], ["advisor", "sparkle", "nav_advisor"], ["wrapped", "gem", "nav_wrapped"]] },
   { id: "me", icon: "gear", label: "grp_me", items: [["settings/profile", "user", "nav_profile"], ["settings/look", "palette", "nav_look"], ["settings/security", "shield", "nav_security"], ["settings/telegram", "send", "nav_telegram"], ["settings/space", "home", "nav_space"], ["admin", "shield", "nav_admin"]] },
 ];
@@ -96,8 +97,8 @@ export function createShell({ onLogout, onTheme, onLang, onEgg }) {
     },
     setBadges({ letters = 0, echoes = 0, doodles = 0, feelings = 0 }) {
       const set = (el, n) => { if (!el) return; el.hidden = !n; el.textContent = n > 9 ? "9+" : n; };
-      set(els.links["letters"]?.querySelector(".badge"), letters); set(els.links["moments/echo"]?.querySelector(".badge"), echoes); set(els.links["moments/doodle"]?.querySelector(".badge"), doodles); set(els.links["feelings"]?.querySelector(".badge"), feelings);
-      set(mailBtn.querySelector(".badge"), letters); set(els.groups.talk?.badge, letters + echoes + doodles + feelings); set(els.dock["letters"]?.querySelector(".badge"), letters); set(els.dock["moments/echo"]?.querySelector(".badge"), echoes + doodles);
+      set(els.links["letters"]?.querySelector(".badge"), letters); set(els.links["feelings"]?.querySelector(".badge"), feelings + echoes + doodles);
+      set(mailBtn.querySelector(".badge"), letters); set(els.groups.talk?.badge, letters + echoes + doodles + feelings); set(els.dock["letters"]?.querySelector(".badge"), letters); 
     },
     setKeys(n) { keyBadge.hidden = !n; keyBadge.lastChild.textContent = n; },
   };

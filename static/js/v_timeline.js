@@ -7,8 +7,10 @@ import { dateField } from "./cal.js";
 import { calendarCard, dateOf, toCal, ymKey, monthLabel } from "./calview.js";
 import { reveal } from "./fx.js";
 
-const KINDS = ["memory", "letter", "event", "anniv", "milestone", "song", "reason", "keepsake", "feeling", "doodle", "pigeon"];
-const TABS = ["path", "calendar", "months", "events"];
+// نامه‌ها، آهنگ‌ها، دلیل‌ها، یادگاری‌ها، حس‌ها، نقاشی‌ها و کبوترها صفحه‌ی خودشان را دارند؛ اینجا فقط «روزها و اتفاقات» می‌آیند
+const KINDS = ["memory", "event", "anniv", "milestone"];
+const TABS = ["path", "calendar", "upcoming"];
+const SOON = 100;                                              // «نزدیک‌ترین روزها»: تا ۱۰۰ روز آینده
 const KC = { 1: ["#ff5a8a", "heart"], 2: ["#F97B22", "gift"], 0: ["#FFD76A", "star"] };
 const REMIND_DAYS = [0, 1, 2, 3, 5, 7, 10, 14, 21, 30];      // ۰ = همان روز
 
@@ -21,7 +23,7 @@ export async function render(el, arg) {
   try { [D, events] = await Promise.all([api.get("/api/timeline"), api.get("/api/events").then((r) => r.events || []).catch(() => [])]); }
   catch (e) { el.replaceChildren(empty(errMsg(e.code, e.data))); return; }
   const today = () => D.today || new Date().toISOString().slice(0, 10);
-  const shown = () => D.items.filter((i) => !filter || i.kind === filter);
+  const shown = () => D.items.filter((i) => KINDS.includes(i.kind) || i.kind === "start").filter((i) => !filter || i.kind === filter);
   async function reload() {
     try { const [d, ev] = await Promise.all([api.get("/api/timeline"), api.get("/api/events")]); D = d; events = ev.events || []; paint(); }
     catch (e) { toast(errMsg(e.code, e.data), true); }
@@ -36,7 +38,7 @@ export async function render(el, arg) {
     if (i.kind === "reason" && i.hidden) return t("tl_hidden_reason");
     return i.title || t("tl_k_" + i.kind);
   };
-  const row = (i) => h("a", { class: "tl-item k-" + i.kind + (i.locked || i.hidden ? " dim" : ""), href: i.route || "#/timeline/events" },
+  const row = (i) => h("a", { class: "tl-item k-" + i.kind + (i.locked || i.hidden ? " dim" : ""), href: i.route || "#/timeline" },
     i.thumb ? h("img", { class: "tl-thumb", src: i.thumb, alt: "", loading: "lazy" }) : h("span", { class: "tl-dot", "aria-hidden": "true" }, i.emoji || "•"),
     h("span", { class: "tl-txt" }, h("b", null, title(i)), h("small", null, [t("tl_k_" + i.kind), i.who && i.kind !== "milestone" ? i.who : "", fmtDate(i.date, { dateStyle: "medium" })].filter(Boolean).join(" · "))));
 
@@ -44,14 +46,10 @@ export async function render(el, arg) {
   function top() {
     const c = D.counts, stat = (v, l) => h("div", { class: "tl-stat" }, h("b", null, num(v)), h("span", null, t(l)));
     const stats = h("section", { class: "panel glass reveal tl-stats" }, D.days_together != null ? stat(D.days_together, "tl_days_together") : null,
-      stat(c.memory || 0, "tl_st_memories"), stat(c.letter || 0, "tl_st_letters"), stat(c.song || 0, "tl_st_songs"));
-    const up = D.upcoming.length ? h("section", { class: "panel glass reveal" }, h("h3", null, t("tl_upcoming")),
-      h("div", { class: "tl-up" }, D.upcoming.map((u) => h("a", { class: "tl-upitem", href: u.route || "#/timeline/events" }, h("span", { class: "tl-dot" }, u.emoji || "✨"),
-        h("span", { class: "tl-txt" }, h("b", null, u.kind === "milestone" ? t("tl_milestone", { n: num(u.title) }) : u.years ? t("tl_anniv_n", { n: num(u.years), title: u.title }) : u.title),
-          h("small", null, t("tl_in_days", { n: num(u.days) }) + " · " + fmtDate(u.date, { dateStyle: "medium" })))))) ) : null;
+      stat(c.memory || 0, "tl_st_memories"), stat((c.event || 0) + (c.anniv || 0), "tl_st_dates"));
     const chips = h("div", { class: "tl-chips", role: "group", "aria-label": t("tl_filter") }, [null, ...KINDS.filter((k) => c[k])].map((k) =>
       h("button", { class: "chip" + (filter === k ? " on" : ""), "aria-pressed": String(filter === k), onclick: () => { filter = k; paint(); } }, k ? t("tl_k_" + k) + " " + num(c[k]) : t("tl_filter_all"))));
-    return [stats, up, chips];
+    return [stats, chips];
   }
 
   // ---------- مسیر: محور عمودی گروه‌بندی‌شده به ماه و روز
@@ -79,26 +77,9 @@ export async function render(el, arg) {
     };
     paintDay();
     const plan = (D.planned || []).slice(0, 8);
-    const planned = plan.length ? h("section", { class: "panel glass" }, h("h3", null, t("occ_planned")), h("div", { class: "tl-items" }, plan.map((p) => h("a", { class: "tl-item k-" + p.kind, href: p.route || "#/timeline/events" },
+    const planned = plan.length ? h("section", { class: "panel glass" }, h("h3", null, t("occ_planned")), h("div", { class: "tl-items" }, plan.map((p) => h("a", { class: "tl-item k-" + p.kind, href: p.route || "#/timeline/upcoming" },
       h("span", { class: "tl-dot", "aria-hidden": "true" }, p.emoji || "•"), h("span", { class: "tl-txt" }, h("b", null, title(p)), h("small", null, t("tl_in_days", { n: num(p.days) }) + " · " + fmtDate(p.date, { dateStyle: "medium" }))))))) : null;
     return [cc.el, dayBox, planned];
-  }
-
-  // ---------- ماه‌ها: کارت هر ماه با شمار و تصویر
-  function monthsView() {
-    const list = shown();
-    if (!list.length) return [empty(t("tl_empty"))];
-    const months = new Map();
-    list.forEach((i) => { const k = ymKey(i.date, cal); (months.get(k) || months.set(k, []).get(k)).push(i); });
-    const max = Math.max(...[...months.values()].map((v) => v.length));
-    return [h("div", { class: "tl-months" }, [...months].map(([k, its]) => {
-      const thumbs = its.filter((i) => i.thumb).slice(0, 3), kinds = {};
-      its.forEach((i) => { kinds[i.kind] = (kinds[i.kind] || 0) + 1; });
-      return h("a", { class: "panel glass tl-mcard reveal", href: "#/timeline/path", onclick: () => { filter = null; setTimeout(() => document.getElementById("tl-" + k)?.scrollIntoView({ behavior: "smooth", block: "start" }), 120); } },
-        h("strong", null, monthLabel(k, cal)), h("div", { class: "tl-bar" }, h("i", { style: { width: Math.max(8, (its.length / max) * 100) + "%" } })),
-        h("div", { class: "tl-mk" }, Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([kk, n]) => h("span", null, (its.find((i) => i.kind === kk)?.emoji || "•") + " " + num(n)))),
-        thumbs.length ? h("div", { class: "tl-thumbs" }, thumbs.map((i) => h("img", { src: i.thumb, alt: "", loading: "lazy" }))) : null);
-    }))];
   }
 
   // ---------- مناسبت‌ها: شمارش معکوس، فهرست، افزودن/ویرایش/حذف (همان امکانات قبلی صفحه‌ی زمان)
@@ -128,10 +109,6 @@ export async function render(el, arg) {
     upd(); tick = setInterval(upd, 30000);
     card.replaceChildren(h("span", { class: "tag" }, t("occ_next")), h("div", { class: "occ-big" }, (up.emoji ? up.emoji + " " : "") + up.title), h("div", { class: "small muted", style: { "margin-block-end": "10px" } }, fmtDate(date, { dateStyle: "long" })), cnt);
     return card;
-  }
-  function eventsView() {
-    const list = h("div", { class: "stack", style: { gap: "12px" } }, ...(events.length ? [...events].sort((a, b) => (a.next ? a.next.days : 1e9) - (b.next ? b.next.days : 1e9)).map(eventRow) : [empty(t("time_empty"))]));
-    return [nextCard(), list, h("button", { class: "btn ghost occ-add", onclick: () => edit(null) }, icon("plus"), t("occ_new")), h("p", { class: "muted small" }, t("calendar_is", { c: t("cal_" + cal) }))];
   }
   function edit(e) {
     const title_ = h("input", { type: "text", maxlength: 80, value: e?.title || "", required: true }), emoji = h("input", { type: "text", maxlength: 4, value: e?.emoji || "", placeholder: "💞" });
@@ -165,11 +142,22 @@ export async function render(el, arg) {
       err, h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, t("save")))));
   }
 
+  // ---------- نزدیک‌ترین روزها (تا ۱۰۰ روز آینده) + راهنمای افزودن تاریخ
+  function upcomingView() {
+    const soon = events.filter((e) => e.today || (e.next && e.next.days <= SOON)).sort((a, b) => (a.today ? -1 : 0) - (b.today ? -1 : 0) || (a.next?.days ?? 0) - (b.next?.days ?? 0));
+    const plan = (D.planned || []).filter((p) => p.days <= SOON).slice(0, 8);
+    const how = h("section", { class: "panel glass stack tl-how" }, h("h3", null, t("tl_how_title")), h("ol", { class: "tl-steps" }, ["tl_how_1", "tl_how_2", "tl_how_3"].map((k) => h("li", null, t(k)))));
+    return [nextCard(), h("button", { class: "btn occ-add", onclick: () => edit(null) }, icon("plus"), t("occ_new")),
+      h("div", { class: "stack", style: { gap: "12px" } }, ...(soon.length ? soon.map(eventRow) : [empty(t("tl_soon_empty", { n: num(SOON) }))])),
+      plan.length ? h("section", { class: "panel glass" }, h("h3", null, t("occ_planned")), h("div", { class: "tl-items" }, plan.map((p) => h("a", { class: "tl-item k-" + p.kind, href: p.route || "#/timeline" },
+        h("span", { class: "tl-dot", "aria-hidden": "true" }, p.emoji || "•"), h("span", { class: "tl-txt" }, h("b", null, title(p)), h("small", null, t("tl_in_days", { n: num(p.days) }) + " · " + fmtDate(p.date, { dateStyle: "medium" }))))))) : null,
+      how, h("p", { class: "muted small" }, t("calendar_is", { c: t("cal_" + cal) }))];
+  }
+
   function paint() {
     clearInterval(tick);
     seg.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-selected", String(TABS[i] === tab)));
-    const parts = tab === "events" ? eventsView()
-      : [...top(), ...(tab === "path" ? pathView() : tab === "calendar" ? calendarView() : monthsView())];
+    const parts = tab === "upcoming" ? upcomingView() : [...top(), ...(tab === "path" ? pathView() : calendarView())];
     body.replaceChildren(...parts);
     reveal(body);
   }

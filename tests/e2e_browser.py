@@ -142,7 +142,7 @@ def main():
         check("3D memory galaxy shows the photo", A.locator(".galaxy .card").count() >= 1)
 
         print("7) events + confirm dialog")
-        A.goto(BASE + "/#/timeline/events"); A.wait_for_selector(".occ-add"); n0 = A.locator(".occ-row").count()
+        A.goto(BASE + "/#/timeline/upcoming"); A.wait_for_selector(".occ-add"); n0 = A.locator(".occ-row").count()
         A.locator(".occ-add").click(); A.locator(".sheet input[type=text]").first.fill("اولین قرار")
         A.locator(".sheet .btn", has_text="ذخیره").click(); time.sleep(.8)
         check("event added", A.locator(".occ-row").count() == n0 + 1)
@@ -150,12 +150,12 @@ def main():
         check("delete after confirm works", A.locator(".occ-row").count() == n0)
 
         print("8) echoes (text + voice) and canvas (drawing + photo)")
-        A.goto(BASE + "/#/moments/echo"); A.wait_for_selector(".composer textarea"); A.locator(".composer textarea").fill("سلام از امیر"); A.keyboard.press("Enter"); A.wait_for_selector(".bubble")
-        B.goto(BASE + "/#/moments/echo"); B.wait_for_selector(".bubble")
+        A.goto(BASE + "/#/feelings/echo"); A.wait_for_selector(".composer textarea"); A.locator(".composer textarea").fill("سلام از امیر"); A.keyboard.press("Enter"); A.wait_for_selector(".bubble")
+        B.goto(BASE + "/#/feelings/echo"); B.wait_for_selector(".bubble")
         check("echo reached the partner", "سلام از امیر" in B.inner_text(".chat"))
         mic = A.locator(".composer button[aria-label='ضبط صدا']"); mic.click(); time.sleep(2); mic.click(); time.sleep(1.5)
         check("voice message created", A.locator(".bubble audio").count() == 1)
-        A.get_by_role("tab", name="بوم").click(); A.wait_for_selector(".canvas-wrap canvas"); bx = A.locator(".canvas-wrap canvas").bounding_box()
+        A.goto(BASE + "/#/feelings/draw"); A.wait_for_selector(".canvas-wrap canvas"); bx = A.locator(".canvas-wrap canvas").bounding_box()
         A.mouse.move(bx["x"] + 100, bx["y"] + 100); A.mouse.down(); A.mouse.move(bx["x"] + 300, bx["y"] + 250, steps=8); A.mouse.up()
         A.locator(".btn", has_text="ارسال").last.click()
         A.wait_for_selector(".grid .tile", timeout=10000)                 # ارسال کامل شد و تاریخچه‌ی فرستنده تازه شد
@@ -353,13 +353,14 @@ def main():
         Cfg.TELEGRAM_BOT_USERNAME = ""
         c = dbconnect(); c.execute("UPDATE users SET tg_chat_id=NULL WHERE username='amir_t'"); c.close()
 
-        print("12f) timeline: path, calendar, months")
+        print("12f) timeline: path, calendar, upcoming")
         A.goto(BASE + "/#/timeline"); A.reload(); A.wait_for_selector(".tl-stats", timeout=10000)
         check("timeline path shows items grouped by month", A.locator(".tl-item").count() >= 1 and A.locator(".tl-month").count() >= 1)
         A.get_by_role("tab", name="تقویم").click(); A.wait_for_selector(".cal7 [role=gridcell]", timeout=6000)
         check("timeline calendar has day cells and today", A.locator(".cal7 .td").count() == 1)
-        A.get_by_role("tab", name="ماه‌ها").click(); A.wait_for_selector(".tl-mcard", timeout=6000)
-        check("months overview has cards", A.locator(".tl-mcard").count() >= 1)
+        A.get_by_role("tab", name="نزدیک‌ترین روزها").click(); A.wait_for_selector(".tl-how", timeout=6000)
+        check("upcoming tab explains how to add dates", A.locator(".tl-steps li").count() == 3 and A.locator(".occ-add").count() == 1)
+        check("old months/events tabs are gone", A.get_by_role("tab", name="ماه‌ها").count() == 0 and A.get_by_role("tab", name="مناسبت‌ها").count() == 0)
 
         print("12g) shared map: add a dream place by tapping the map")
         A.goto(BASE + "/#/map"); A.reload()

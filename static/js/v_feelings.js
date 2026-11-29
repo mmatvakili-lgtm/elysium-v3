@@ -12,7 +12,7 @@ const QUICK = ["❤️", "💖", "🥰", "😍", "😘", "🥺", "😢", "😡",
 const pctText = (n) => num(Math.round(n)) + (lang() === "fa" ? "٪" : "%");
 const partnerName = () => S.partner?.display_name || "";
 
-export async function render(el, arg) {
+async function renderFeel(el, arg) {
   const pal = await api.get("/api/feelings/palette");
   const st = { mine: pal.mine, partner: pal.partner, defaults: pal.defaults, tab: "compose", tool: { color: pal.mine[1]?.color || pal.mine[0].color, effect: pal.mine[1]?.effect || "solid", size: 14, erase: false },
     bg: BGS[0], emoji: "", inten: 3, replyTo: null, sending: false, frames: [], free: null, frameBrush: 18, unseen: 0, box: "all", hist: [], more: false, histBusy: false };
@@ -227,4 +227,16 @@ export async function render(el, arg) {
   const onPulse = (e) => { const n = e.detail?.unread?.feelings ?? 0; if (n > st.unseen && st.tab === "inbox") loadInbox(); st.unseen = n; drawSeg(); };
   window.addEventListener("pulse", onPulse);
   return () => window.removeEventListener("pulse", onPulse);
+}
+
+// «احساس»: سه بخش قبلی (حس‌ها با ایموجی و اسلایدر، نقاشی/بوم، پژواک) زیر یک سقف
+const SECTIONS = ["feel", "draw", "echo"];
+export async function render(el, arg, ctx) {
+  const sec = arg === "draw" || arg === "echo" ? arg : "feel";
+  const seg = h("div", { class: "seg", role: "tablist" }, SECTIONS.map((k) => h("button", { role: "tab", type: "button", "aria-selected": String(sec === k),
+    onclick: () => { location.hash = k === "feel" ? "#/feelings" : "#/feelings/" + k; } }, t("sec_" + k))));
+  const holder = h("div", { style: { "margin-block-start": "14px" } });
+  el.replaceChildren(seg, holder);
+  if (sec === "feel") return await renderFeel(holder, arg, ctx);
+  return await (await import("./v_moments.js")).renderPane(holder, sec === "draw" ? "doodle" : "echo");
 }

@@ -26,10 +26,9 @@ export async function render(el) {
   const tag = h("span", { class: "tag mu-tag" }, h("i", { class: "pdot on" }), S.partner ? t("nav_p_on", { name: S.partner.display_name }) : "");
   const bars = h("div", { class: "mu-bars", "aria-hidden": "true" }, Array.from({ length: 36 }, (_, i) => h("i", { style: { height: 14 + Math.abs(((i * 37) % 60) - 30) * 1.4 + "px", opacity: .45 + ((i * 13) % 50) / 100, "animation-delay": "-" + ((i * 83) % 900) + "ms" } })));
   const playerCard = h("section", { class: "panel mu-card", "aria-label": t("nav_music") }, bigCover,
-    h("div", { class: "stack", style: { gap: "12px" } }, S.partner ? tag : null, ttl, art, pbar, h("div", { class: "small muted row spread" }, tc, td),
+    h("div", { class: "stack", style: { gap: "12px" } }, S.partner ? tag : null, ttl, art, bars, pbar, h("div", { class: "small muted row spread" }, tc, td),
       h("div", { class: "row", style: { "justify-content": "center", gap: "14px" } }, iconBtn("prev", t("prev"), () => player.step(-1), "ring mu-sk"), pp, iconBtn("next", t("next"), () => player.step(1), "ring mu-sk")), stt));
-  const wave = h("section", { class: "panel mu-wave" }, h("div", null, h("b", null, t("mu7_wave")), h("div", { class: "small muted" }, t("mu7_wave_sub"))), bars);
-  const root = h("div", { class: "split r mu" }, h("div", { class: "stack" }, playerCard, wave), h("div", { class: "stack", style: { gap: "10px" } }, h("div", { class: "row spread wrap" }, h("span", { class: "seg" }, h("button", { "aria-selected": "true" }, t("mu7_pl"))),
+  const root = h("div", { class: "split r mu" }, h("div", { class: "stack" }, playerCard), h("div", { class: "stack", style: { gap: "10px" } }, h("div", { class: "row spread wrap" }, h("span", { class: "seg" }, h("button", { "aria-selected": "true" }, t("mu7_pl"))),
     h("div", { class: "row" }, h("button", { class: "btn ghost small", onclick: () => songs.length && player.play(songs, Math.floor(Math.random() * songs.length)) }, icon("play"), t("shuffle")), h("button", { class: "btn small", onclick: () => add(load) }, icon("plus"), t("add_song")))), list));
   const paintCard = async () => {
     const cur = player.current(), s = cur || songs[sel];
