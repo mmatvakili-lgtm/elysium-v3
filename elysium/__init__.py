@@ -1,4 +1,5 @@
 import logging
+import time
 
 from .config import Config, validate, ROOT      # فقط کتابخانه‌ی استاندارد؛ تا «manage.py check» بدون Flask هم بتواند خطا را بگوید
 
@@ -6,7 +7,7 @@ STATIC = ROOT / "static"
 
 
 def create_app(overrides=None):
-    from flask import Flask, jsonify, request, send_from_directory
+    from flask import Flask, g, jsonify, request, send_from_directory
     from werkzeug.middleware.proxy_fix import ProxyFix
     from . import db as dbm
     from . import security
@@ -38,11 +39,19 @@ def create_app(overrides=None):
 
     @app.before_request
     def _before():
+        g._t0 = time.monotonic()
         security.load_session()
         if request.path.startswith("/api/"):
             return security.check_csrf_and_origin()
 
     app.after_request(security.secure_headers)
+
+    @app.after_request
+    def _slow(resp):                       # سرور تک‌پردازه است: هر درخواست کند را در لاگ خطا ثبت کن تا بشود دلیل کندی را دید
+        t0 = g.get("_t0")
+        if t0 is not None and time.monotonic() - t0 > 2.0:
+            logging.getLogger("elysium.slow").warning("slow request %s %s %s %.1fs", request.method, request.path, resp.status_code, time.monotonic() - t0)
+        return resp
 
     from . import api_auth, api_space, api_content, api_social, api_pigeon, api_cycle, api_feelings, api_ai, api_groups, api_timeline, api_constellation, api_places, api_together, api_wrapped, api_pet, api_advisor, api_admin, api_know, push, bot
     for m in (api_auth, api_space, api_content, api_social, api_pigeon, api_cycle, api_feelings, api_ai, api_groups, api_timeline, api_constellation, api_places, api_together, api_wrapped, api_pet, api_advisor, api_admin, api_know, push, bot):

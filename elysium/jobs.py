@@ -12,9 +12,13 @@ def run_all(db):
     steps = (("pigeons", api_pigeon.tick), ("letters", scheduled_letters), ("unlocked", unlocked_capsules), ("reasons", morning_reasons),
              ("events", event_reminders), ("cycle", cycle_reminders), ("groups", bot_group.daily_posts), ("weekly", bot_quick.weekly_summary), ("reminders", bot_quick.reminders_due), ("games", duel.remind_stale), ("storage", ops.storage_alert), ("backup", ops.maybe_backup), ("commands", tgcmds.sync))
     out, failed = {}, []
+    import time
     for name, fn in steps:                 # خطای یک کار نباید بقیه را متوقف کند؛ مدیر خبردار می‌شود
+        t0 = time.monotonic()
         try:
             out[name] = fn(db)
+            if time.monotonic() - t0 > 3:
+                logging.getLogger("elysium.jobs").warning("job %s slow: %.1fs", name, time.monotonic() - t0)
         except Exception as e:
             logging.getLogger("elysium.jobs").exception("job %s failed", name)
             out[name] = "error"
