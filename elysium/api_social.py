@@ -171,5 +171,9 @@ def sky_mirror():
     def one_side(u):
         if u is None or u["lat"] is None:
             return None
-        return {"city": u["city"], "weather": sky.weather(u["lat"], u["lon"]), "name": u["display_name"]}     # weather=None یعنی سرویس هوا در دسترس نیست
+        w = sky.weather(u["lat"], u["lon"])
+        out = {"city": u["city"], "weather": w, "name": u["display_name"]}
+        if w is None:                                                  # فقط وقتی سرور هوا ندارد؛ مختصات شهر (گرد‌شده) برای گرفتن هوا از مرورگر
+            out["lat"], out["lon"] = round(u["lat"], 1), round(u["lon"], 1)
+        return out     # weather=None یعنی سرویس هوا در دسترس نیست
     return jsonify({"me": one_side(g.user), "partner": one_side(_partner())})

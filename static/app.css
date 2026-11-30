@@ -179,7 +179,11 @@ select option { background: #15110d; color: var(--text); }
 .stage { position: relative; min-inline-size: 0; }
 .top-bar { position: sticky; inset-block-start: max(10px, env(safe-area-inset-top)); z-index: 40; margin: 10px 12px 0; padding: 7px 10px; border-radius: 999px; display: flex; align-items: center; gap: 6px; }
 .top-bar h2 { font-size: 19px; flex: 1; padding-inline: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.key-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; color: var(--gold); font-weight: 700; font-size: 13px; background: rgba(255, 215, 106, .12); box-shadow: inset 0 0 0 1px rgba(255, 215, 106, .4); animation: goldPulse 2.4s ease-in-out infinite alternate; }
+.key-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 4px; border-radius: 999px; color: var(--gold); font-weight: 700; font-size: 14px; border: 0; cursor: pointer; background: linear-gradient(135deg, rgba(255, 215, 106, .2), rgba(255, 215, 106, .06)); box-shadow: inset 0 0 0 1px rgba(255, 215, 106, .45); animation: goldPulse 2.4s ease-in-out infinite alternate; }
+.key-badge .kb-ico { display: grid; place-items: center; inline-size: 28px; block-size: 28px; border-radius: 50%; background: rgba(255, 215, 106, .22); font-size: 15px; }
+.key-badge small { font-size: 11px; font-weight: 600; opacity: .85; }
+.key-info .ki-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }.key-info .ki-stats div { display: grid; gap: 2px; justify-items: center; padding: 12px 6px; border-radius: 16px; background: rgba(255, 255, 255, .06); }.key-info .ki-stats b { font-size: 1.3rem; }.key-info .ki-stats span { font-size: 12px; color: var(--muted); }
+.key-info .ki-prog { display: grid; gap: 8px; justify-items: center; }.key-info .ki-dots { display: flex; gap: 10px; }.key-info .ki-dots i { inline-size: 18px; block-size: 18px; border-radius: 50%; background: rgba(255, 255, 255, .12); }.key-info .ki-dots i.on { background: var(--gold); box-shadow: 0 0 10px rgba(255, 215, 106, .6); }
 .menu-wrap { position: relative; }
 .menu-pop { position: absolute; inset-block-start: calc(100% + 10px); inset-inline-end: 0; min-inline-size: 240px; border-radius: 22px; padding: 8px; z-index: 70; transform-origin: top; transform: perspective(700px) rotateX(-18deg) scale(.92); opacity: 0; visibility: hidden; transition: transform .45s var(--ease), opacity .3s, visibility 0s .45s; }
 .menu-pop.open { transform: none; opacity: 1; visibility: visible; transition: transform .45s var(--ease), opacity .3s, visibility 0s; }
@@ -1206,15 +1210,15 @@ body.on-music .player{display:none}body.on-music.has-player .main{padding-block-
 .mu-tag{inline-size:max-content;color:#9ff2d6;border-color:rgba(46,230,176,.4)}
 .mu-wave{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .mu-bars{display:flex;align-items:flex-end;justify-content:center;gap:3px;block-size:48px;overflow:hidden}
-.mu-bars i{display:block;inline-size:5px;border-radius:4px;background:linear-gradient(0deg,var(--accent),var(--gold));transform-origin:bottom}
-.playing .mu-bars i{animation:muBar 1.1s ease-in-out infinite alternate}@keyframes muBar{to{transform:scaleY(.45)}}
+.mu-bars i{display:block;inline-size:5px;block-size:100%;will-change:transform;border-radius:4px;background:linear-gradient(0deg,var(--accent),var(--gold));transform-origin:bottom}
+
 .mu-trk{display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:24px;border:1px solid var(--line2);background:linear-gradient(180deg,var(--c1),var(--c2))}
 .mu-trk.on{border-color:rgba(var(--accent-rgb),.6);background:rgba(var(--accent-rgb),.1)}
 .mu-pick{display:flex;align-items:center;gap:12px;flex:1;min-inline-size:0;text-align:start;padding:2px}
 .mu-pick b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mu-pick small{display:block}
 .mu-th{inline-size:54px;block-size:54px;border-radius:12px;flex:none;background:rgba(255,255,255,.06);overflow:hidden}
 .mu-trk .icon-btn{inline-size:36px;block-size:36px;flex:none}
-@media (prefers-reduced-motion:reduce){.playing .mu-bars i{animation:none}}
+
 
 /* ===== نامه‌ها v7 ===== */
 .split.lt{grid-template-columns:minmax(300px,470px) minmax(0,1fr)}

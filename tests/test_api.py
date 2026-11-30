@@ -1045,6 +1045,12 @@ class T(unittest.TestCase):
             self.assertLess(_t.time() - t0, .5)
         sky._fail.clear()
 
+    def test_period_range_up_to_20(self):
+        A, B = self.pair("pra", "prb")
+        r = A.put("/api/cycle/settings", {"enabled": True, "cycle_min": 26, "cycle_max": 35, "period_min": 5, "period_max": 15})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(A.get("/api/cycle").json["settings"]["period_max"], 15)
+
     def test_pet_points_shop(self):
         A, B = self.pair("pta", "ptb")
         self.assertIsNone(A.get("/api/pet").json["pet"])

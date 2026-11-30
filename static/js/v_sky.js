@@ -2,6 +2,7 @@
 import { h, icon, empty } from "./ui.js";
 import { t } from "./i18n.js";
 import { api, S } from "./api.js";
+import { skyData } from "./skyfetch.js";
 import { weatherScene, rainOverlay } from "./fx.js";
 import { checkSky } from "./main.js";
 
@@ -16,7 +17,7 @@ export function sceneCard(side, who, big = false, stops = []) {
 
 export async function render(el) {
   const stops = []; let d;
-  try { d = await api.get("/api/sky"); } catch { d = { me: null, partner: null }; }
+  try { d = await skyData(); } catch { d = { me: null, partner: null }; }
   const rainOn = localStorage.getItem("elysium_rain") !== "0";
   const none = !d.me && !d.partner;
   el.replaceChildren(h("div", { class: "stack" },

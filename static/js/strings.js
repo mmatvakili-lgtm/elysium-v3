@@ -1,5 +1,12 @@
 export const STR = {
   fa: {
+    key_info_title: "کلید طلایی چیه؟",
+    key_info_what: "هر بار که ۳ روز پشت‌هم هر دوتون به برنامه سر بزنین، یه کلید طلایی می‌گیرین. این یعنی با هم بودن رو جدی گرفتین.",
+    key_info_streak: "روز پشت‌هم",
+    key_info_keys: "کلید داری",
+    key_info_next: "{n} روز دیگه تا کلید بعدی",
+    key_info_use: "با کلید می‌تونین یه نامه‌ی کپسول زمانی رو زودتر از موعدش باز کنین.",
+    key_info_reset: "اگه یه روز یکی‌تون سر نزنه، شمارش پشت‌هم دوباره از ۱ شروع می‌شه؛ ولی کلیدهایی که گرفتی می‌مونن.",
     nav_pet: "پت ما",
     pet_choose: "یه پت مشترک انتخاب کنید",
     pet_intro: "یه حیوون کوچولو که مال هر دوتونه. غذاش بدید، لباس بخرید براش و با امتیازهای ماموریت‌ها خرجش کنید.",
@@ -652,6 +659,13 @@ export const STR = {
     ld2_end2: "وقتی می‌تونین نزدیک‌تر باشین، چرا منتظر بمونین؟",
   },
   en: {
+    key_info_title: "What's the golden key?",
+    key_info_what: "Every time you both show up 3 days in a row, you earn a golden key. It's a little reward for showing up for each other.",
+    key_info_streak: "days in a row",
+    key_info_keys: "keys you have",
+    key_info_next: "{n} more days to the next key",
+    key_info_use: "A key lets you open a time-capsule letter before its date.",
+    key_info_reset: "If one of you skips a day, the streak restarts at 1, but the keys you've earned stay.",
     nav_pet: "Our pet",
     pet_choose: "Pick a pet together",
     pet_intro: "A tiny buddy that belongs to both of you. Feed it, buy it outfits, and spend the points you earn from missions.",
