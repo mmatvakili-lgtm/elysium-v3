@@ -1,5 +1,5 @@
 // پت مشترک پیشرفته: صحنه‌ی سه‌بعدی زنده، ۴ نیاز، اکشن‌ها، مینی‌بازی، رشد و سطح، کمد و اتاق، دفترچه‌ی مراقبت.
-import { h, num, spinner, empty, toast, relTime } from "./ui.js";
+import { h, num, spinner, empty, toast, fmtDate } from "./ui.js";
 import { t, errMsg } from "./i18n.js";
 import { api, S } from "./api.js";
 import { sfx, vibrate } from "./sfx.js";
@@ -457,7 +457,7 @@ export async function render(el) {
                     " · ",
                     t("pet_log_" + lg.action),
                   ),
-                  h("small", { class: "muted" }, relTime(lg.at)),
+                  h("small", { class: "muted" }, fmtDate(lg.at)),
                 ),
               ),
             )
