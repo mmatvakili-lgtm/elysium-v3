@@ -113,6 +113,7 @@ T = {
         "n_feeling": "💌 {name} یک احساس تازه برات فرستاد {emoji}\n{summary}",
         "push_feeling_title": "{emoji} {name} یک احساس برات فرستاد", "push_feeling_body": "بیا ببینش 💌",
         "push_test_title": "🔔 تست اعلان بوم احساسی", "push_test_body": "اگر این را می‌بینی، اعلان گوشی درست کار می‌کند ✨",
+        "n_pet_hungry": "🐾 شکم «{name}» خالی شده و منتظر غذاست! یه سر به بخش پت بزن.",
     },
     "en": {
         "m_counters": "⏳ Counters", "m_memory": "📸 A memory", "m_songs": "🎵 A song",
@@ -217,6 +218,7 @@ T = {
         "n_feeling": "💌 {name} sent you a new feeling {emoji}\n{summary}",
         "push_feeling_title": "{emoji} {name} sent you a feeling", "push_feeling_body": "Come and see 💌",
         "push_test_title": "🔔 Feelings notification test", "push_test_body": "If you can see this, phone notifications work ✨",
+        "n_pet_hungry": "🐾 {name} is getting hungry and waiting for a meal! Drop by the Pet page.",
     },
 }
 

@@ -10,7 +10,7 @@ def run_all(db):
     from . import api_pigeon, bot_group, bot_quick, duel, ops, tgcmds
     ops.heartbeat()
     steps = (("pigeons", api_pigeon.tick), ("letters", scheduled_letters), ("unlocked", unlocked_capsules), ("reasons", morning_reasons),
-             ("events", event_reminders), ("cycle", cycle_reminders), ("groups", bot_group.daily_posts), ("weekly", bot_quick.weekly_summary), ("reminders", bot_quick.reminders_due), ("games", duel.remind_stale), ("storage", ops.storage_alert), ("backup", ops.maybe_backup), ("commands", tgcmds.sync))
+             ("events", event_reminders), ("cycle", cycle_reminders), ("groups", bot_group.daily_posts), ("weekly", bot_quick.weekly_summary), ("reminders", bot_quick.reminders_due), ("games", duel.remind_stale), ("storage", ops.storage_alert), ("backup", ops.maybe_backup), ("commands", tgcmds.sync), ("pet", pet_reminders))
     out, failed = {}, []
     import time
     for name, fn in steps:                 # خطای یک کار نباید بقیه را متوقف کند؛ مدیر خبردار می‌شود
@@ -150,6 +150,23 @@ def cycle_reminders(db):
                 n += notify(partner, "n_cycle_soon_partner", name=u["display_name"], days=d)
             if state["pms"] and u["remind_days"] < d <= 5 and _once(db, u["id"], "p_pms", state["last_start"] if state.get("variable") else ref):      # قبل از پیام «پریود نزدیک است»، نه هم‌زمان با آن
                 n += notify(partner, "n_cycle_pms_partner", name=u["display_name"])
+    return n
+
+def pet_reminders(db):
+    """اعلان روزانه (حداکثر روزی یک بار بین ۹ تا ۲۱) وقتی پت خیلی گرسنه است"""
+    from . import api_pet
+    n = 0
+    for row in db.execute("SELECT * FROM pets").fetchall():
+        st = api_pet._live_stats(row)
+        if st["fullness"] >= 25 or st["sleeping"]:
+            continue
+        members = db.execute("SELECT * FROM users WHERE space_id=? AND tg_chat_id IS NOT NULL AND tg_notify=1", (row["space_id"],)).fetchall()
+        for u in members:
+            now = util.local_now(u["tz"])
+            if not 9 <= now.hour < 21:
+                continue
+            if _once(db, u["id"], "pet_hungry", now.date().isoformat()):
+                n += notify(u, "n_pet_hungry", name=row["name"])
     return n
 
 
