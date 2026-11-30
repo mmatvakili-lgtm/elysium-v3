@@ -1,5 +1,6 @@
 export const STR = {
   fa: {
+    sky_source: "داده‌ی مدل‌های هواشناسی (میانگین چند مدل)؛ ممکنه با دماسنج ایستگاه یا گوشی‌ت چند درجه فرق داشته باشه.",
     key_info_title: "کلید طلایی چیه؟",
     key_info_what: "هر بار که ۳ روز پشت‌هم هر دوتون به برنامه سر بزنین، یه کلید طلایی می‌گیرین. این یعنی با هم بودن رو جدی گرفتین.",
     key_info_streak: "روز پشت‌هم",
@@ -659,6 +660,7 @@ export const STR = {
     ld2_end2: "وقتی می‌تونین نزدیک‌تر باشین، چرا منتظر بمونین؟",
   },
   en: {
+    sky_source: "Weather-model data (several models combined); it can differ by a few degrees from a station or your phone.",
     key_info_title: "What's the golden key?",
     key_info_what: "Every time you both show up 3 days in a row, you earn a golden key. It's a little reward for showing up for each other.",
     key_info_streak: "days in a row",

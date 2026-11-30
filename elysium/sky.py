@@ -49,13 +49,53 @@ def kind_of(code):
     return "clear"
 
 
+MODELS = "ecmwf_ifs025,icon_global,gfs_global"       # چند مدل مستقل؛ تک‌مدل گاهی چند درجه خطا و بارانِ اشتباه می‌دهد
+VARS = "temperature_2m,weather_code,precipitation,cloud_cover,is_day,wind_speed_10m"
+
+
+def _vals(cur, name):
+    """مقدارهای عددی یک متغیر از همه‌ی مدل‌ها (کلیدها با نام مدل پسوند می‌گیرند: temperature_2m_icon_global)"""
+    return [v for k, v in cur.items() if (k == name or k.startswith(name + "_")) and isinstance(v, (int, float)) and not isinstance(v, bool)]
+
+
+def _median(xs):
+    xs = sorted(xs)
+    n = len(xs)
+    return None if not n else xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2
+
+
+def parse_current(cur):
+    """ترکیب مدل‌ها: دما و ابر = میانه؛ «باران/برف» فقط اگر اکثر مدل‌ها همین الان بارش واقعی (≥۰٫۱ میلی‌متر) نشان بدهند؛ وگرنه ابری/صاف"""
+    temps, rain, cloud, codes = _vals(cur, "temperature_2m"), _vals(cur, "precipitation"), _vals(cur, "cloud_cover"), _vals(cur, "weather_code")
+    if not temps:
+        return None
+    temp = _median(temps)
+    wet = sum(1 for r in rain if r >= 0.1)
+    if rain and wet * 2 >= len(rain) and wet:
+        wet_codes = [c for c in codes if kind_of(c) in ("storm", "snow", "rain", "drizzle")]
+        kind = "storm" if any(kind_of(c) == "storm" for c in wet_codes) and wet * 2 > len(rain) else \
+               "snow" if temp <= 1 else "drizzle" if (_median(rain) or 0) < 0.3 else "rain"
+    elif sum(1 for c in codes if c in (45, 48)) * 2 > max(1, len(codes)):
+        kind = "fog"
+    else:
+        kind = "cloud" if (_median(cloud) if cloud else 0) >= 60 else "clear"
+    day = _vals(cur, "is_day")
+    wind = _median(_vals(cur, "wind_speed_10m"))
+    return {"temp": round(temp), "code": int(_median(codes) or 0), "kind": kind, "is_day": bool(_median(day) if day else 1), "wind": round(wind or 0)}
+
+
 def _fetch(key, lat, lon):
     try:
-        d = _get("https://api.open-meteo.com/v1/forecast", {"latitude": lat, "longitude": lon, "timezone": "auto",
-                 "current": "temperature_2m,weather_code,is_day,precipitation,wind_speed_10m"})
-        c = d["current"]
-        _cache[key] = (time.time(), {"temp": round(c["temperature_2m"]), "code": c["weather_code"], "kind": kind_of(c["weather_code"]),
-                                     "is_day": bool(c["is_day"]), "wind": round(c.get("wind_speed_10m", 0))})
+        base = {"latitude": lat, "longitude": lon, "timezone": "auto", "current": VARS}
+        try:
+            w = parse_current(_get("https://api.open-meteo.com/v1/forecast", {**base, "models": MODELS})["current"])
+        except (requests.RequestException, KeyError, ValueError):
+            w = None
+        if w is None:                                       # اگر ترکیب مدل‌ها جواب نداد، مدل پیش‌فرض
+            w = parse_current(_get("https://api.open-meteo.com/v1/forecast", base)["current"])
+        if w is None:
+            raise ValueError("empty")
+        _cache[key] = (time.time(), w)
         _fail.pop(key, None)
     except Exception as e:
         _fail[key] = time.time()

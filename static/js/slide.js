@@ -12,9 +12,8 @@ window.Slide=function(root,opts){opts=opts||{};const LB=opts.labels||['ا','س']
   cx=W/2;cy=Hh*.5;R=Math.min(W*(m?.4:.31),Hh*1.25);r=R*(m?.22:.2);drop=Hh*(m?.36:.4);
   P=t=>{const x0=R*Math.cos(t),y0=r*Math.sin(t)+(t/T-.5)*drop;return{x:cx+x0*Math.cos(tilt)-y0*Math.sin(tilt),y:cy+x0*Math.sin(tilt)+y0*Math.cos(tilt),f:Math.sin(t)>0,s:.8+.25*Math.sin(t)}};
   const a=rb.getContext('2d'),b=rf.getContext('2d');[a,b].forEach(x=>x.setTransform(D,0,0,D,0,0));
-  for(let i=0,N=Math.floor(T/.035);i<N;i++){const t0=i*.035,p=P(t0),q2=P(t0+.04),c=col(t0/T),x=p.f?b:a,f=p.f;
-   x.lineCap='round';x.strokeStyle=`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${f?.34:.14})`;x.lineWidth=(f?15:11)*p.s*(m?.8:1);x.beginPath();x.moveTo(p.x,p.y);x.lineTo(q2.x,q2.y);x.stroke();
-   x.strokeStyle=`rgba(255,240,210,${f?.5:.18})`;x.lineWidth=f?1.6:1;x.beginPath();x.moveTo(p.x,p.y-(f?4:2));x.lineTo(q2.x,q2.y-(f?4:2));x.stroke()}
+  for(let i=0,N=Math.floor(T/.035);i<N;i++){const t0=i*.035,p=P(t0),q2=P(t0+.04),x=p.f?b:a;     // مدار: فقط یک خط نازک سفیدِ کم‌رنگ (پشتِ سیاره کم‌رنگ‌تر)
+   x.lineCap='round';x.strokeStyle=p.f?'rgba(255,255,255,.42)':'rgba(255,255,255,.16)';x.lineWidth=p.f?1.1:.8;x.beginPath();x.moveTo(p.x,p.y);x.lineTo(q2.x,q2.y);x.stroke()}
   draw(performance.now())}
  const orb=(x,xx,yy,rad,c,l,al)=>{let g=x.createRadialGradient(xx,yy,0,xx,yy,rad*3.2);g.addColorStop(0,`rgba(${c},${.5*al})`);g.addColorStop(1,`rgba(${c},0)`);x.fillStyle=g;x.beginPath();x.arc(xx,yy,rad*3.2,0,6.3);x.fill();
   g=x.createRadialGradient(xx-rad*.3,yy-rad*.35,1,xx,yy,rad);g.addColorStop(0,`rgba(255,255,255,${al})`);g.addColorStop(.35,`rgba(${c},${al})`);g.addColorStop(1,`rgba(${c.split(',').map(v=>v*.55|0)},${al})`);x.fillStyle=g;x.beginPath();x.arc(xx,yy,rad,0,6.3);x.fill();
