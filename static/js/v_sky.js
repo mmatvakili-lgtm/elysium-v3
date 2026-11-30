@@ -24,6 +24,7 @@ export async function render(el) {
     h("p", { class: "muted" }, t("sky_intro")),
     none ? h("div", { class: "panel glass" }, empty(t("sky_none"), h("a", { class: "btn", href: "#/settings/profile" }, icon("pin"), t("sky_choose")))) :
       h("div", { class: "sky-mini reveal" }, sceneCard(d.me, S.user.display_name, true, stops), sceneCard(d.partner, S.partner?.display_name || "—", true, stops)),
+    none ? null : h("p", { class: "small muted" }, t("sky_source")),
     h("label", { class: "switch panel glass" }, h("span", null, t("rain_toggle"), h("span", { class: "hint", style: { display: "block" } }, t("rain_hint"))),
       (() => { const i = h("input", { type: "checkbox", checked: rainOn }); i.addEventListener("change", () => { localStorage.setItem("elysium_rain", i.checked ? "1" : "0"); checkSky(); }); return i; })())));
   return () => stops.forEach((s) => s());

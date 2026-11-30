@@ -1045,10 +1045,24 @@ class T(unittest.TestCase):
             self.assertLess(_t.time() - t0, 2.0)                    # سرویس کند درخواست را بیش از WAIT نگه نمی‌دارد
             _t.sleep(3.2); self.assertIsNone(sky.weather(35.1, 51.3))
             self.assertEqual(g.call_count, 1)                       # بعد از شکست تا TTL_FAIL دوباره تلاش نمی‌شود
-        with mock.patch.object(sky, "_get", return_value={"current": {"temperature_2m": 7.4, "weather_code": 63, "is_day": 1, "wind_speed_10m": 4}}):
+        with mock.patch.object(sky, "_get", return_value={"current": {"temperature_2m": 7.4, "weather_code": 63, "precipitation": 0.8, "is_day": 1, "wind_speed_10m": 4}}):
             sky._fail.clear(); w = sky.weather(36.2, 52.3)
             self.assertEqual((w["temp"], w["kind"]), (7, "rain"))
         sky._cache.clear(); sky._fail.clear()
+
+    def test_sky_models_combined_accurate(self):
+        from elysium import sky
+        cur = {"temperature_2m_ecmwf_ifs025": 16, "temperature_2m_icon_global": 17.4, "temperature_2m_gfs_global": 14,
+               "precipitation_ecmwf_ifs025": 0, "precipitation_icon_global": 0, "precipitation_gfs_global": 0.3,
+               "cloud_cover_ecmwf_ifs025": 80, "cloud_cover_icon_global": 90, "cloud_cover_gfs_global": 70,
+               "weather_code_gfs_global": 61, "weather_code_icon_global": 3, "weather_code_ecmwf_ifs025": 3, "is_day_icon_global": 1, "wind_speed_10m_icon_global": 8}
+        w = sky.parse_current(cur)                          # فقط یک مدل بارش دیده: «بارانی» نیست؛ ابری است و دما میانه
+        self.assertEqual((w["temp"], w["kind"]), (16, "cloud"))
+        cur.update({"precipitation_icon_global": 0.5})        # اکثر مدل‌ها بارش دیدند
+        self.assertEqual(sky.parse_current(cur)["kind"], "rain")
+        self.assertEqual(sky.parse_current({"temperature_2m": 0.5, "precipitation": 1.2})["kind"], "snow")
+        self.assertEqual(sky.parse_current({"temperature_2m": 25, "precipitation": 0, "cloud_cover": 10})["kind"], "clear")
+        self.assertIsNone(sky.parse_current({"temperature_2m": None}))
 
     def test_period_range_up_to_20(self):
         A, B = self.pair("pra", "prb")
