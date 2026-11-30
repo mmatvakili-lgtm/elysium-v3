@@ -1037,13 +1037,18 @@ class T(unittest.TestCase):
         import time as _t
         from unittest import mock
         from elysium import sky
+        sky._cache.clear(); sky._fail.clear(); sky._busy.clear()
+        def slow(*a, **k):
+            _t.sleep(3); raise OSError("down")
+        with mock.patch.object(sky, "_get", side_effect=slow) as g:
+            t0 = _t.time(); self.assertIsNone(sky.weather(35.1, 51.3))
+            self.assertLess(_t.time() - t0, 2.0)                    # سرویس کند درخواست را بیش از WAIT نگه نمی‌دارد
+            _t.sleep(3.2); self.assertIsNone(sky.weather(35.1, 51.3))
+            self.assertEqual(g.call_count, 1)                       # بعد از شکست تا TTL_FAIL دوباره تلاش نمی‌شود
+        with mock.patch.object(sky, "_get", return_value={"current": {"temperature_2m": 7.4, "weather_code": 63, "is_day": 1, "wind_speed_10m": 4}}):
+            sky._fail.clear(); w = sky.weather(36.2, 52.3)
+            self.assertEqual((w["temp"], w["kind"]), (7, "rain"))
         sky._cache.clear(); sky._fail.clear()
-        with mock.patch.object(sky, "_get", side_effect=OSError("down")) as g:
-            self.assertIsNone(sky.weather(35.1, 51.3))
-            t0 = _t.time(); self.assertIsNone(sky.weather(36.1, 52.3)); self.assertEqual(sky.geocode("x"), [])
-            self.assertEqual(g.call_count, 2)                      # بعد از اولین شکست دیگر درخواست نمی‌رود (فقط یک تلاش هوا + یک تلاش جست‌وجو)
-            self.assertLess(_t.time() - t0, .5)
-        sky._fail.clear()
 
     def test_period_range_up_to_20(self):
         A, B = self.pair("pra", "prb")
