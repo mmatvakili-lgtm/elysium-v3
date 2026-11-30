@@ -3,13 +3,14 @@ import { t } from "./i18n.js";
 import { api, S } from "./api.js";
 import { openJar, jarSvg } from "./jar.js";
 import { sceneCard } from "./v_sky.js";
+import { skyData } from "./skyfetch.js";
 
 const eventRow = (e) => h("div", { class: "dayrow" }, h("span", { class: "n" }, e.today ? "✦" : e.next ? num(e.next.days) : ""),
   h("span", { class: "grow" }, (e.emoji ? e.emoji + " " : "") + e.title, e.next && e.next.years ? h("span", { class: "muted small" }, " · " + t("anniv_n", { n: num(e.next.years) })) : null),
   h("span", { class: "muted small" }, e.today ? t("today") : t("days_left_unit")));
 
 export async function render(el) {
-  const [d, laneRes, sky, pg] = await Promise.all([api.get("/api/home"), api.get("/api/memories/lane"), api.get("/api/sky").catch(() => ({ me: null, partner: null })), api.get("/api/pigeons").catch(() => ({ pigeons: [] }))]);
+  const [d, laneRes, sky, pg] = await Promise.all([api.get("/api/home"), api.get("/api/memories/lane"), skyData(3000).catch(() => ({ me: null, partner: null })), api.get("/api/pigeons").catch(() => ({ pigeons: [] }))]);
   const lane = laneRes.memory, p = S.partner, stops = [];
   // --- هیرو: یک سیاره و مدار «سُرسُره» (v7)
   const caption = h("p", { class: "caption" });
