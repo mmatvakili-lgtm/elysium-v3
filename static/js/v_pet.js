@@ -13,7 +13,7 @@ export async function render(el) {
   el.replaceChildren(h("div", { class: "center" }, spinner()));
   let D, picked = "dog";
   const load = async (d) => {
-    try { D = d || await api.get("/api/pet"); } catch (e) { el.replaceChildren(empty(errMsg(e.code, e.data), h("button", { class: "btn", onclick: () => load() }, t("retry")))); return; }
+    try { D = d || await api.get("/api/pet"); } catch (e) { el.replaceChildren(empty(errMsg(e.code, e.data) + " (" + (e.status ?? "?") + " · " + (e.code || "") + ")", h("button", { class: "btn", onclick: () => load() }, t("retry")))); return; }
     try { paint(); } catch (e) { console.error(e); el.replaceChildren(empty(errMsg("generic"))); }
   };
   const call = async (path, body, ev, fx) => {
