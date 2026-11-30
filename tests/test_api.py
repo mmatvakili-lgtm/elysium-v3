@@ -1033,6 +1033,18 @@ class T(unittest.TestCase):
         self.assertEqual(B.get("/api/places").json["places"], [])
         self.assertEqual(Client(self.app).get("/api/places").status_code, 401)
 
+    def test_sky_failure_not_blocking(self):
+        import time as _t
+        from unittest import mock
+        from elysium import sky
+        sky._cache.clear(); sky._fail.clear()
+        with mock.patch.object(sky, "_get", side_effect=OSError("down")) as g:
+            self.assertIsNone(sky.weather(35.1, 51.3))
+            t0 = _t.time(); self.assertIsNone(sky.weather(36.1, 52.3)); self.assertEqual(sky.geocode("x"), [])
+            self.assertEqual(g.call_count, 2)                      # بعد از اولین شکست دیگر درخواست نمی‌رود (فقط یک تلاش هوا + یک تلاش جست‌وجو)
+            self.assertLess(_t.time() - t0, .5)
+        sky._fail.clear()
+
     def test_pet_points_shop(self):
         A, B = self.pair("pta", "ptb")
         self.assertIsNone(A.get("/api/pet").json["pet"])
