@@ -108,8 +108,7 @@ def _view():
         logs = [{"action": r["action"], "detail": r["detail"], "who": names.get(r["user_id"], ""), "mine": r["user_id"] == me, "at": r["created_at"]}
                 for r in q("SELECT * FROM pet_logs WHERE space_id=? ORDER BY id DESC LIMIT 12", (sid,))]
         worn = [w for w in json.loads(row["worn"] or "[]") if w in P.ITEMS]
-        if not any(P.ITEMS[w][1] == "room" for w in worn):
-            worn.append("room_cozy")
+    
         out["pet"] = {
             "kind": row["kind"], "name": row["name"],
             "fullness": round(st["fullness"]), "happiness": round(st["happiness"]),
@@ -156,7 +155,7 @@ def pet_set():
             return sec.err("bad_pet", 400)
         now = util.iso()
         run("INSERT INTO pets(space_id,kind,name,fullness,happiness,energy,hygiene,xp,sleeping,fed_at,updated_at,worn,created_at) VALUES(?,?,?,75,80,85,90,0,0,?,?,?,?)",
-            (sid, kind, name, now, now, '["room_cozy"]', now))
+            (sid, kind, name, now, now, '[]', now))
         _log(sid, me, "adopt", kind)
         p = sec.partner_of()
         if p:

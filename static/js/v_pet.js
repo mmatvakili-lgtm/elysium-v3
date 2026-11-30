@@ -387,8 +387,12 @@ export async function render(el) {
       const gear = D.items.filter((i) => i.slot !== "room");
       const rooms = D.items.filter((i) => i.slot === "room");
       const mkCard = (it) => {
-        const has = owned.has(it.id),
-          on = worn.has(it.id);
+        const has = owned.has(it.id);
+        const hasRoom = p.worn.some((w) => w.startsWith("room_"));
+        const on =
+          it.id === "room_cozy"
+            ? !hasRoom || worn.has("room_cozy")
+            : worn.has(it.id);
         return h(
           "button",
           {
