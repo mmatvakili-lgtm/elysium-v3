@@ -84,7 +84,7 @@ export async function render(el, arg) {
     const cal = S.space?.calendar || "gregorian";
     const df = dateField(cal, addDays(D.today, -5));
     let cyc = [28, 28], per = [5, 5];
-    const cycStep = rangeStepper(28, 28, 18, 60, (a, b) => { cyc = [a, b]; }), perStep = rangeStepper(5, 5, 2, 10, (a, b) => { per = [a, b]; });
+    const cycStep = rangeStepper(28, 28, 18, 60, (a, b) => { cyc = [a, b]; }), perStep = rangeStepper(5, 5, 2, 20, (a, b) => { per = [a, b]; });
     const go = h("button", { class: "btn", onclick: async () => {
       const day = df.value;
       if (!day || day > D.today) return toast(errMsg("bad_date"), true);
@@ -420,7 +420,7 @@ export async function render(el, arg) {
     return h("div", { class: "stack" },
       h("section", { class: "panel glass reveal" }, h("h3", null, t("cy_track_title")), sw("enabled", t("cy_enabled"), t("cy_enabled_hint")),
         h("div", { class: "cy-rangerow" }, h("span", null, t("cy_typ_cycle")), rangeStepper(st.cycle_min || st.avg_cycle, st.cycle_max || st.avg_cycle, 18, 60, (a, b) => later("cr", () => save({ cycle_min: a, cycle_max: b })))),
-        h("div", { class: "cy-rangerow" }, h("span", null, t("cy_typ_period")), rangeStepper(st.period_min || st.avg_period, st.period_max || st.avg_period, 2, 10, (a, b) => later("pr", () => save({ period_min: a, period_max: b })))),
+        h("div", { class: "cy-rangerow" }, h("span", null, t("cy_typ_period")), rangeStepper(st.period_min || st.avg_period, st.period_max || st.avg_period, 2, 20, (a, b) => later("pr", () => save({ period_min: a, period_max: b })))),
         h("span", { class: "hint" }, t("cy_range_hint"))),
       h("section", { class: "panel glass reveal" }, h("h3", null, t("cy_remind_title")),
         !linked ? h("p", { class: "muted" }, t("cy_need_tg"), " ", h("a", { href: "#/settings/telegram" }, t("cy_connect_tg"))) : null,

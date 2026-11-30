@@ -13,6 +13,44 @@ async function coverURL(song, size) {
   Art.scene(box, { kind: KINDS[x % KINDS.length], seed: 10 + (x % 40), w: size, h: size });
   const url = box.querySelector("canvas").toDataURL("image/jpeg", .85); covers.set(key, url); return url;
 }
+const EQ_N = 36;
+/** اکولایزر واقعی: صدای در حال پخش را با AnalyserNode می‌خواند و ارتفاع هر ستون از انرژی همان باند فرکانسی می‌آید */
+export function startEq(a, bars) {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const cols = [...bars.children], vals = new Array(EQ_N).fill(0);
+  let raf = 0, dead = false;
+  const paint = () => cols.forEach((c, i) => { c.style.transform = "scaleY(" + Math.min(1, 0.06 + vals[i] * 0.94).toFixed(3) + ")"; });
+  paint();
+  const setup = () => {
+    if (a._eq || !Ctx) return a._eq;
+    try {
+      const ctx = new Ctx(), src = ctx.createMediaElementSource(a), an = ctx.createAnalyser();
+      an.fftSize = 512; an.smoothingTimeConstant = 0.6; src.connect(an); an.connect(ctx.destination);
+      const n = an.frequencyBinCount, edges = Array.from({ length: EQ_N + 1 }, (_, i) => Math.round(2 * Math.pow(n * 0.55 / 2, i / EQ_N)));    // باندهای لگاریتمی از باس تا زیر ~۱۲kHz
+      a._eq = { ctx, an, buf: new Uint8Array(n), edges };
+    } catch { a._eq = null; }
+    return a._eq;
+  };
+  const frame = () => {
+    raf = 0; if (dead || !bars.isConnected) return;
+    const e = a._eq; let busy = false;
+    if (e && !a.paused) {
+      e.an.getByteFrequencyData(e.buf);
+      for (let i = 0; i < EQ_N; i++) {
+        let m = 0; for (let k = e.edges[i]; k <= Math.max(e.edges[i], e.edges[i + 1] - 1); k++) m = Math.max(m, e.buf[k] || 0);
+        const v = Math.pow(m / 255, 1.6) * (1 + i / EQ_N * 0.7);               // منحنی و شیب ملایم تا بالاها هم دیده شوند
+        vals[i] = v > vals[i] ? v : vals[i] * 0.82 + v * 0.18;                // حمله‌ی سریع، افت نرم
+      }
+      busy = true;
+    } else for (let i = 0; i < EQ_N; i++) { vals[i] *= 0.85; if (vals[i] > 0.01) busy = true; }
+    paint();
+    if (busy && !document.hidden) raf = requestAnimationFrame(frame);
+  };
+  const kick = () => { if (!a.paused) { const e = setup(); e?.ctx.state === "suspended" && e.ctx.resume().catch(() => {}); } if (!raf) raf = requestAnimationFrame(frame); };
+  a.addEventListener("play", kick); a.addEventListener("pause", kick); document.addEventListener("visibilitychange", kick);
+  kick();
+  return () => { dead = true; cancelAnimationFrame(raf); a.removeEventListener("play", kick); a.removeEventListener("pause", kick); document.removeEventListener("visibilitychange", kick); };
+}
 const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 
 export async function render(el) {
@@ -24,7 +62,7 @@ export async function render(el) {
   const pf = h("i"), pbar = h("div", { class: "mu-bar", role: "slider", "aria-label": t("seek"), tabindex: "0", onclick: (e) => { const r = pbar.getBoundingClientRect(); if (a.duration && player.current()) a.currentTime = ((document.documentElement.dir === "rtl" ? r.right - e.clientX : e.clientX - r.left) / r.width) * a.duration; } }, pf);
   const pp = h("button", { type: "button", class: "icon-btn mu-play", onclick: () => { if (!songs.length) return; player.current() ? player.toggle() : player.play(songs, sel); } });
   const tag = h("span", { class: "tag mu-tag" }, h("i", { class: "pdot on" }), S.partner ? t("nav_p_on", { name: S.partner.display_name }) : "");
-  const bars = h("div", { class: "mu-bars", "aria-hidden": "true" }, Array.from({ length: 36 }, (_, i) => h("i", { style: { height: 14 + Math.abs(((i * 37) % 60) - 30) * 1.4 + "px", opacity: .45 + ((i * 13) % 50) / 100, "animation-delay": "-" + ((i * 83) % 900) + "ms" } })));
+  const bars = h("div", { class: "mu-bars", "aria-hidden": "true" }, Array.from({ length: EQ_N }, () => h("i")));
   const playerCard = h("section", { class: "panel mu-card", "aria-label": t("nav_music") }, bigCover,
     h("div", { class: "stack", style: { gap: "12px" } }, S.partner ? tag : null, ttl, art, bars, pbar, h("div", { class: "small muted row spread" }, tc, td),
       h("div", { class: "row", style: { "justify-content": "center", gap: "14px" } }, iconBtn("prev", t("prev"), () => player.step(-1), "ring mu-sk"), pp, iconBtn("next", t("next"), () => player.step(1), "ring mu-sk")), stt));
@@ -54,11 +92,11 @@ export async function render(el) {
     paintCard(); tick();
   };
   const load = async () => { songs = (await api.get("/api/songs")).songs; draw(); };
-  const off = player.onChange(draw);
+  const off = player.onChange(draw), offEq = startEq(a, bars);
   a.addEventListener("timeupdate", tick); a.addEventListener("loadedmetadata", tick);
   el.replaceChildren(root);
   await load();
-  return () => { off(); a.removeEventListener("timeupdate", tick); a.removeEventListener("loadedmetadata", tick); document.body.classList.remove("on-music"); };
+  return () => { off(); offEq(); a.removeEventListener("timeupdate", tick); a.removeEventListener("loadedmetadata", tick); document.body.classList.remove("on-music"); };
 }
 
 function add(done) {

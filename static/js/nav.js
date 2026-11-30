@@ -1,5 +1,5 @@
 // قاب برنامه: منوی شیشه‌ای با زیرمنوهای انیمیشنی، نوار پایین موبایل، منوی کاربر
-import { h, icon, iconBtn, avatar } from "./ui.js";
+import { h, icon, iconBtn, avatar, sheet } from "./ui.js";
 import { t } from "./i18n.js";
 import { S } from "./api.js";
 import { sfx } from "./sfx.js";
@@ -55,7 +55,16 @@ export function createShell({ onLogout, onTheme, onLang, onEgg }) {
 
   // ---------- نوار بالا + منوی کاربر ----------
   const title = h("h2");
-  const keyBadge = h("span", { class: "key-badge", hidden: true }, icon("key"), h("span"));
+  const kbNum = h("b"), kbFire = h("small");
+  const keyBadge = h("button", { type: "button", class: "key-badge", hidden: true, "aria-label": t("key_info_title"), onclick: () => keyInfo() }, h("span", { class: "kb-ico", "aria-hidden": "true" }, "🗝"), kbNum, kbFire);
+  const keyInfo = () => {
+    const n = S.space?.keys || 0, st = S.space?.streak || 0, step = st % 3, dots = [0, 1, 2].map((i) => h("i", { class: i < step ? "on" : "" }));
+    sheet(t("key_info_title"), h("div", { class: "stack key-info" },
+      h("p", null, t("key_info_what")),
+      h("div", { class: "ki-stats" }, h("div", null, h("b", null, "🔥 " + st), h("span", null, t("key_info_streak"))), h("div", null, h("b", null, "🗝 " + n), h("span", null, t("key_info_keys")))),
+      h("div", { class: "ki-prog" }, h("div", { class: "ki-dots" }, ...dots), h("small", { class: "muted" }, t("key_info_next", { n: 3 - step }))),
+      h("p", null, t("key_info_use")), h("p", { class: "hint" }, t("key_info_reset"))));
+  };
   const sound = h("button", { class: "icon-btn", "aria-label": t("sound"), onclick: () => { const on = sfx.toggle(); sound.replaceChildren(icon(on ? "volume" : "mute")); } }, icon(sfx.enabled ? "volume" : "mute"));
   const pop = h("div", { class: "menu-pop", role: "menu" });
   const buildPop = () => {
@@ -100,6 +109,6 @@ export function createShell({ onLogout, onTheme, onLang, onEgg }) {
       set(els.links["letters"]?.querySelector(".badge"), letters); set(els.links["feelings"]?.querySelector(".badge"), feelings + echoes + doodles);
       set(mailBtn.querySelector(".badge"), letters); set(els.groups.talk?.badge, letters + echoes + doodles + feelings); set(els.dock["letters"]?.querySelector(".badge"), letters); 
     },
-    setKeys(n) { keyBadge.hidden = !n; keyBadge.lastChild.textContent = n; },
+    setKeys(n, streak) { keyBadge.hidden = !n && !streak; kbNum.textContent = n || 0; kbFire.textContent = streak ? "🔥" + streak : ""; },
   };
 }

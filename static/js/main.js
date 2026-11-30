@@ -74,7 +74,7 @@ export async function start() {
   lastKeys = S.space.keys; firstHome = true;
   shell = createShell({ onLogout: confirmLogout, onTheme: changeTheme, onLang: switchLang, onEgg: easterEgg });
   root.replaceChildren(shell.el); player.mountBar(root);
-  shell.setKeys(S.space.keys);
+  shell.setKeys(S.space.keys, S.space.streak);
   if (S.config?.ai_available) import("./ai_chat.js").then((m) => { aiChat = m; m.mount(); }).catch(() => {});
   window.removeEventListener("hashchange", route); window.addEventListener("hashchange", route);
   route(); startTimers(); nightOwl(S.user);
@@ -117,7 +117,7 @@ async function pulse() {
     const d = await api.post("/api/pulse");
     S.partner = d.partner ? { ...S.partner, ...d.partner } : S.partner;
     S.space = { ...S.space, streak: d.streak, keys: d.keys };
-    shell.setBadges(d.unread); shell.setKeys(d.keys);
+    shell.setBadges(d.unread); shell.setKeys(d.keys, d.streak);
     if (lastFeelings !== null && d.unread.feelings > lastFeelings && !location.hash.startsWith("#/feelings")) { toast(t("fl_new_toast", { name: d.partner?.display_name || "" })); sfx.chime(); }
     lastFeelings = d.unread.feelings;
     if (d.keys > lastKeys) keyReward(d.keys); lastKeys = d.keys;
@@ -141,7 +141,7 @@ function announcePigeons(list) {
 async function checkSky() {
   try {
     if (localStorage.getItem("elysium_rain") === "0") return rainOverlay(null);
-    const d = await api.get("/api/sky"); S.sky = d;
+    const d = await (await import("./skyfetch.js")).skyData(); S.sky = d;
     const kinds = [d.me?.weather?.kind, d.partner?.weather?.kind].filter(Boolean);
     rainOverlay(["storm", "rain", "drizzle"].find((k) => kinds.includes(k)) || null);
   } catch { /* بی‌صدا */ }
