@@ -9315,12 +9315,6 @@ button.lt-seal:hover {
 @keyframes petPulse{50%{opacity:.75}}
 
 /* شیشه‌های رنگی احساسات */
-.fl-jar-card{display:grid;justify-items:center;gap:6px;padding:12px 10px;border-radius:20px;background:rgba(0,0,0,.25);border:1px solid color-mix(in srgb,var(--fc) 45%,transparent)}
-.fl-jar-neck{inline-size:38px;block-size:10px;border-radius:6px 6px 2px 2px;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.3);margin-block-end:-7px;z-index:1}
-.fl-jar-body{position:relative;inline-size:78px;block-size:104px;border-radius:18px 18px 24px 24px;border:2px solid rgba(255,255,255,.28);background:rgba(255,255,255,.06);overflow:hidden;display:grid;place-items:center;touch-action:none;cursor:ns-resize}
-.fl-jar-liq{position:absolute;inset-inline:0;inset-block-end:0;transition:block-size .12s;opacity:.78;box-shadow:0 0 18px var(--fc)}
-.fl-jar-em{position:relative;z-index:1;font-size:28px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.5));pointer-events:none}
-.fl-jar-name{font-size:13.5px}
 
 /* رفع بریدگی دلیل‌ها در موبایل، عکس یادگاری‌ها، ژورنال ۴×۲ */
 .item{max-inline-size:100%;overflow:hidden}
@@ -9349,12 +9343,6 @@ button.lt-seal:hover {
 @keyframes petPulse{50%{opacity:.75}}
 
 /* شیشه‌های رنگی احساسات */
-.fl-jar-card{display:grid;justify-items:center;gap:6px;padding:12px 10px;border-radius:20px;background:rgba(0,0,0,.25);border:1px solid color-mix(in srgb,var(--fc) 45%,transparent)}
-.fl-jar-neck{inline-size:38px;block-size:10px;border-radius:6px 6px 2px 2px;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.3);margin-block-end:-7px;z-index:1}
-.fl-jar-body{position:relative;inline-size:78px;block-size:104px;border-radius:18px 18px 24px 24px;border:2px solid rgba(255,255,255,.28);background:rgba(255,255,255,.06);overflow:hidden;display:grid;place-items:center;touch-action:none;cursor:ns-resize}
-.fl-jar-liq{position:absolute;inset-inline:0;inset-block-end:0;transition:block-size .12s;opacity:.78;box-shadow:0 0 18px var(--fc)}
-.fl-jar-em{position:relative;z-index:1;font-size:28px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.5));pointer-events:none}
-.fl-jar-name{font-size:13.5px}
 
 /* رفع بریدگی دلیل‌ها در موبایل، عکس یادگاری‌ها، ژورنال ۴×۲ */
 .item{max-inline-size:100%;overflow:hidden}
@@ -9369,4 +9357,36 @@ button.lt-seal:hover {
   .main { padding-block-end: calc(136px + env(safe-area-inset-bottom)) !important; }
   .aic-fab { inline-size: 42px; block-size: 42px; inset-inline-end: 10px; inset-block-end: calc(74px + env(safe-area-inset-bottom)); opacity: .68; }
   .aic-fab:hover, .aic-fab:focus-visible { opacity: 1; }
+}
+
+/* ===== شیشه‌های جادویی احساسات (v_feelings.js) ===== */
+.fl-frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; margin: 12px 0; }
+.fl-jar-card {
+  display: grid; justify-items: center; gap: 10px; padding: 14px 12px 12px;
+  border-radius: 22px; background: rgba(0, 0, 0, .28);
+  border: 1px solid color-mix(in srgb, var(--fc) calc(22% + var(--p, 0) * 58%), rgba(255, 255, 255, .12));
+  box-shadow: 0 12px 30px -14px color-mix(in srgb, var(--fc) calc(var(--p, 0) * 65%), transparent);
+  transition: border-color .25s, box-shadow .25s, transform .25s var(--spring);
+}
+.fl-jar-card.filled { background: color-mix(in srgb, var(--fc) 10%, rgba(0, 0, 0, .32)); }
+.fl-jar-top { inline-size: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 13px; }
+.fl-jar-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-jar-stage {
+  inline-size: 92px; block-size: 120px; display: grid; place-items: center;
+  touch-action: none; cursor: ns-resize; user-select: none;
+  filter: drop-shadow(0 10px 18px color-mix(in srgb, var(--fc) calc(15% + var(--p, 0) * 55%), rgba(0, 0, 0, .5)));
+  transition: transform .25s var(--spring);
+}
+.fl-jar-stage:hover:not(.ro) { transform: translateY(-3px) scale(1.03); }
+.fl-jar-stage.ro { cursor: default; inline-size: 80px; block-size: 104px; }
+.fl-jar-svg { inline-size: 100%; block-size: 100%; overflow: visible; }
+.fl-jar-svg-em { font-size: 26px; pointer-events: none; filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .5)); }
+.fl-jar-orb { animation: pulseJarMagic 2.4s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+.fl-jar-orb:nth-of-type(2) { animation-delay: .7s; }
+.fl-jar-orb:nth-of-type(3) { animation-delay: 1.3s; }
+.fl-jar-range { inline-size: 100%; min-inline-size: 0; accent-color: var(--fc, var(--accent)); cursor: pointer; }
+.fl-viewer-jars { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; }
+@media (max-width: 520px) {
+  .fl-frames { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .fl-jar-stage { inline-size: 82px; block-size: 108px; }
 }

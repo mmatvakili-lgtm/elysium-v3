@@ -1557,9 +1557,8 @@ export const STR = {
     fl_tab_history: "تاریخچه",
     fl_tab_lang: "زبان ما",
     fl_free_title: "بوم آزاد",
-    fl_frames_title: "کادرهای احساسی",
-    fl_frames_hint:
-      "داخل هر کادر رو رنگ کن. درصد پرشدگی و شدت هر احساس جدا فرستاده می‌شه.",
+    fl_frames_title: "شیشه‌های احساسی",
+    fl_frames_hint: "روی هر شیشه با انگشتت بکش یا از نوار زیرش استفاده کن تا پر بشه (۰ تا ۱۰۰٪).",
     fl_add_frame: "افزودن کادر",
     fl_frame_brush: "اندازه‌ی قلم کادرها",
     fl_effect: "جلوه‌ی قلم",
@@ -3344,9 +3343,8 @@ export const STR = {
     fl_tab_history: "History",
     fl_tab_lang: "Our language",
     fl_free_title: "Free canvas",
-    fl_frames_title: "Feeling frames",
-    fl_frames_hint:
-      "Colour inside each frame. Its fill percentage and intensity are sent separately.",
+    fl_frames_title: "Feeling Jars",
+    fl_frames_hint: "Drag directly on each jar or use the slider below to fill it (0–100%).",
     fl_add_frame: "Add a frame",
     fl_frame_brush: "Frame brush size",
     fl_effect: "Brush effect",
