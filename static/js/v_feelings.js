@@ -53,27 +53,104 @@ async function renderFeel(el, arg) {
       ...BGS.map((b) => h("button", { type: "button", class: "fl-bg" + (b === st.bg ? " on" : ""), style: { background: b }, "aria-label": t("fl_bg"), onclick: () => { st.bg = b; free.style.background = b; drawTools(); } })));
   };
 
-  // --- کادرهای احساسی
+  // --- سازنده‌ی گرافیک SVG شیشه‌ی جادویی احساسات (با درِ چوب‌پنبه‌ای، مایع سه‌بعدی و گوی‌های درخشان)
+  let jarSeq = 0;
+  function createJarSvg(color, emoji, initPct = 0) {
+    const NS = "http://www.w3.org/2000/svg";
+    const s = (tag, attrs, ...kids) => {
+      const el = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs || {})) if (v != null) el.setAttribute(k, String(v));
+      kids.forEach((k) => k != null && el.append(k.nodeType ? k : document.createTextNode(String(k))));
+      return el;
+    };
+    const cid = "fljar-" + (++jarSeq) + "-" + Math.random().toString(36).slice(2, 6);
+    const bodyPath = "M28 28 Q14 34 14 54 L14 106 Q14 122 30 122 L70 122 Q86 122 86 106 L86 54 Q86 34 72 28 Z";
+    const liqRect = s("rect", { x: 10, y: 122, width: 80, height: 0, fill: color, opacity: "0.84" });
+    const wave = s("ellipse", { cx: 50, cy: 122, rx: 38, ry: 4.5, fill: "#ffffff", opacity: "0" });
+    const orbs = [
+      s("circle", { cx: 36, cy: 96, r: 4, fill: "#fff", class: "fl-jar-orb", opacity: "0" }),
+      s("circle", { cx: 62, cy: 84, r: 3, fill: "#fff", class: "fl-jar-orb", opacity: "0" }),
+      s("circle", { cx: 48, cy: 108, r: 2.5, fill: "#fff", class: "fl-jar-orb", opacity: "0" }),
+    ];
+    const root = s("svg", { viewBox: "0 0 100 130", class: "fl-jar-svg", "aria-hidden": "true" },
+      s("defs", null,
+        s("clipPath", { id: cid }, s("path", { d: bodyPath })),
+        s("linearGradient", { id: cid + "g", x1: "0", y1: "0", x2: "1", y2: "1" },
+          s("stop", { offset: "0%", "stop-color": "#ffffff", "stop-opacity": "0.22" }),
+          s("stop", { offset: "55%", "stop-color": "#ffffff", "stop-opacity": "0.04" }),
+          s("stop", { offset: "100%", "stop-color": "#000000", "stop-opacity": "0.18" }))),
+      // درِ چوب‌پنبه‌ای و لبه‌ی شیشه
+      s("rect", { x: 34, y: 4, width: 32, height: 14, rx: 4, fill: "#c68e53" }),
+      s("rect", { x: 36, y: 6, width: 10, height: 10, rx: 2, fill: "#e3b078", opacity: "0.55" }),
+      s("rect", { x: 27, y: 16, width: 46, height: 10, rx: 5, fill: "rgba(255,255,255,.22)", stroke: "rgba(255,255,255,.45)", "stroke-width": "1.5" }),
+      // بدنه‌ی شیشه (پس‌زمینه)
+      s("path", { d: bodyPath, fill: `url(#${cid}g)` }),
+      // مایع رنگی و گوی‌های درخشان داخل شیشه
+      s("g", { "clip-path": `url(#${cid})` }, liqRect, wave, ...orbs),
+      // دورخط و بازتاب نور روی شیشه
+      s("path", { d: bodyPath, fill: "none", stroke: "rgba(255,255,255,.42)", "stroke-width": "2.2" }),
+      s("path", { d: "M24 44 Q21 70 24 102", fill: "none", stroke: "rgba(255,255,255,.34)", "stroke-width": "3.2", "stroke-linecap": "round" }),
+      s("circle", { cx: 24, cy: 36, r: 2, fill: "rgba(255,255,255,.45)" }),
+      // ایموجی وسط شیشه
+      s("text", { x: 50, y: 79, "text-anchor": "middle", "dominant-baseline": "middle", class: "fl-jar-svg-em" }, emoji || "💗"));
+
+
+
+    const setLevel = (pct) => {
+      const p = Math.max(0, Math.min(100, pct));
+      const h = (p / 100) * 92;
+      const y = 122 - h;
+      liqRect.setAttribute("y", y.toFixed(1));
+      liqRect.setAttribute("height", (h + 2).toFixed(1));
+      wave.setAttribute("cy", y.toFixed(1));
+      wave.setAttribute("opacity", p > 2 ? "0.35" : "0");
+      orbs.forEach((o, i) => {
+        const show = p > 18 + i * 16;
+        o.setAttribute("opacity", show ? "0.55" : "0");
+        o.setAttribute("cy", Math.min(114, y + 14 + i * 14).toFixed(1));
+      });
+    };
+    setLevel(initPct);
+    return { svg: root, setLevel };
+  }
+
+  // --- شیشه‌های رنگی احساسات (رنگ‌آمیزی با کشیدن روی شیشه + اسلایدر ۰ تا ۱۰۰٪)
   function makeFrame(p) {
     const f = { key: p.key, color: p.color, name: p.name, emoji: p.emoji, effect: p.effect, intensity: 3, pct: 0 };
     const pctEl = h("span", { class: "fl-pct" }, pctText(0));
-    const liquid = h("div", { class: "fl-jar-liq", style: { background: p.color, blockSize: "0%" } });
-    const glass = h("div", { class: "fl-jar-body" }, liquid, h("span", { class: "fl-jar-em" }, p.emoji));
+    const jar = createJarSvg(p.color, p.emoji, 0);
+    const stage = h("div", { class: "fl-jar-stage", role: "slider", tabindex: "0", "aria-label": p.name, "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0" }, jar.svg);
+    const slider = h("input", { type: "range", min: 0, max: 100, value: 0, class: "fl-range fl-jar-range", "aria-label": p.name });
+
     const setPct = (val) => {
       f.pct = Math.max(0, Math.min(100, Math.round(val)));
       f.intensity = Math.max(1, Math.min(5, Math.ceil(f.pct / 20)));
-      liquid.style.blockSize = f.pct + "%";
+      jar.setLevel(f.pct);
       pctEl.textContent = pctText(f.pct);
+      slider.value = f.pct;
+      stage.setAttribute("aria-valuenow", String(f.pct));
+      f.node.classList.toggle("filled", f.pct > 0);
+      f.node.style.setProperty("--p", String(f.pct / 100));
     };
-    const updateFromPointer = (e) => { const r = glass.getBoundingClientRect(); setPct(((r.bottom - e.clientY) / r.height) * 100); };
+
+    const fromPointer = (e) => {
+      const r = stage.getBoundingClientRect();
+      // ناحیه‌ی داخل شیشه از لبه‌ی پایین تا گردن شیشه
+      const ratio = (r.bottom - 10 - e.clientY) / Math.max(1, r.height - 32);
+      setPct(ratio * 100);
+    };
     let down = false;
-    glass.addEventListener("pointerdown", (e) => { down = true; glass.setPointerCapture(e.pointerId); updateFromPointer(e); slider.value = f.pct; });
-    glass.addEventListener("pointermove", (e) => { if (down) { updateFromPointer(e); slider.value = f.pct; } });
-    glass.addEventListener("pointerup", () => { down = false; });
-    const slider = h("input", { type: "range", min: 0, max: 100, value: 0, class: "fl-range", "aria-label": p.name, oninput: (e) => setPct(+e.target.value) });
-    f.surface = { clear: () => { setPct(0); slider.value = 0; }, empty: true };
-    f.node = h("div", { class: "fl-jar-card", style: { "--fc": p.color } },
-      h("div", { class: "fl-jar-neck" }), glass, h("b", { class: "fl-jar-name" }, p.name), pctEl, slider);
+    stage.addEventListener("pointerdown", (e) => { down = true; stage.setPointerCapture(e.pointerId); fromPointer(e); });
+    stage.addEventListener("pointermove", (e) => { if (down) fromPointer(e); });
+    stage.addEventListener("pointerup", () => { down = false; });
+    stage.addEventListener("pointercancel", () => { down = false; });
+    slider.addEventListener("input", (e) => setPct(+e.target.value));
+
+    f.surface = { clear: () => setPct(0), empty: true };
+    f.node = h("div", { class: "fl-jar-card", style: { "--fc": p.color, "--p": "0" } },
+      h("div", { class: "fl-jar-top" }, h("b", { class: "fl-jar-name" }, p.name), pctEl),
+      stage,
+      slider);
     return f;
   }
   const grid = h("div", { class: "fl-frames" }), addRow = h("div", { class: "fl-chips" });
@@ -109,8 +186,10 @@ async function renderFeel(el, arg) {
   }
   panes.compose.append(replyBox,
     h("section", { class: "fl-studio-sec stack" }, h("h3", { class: "fl-q" }, t("fl_q")), palChips, h("div", { class: "fl-studio" }, free, toolRow)),
-    h("section", { class: "panel glass stack" }, h("h3", null, t("fl_frames_title")), h("p", { class: "muted small" }, t("fl_frames_hint")),
-      h("label", { class: "fl-row small muted" }, t("fl_frame_brush"), h("input", { type: "range", min: 8, max: 40, value: st.frameBrush, class: "fl-range", oninput: (e) => { st.frameBrush = +e.target.value; } })), grid, addRow),
+    h("section", { class: "panel glass stack" },
+      h("h3", null, t("fl_frames_title")),
+      h("p", { class: "muted small" }, t("fl_frames_hint")),
+      grid, addRow),
     h("section", { class: "panel glass stack" }, h("h3", null, t("fl_emoji_title")), emRow,
       h("label", { class: "fl-row" }, h("small", { class: "muted" }, t("fl_overall")), h("input", { type: "range", min: 1, max: 5, value: st.inten, class: "fl-range", oninput: (e) => { st.inten = +e.target.value; intVal.textContent = t("fl_overall_of", { n: num(st.inten) }); } }), intVal),
       note, sendBtn));
@@ -145,10 +224,14 @@ async function renderFeel(el, arg) {
   }
 
   function openViewer(f) {
-    const meters = (f.frames || []).map((x) => h("div", { class: "fl-meter", style: { "--fc": x.color } },
-      h("div", { class: "fl-meter-top" }, h("span", null, h("b", null, x.emoji + " "), x.name), h("span", { class: "fl-pct" }, pctText(x.fill))),
-      h("div", { class: "fl-bar" }, h("i", { class: "fl-bar-fill", style: { background: x.color, "inline-size": x.fill + "%" } })),
-      h("div", { class: "fl-dots ro" }, [1, 2, 3, 4, 5].map((i) => h("i", { class: "fl-dot" + (i <= x.intensity ? " on" : ""), style: i <= x.intensity ? { background: x.color } : null })))));
+    const meters = (f.frames && f.frames.length)
+      ? [h("div", { class: "fl-viewer-jars" }, f.frames.map((x) => {
+          const j = createJarSvg(x.color, x.emoji, x.fill);
+          return h("div", { class: "fl-jar-card filled ro", style: { "--fc": x.color, "--p": String(x.fill / 100) } },
+            h("div", { class: "fl-jar-top" }, h("b", { class: "fl-jar-name" }, x.name), h("span", { class: "fl-pct" }, pctText(x.fill))),
+            h("div", { class: "fl-jar-stage ro" }, j.svg));
+        }))]
+      : [];
     const actions = h("div", { class: "stack" });
     const s = sheet(f.mine ? t("fl_mine") : t("fl_from", { name: partnerName() }), h("div", { class: "stack fl-viewer" },
       h("small", { class: "muted" }, fmtDateTime(f.created_at)), f.emoji ? h("div", { class: "fl-big" }, f.emoji) : null,
