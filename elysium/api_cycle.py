@@ -148,6 +148,14 @@ def period_add():
         return sec.err(problem, 409)
     run("INSERT INTO cycle_periods(user_id,start_day,end_day,created_at) VALUES(?,?,?,?)",
         (uid, start.isoformat(), end.isoformat() if end else None, util.iso()))
+    st = cycle.load_settings(get_db(), uid)
+    if (today - start).days <= 1 and st["share_level"] >= 1 and st["remind_partner"]:
+        partner = sec.partner_of()
+        if partner and cycle.load_settings(get_db(), partner["id"])["watch_partner"]:
+            from . import jobs
+            from .notify import notify
+            if jobs._once(get_db(), uid, "p_started", start.isoformat()):
+                notify(partner, "n_cycle_started_partner", name=g.user["display_name"])
     return ok(**_summary())
 
 

@@ -38,7 +38,7 @@ export async function render(el) {
     return h("div", { class: "panel glass vlt-card reveal" + (v.opened || v.mine ? " is-open" : "") }, door(v.opened || v.mine ? "open" : "closed", true),
       h("div", { class: "grow" }, h("div", { class: "t" }, v.question), h("div", { class: "s" }, status)),
       v.mine ? h("div", { class: "row" }, iconBtn("edit", t("edit"), () => editor(v)), iconBtn("trash", t("delete"), async () => { if (await confirmBox(t("delete_q"))) { await api.del("/api/vault/" + v.id); load(); } }))
-        : h("button", { class: "btn small" + (v.opened ? " ghost" : ""), onclick: () => open(v) }, icon(v.opened ? "key" : "lock"), v.opened ? t("view") : t("unlock")));
+        : h("button", { class: "btn small" + (v.opened ? " ghost" : ""), onclick: () => open(v) }, v.opened ? h("span", { "aria-hidden": "true" }, "🔑") : icon("lock"), v.opened ? t("view") : t("unlock")));
   };
 
   // ---------- باز کردن
