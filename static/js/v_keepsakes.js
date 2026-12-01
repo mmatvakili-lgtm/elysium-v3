@@ -1,4 +1,5 @@
-import { h, icon, iconBtn, empty, sheet, toast, confirmBox } from "./ui.js";
+import { h, icon, iconBtn, empty, sheet, toast, confirmBox, pick, shrinkImage } from "./ui.js";
+import { jarSvg } from "./jar.js";
 import { t, errMsg } from "./i18n.js";
 import { api, S } from "./api.js";
 
@@ -16,17 +17,28 @@ async function keepsakes(box) {
   const load = async () => {
     const { keepsakes: ks } = await api.get("/api/keepsakes");
     box.replaceChildren(h("div", { class: "row spread" }, h("p", { class: "muted small" }, t("keep_intro", { name: S.partner?.display_name || "" })), h("button", { class: "btn small", onclick: () => editor(null) }, icon("plus"), t("add"))),
-      ks.length ? h("div", { class: "keepsakes", style: { "margin-block-start": "14px" } }, ks.map((k) => h("button", { class: "keep", onclick: () => show(k) }, h("span", { class: "e" }, k.emoji), h("span", null, k.title), k.kind !== "ours" ? h("small", { class: "muted" }, t("keep_k_" + k.kind)) : null))) : empty(t("keep_empty")));
+      ks.length ? h("div", { class: "keepsakes", style: { "margin-block-start": "14px" } }, ks.map((k) => h("button", { class: "keep", onclick: () => show(k) }, k.thumb || k.url ? h("img", { class: "keep-img", src: k.thumb || k.url, alt: k.title }) : h("span", { class: "e" }, k.emoji), h("span", null, k.title), k.kind !== "ours" ? h("small", { class: "muted" }, t("keep_k_" + k.kind)) : null))) : empty(t("keep_empty")));
   };
-  const show = (k) => { const s = sheet(null, h("div", { class: "stack center" }, h("div", { style: { "font-size": "64px" } }, k.emoji), h("h2", null, k.title), k.kind !== "ours" ? h("small", { class: "muted" }, t("keep_k_" + k.kind)) : null, h("p", { style: { "white-space": "pre-wrap" } }, k.story || ""),
+  const show = (k) => { const s = sheet(null, h("div", { class: "stack center" }, k.url ? h("img", { class: "keep-full", src: k.url, alt: k.title }) : h("div", { style: { "font-size": "64px" } }, k.emoji), h("h2", null, k.title), k.kind !== "ours" ? h("small", { class: "muted" }, t("keep_k_" + k.kind)) : null, h("p", { style: { "white-space": "pre-wrap" } }, k.story || ""),
     k.mine ? h("div", { class: "actions" }, h("button", { class: "btn ghost small", onclick: () => { s.close(); editor(k); } }, icon("edit"), t("edit")),
       h("button", { class: "btn danger small", onclick: async () => { if (await confirmBox(t("delete_q"))) { await api.del("/api/keepsakes/" + k.id); s.close(); load(); } } }, icon("trash"), t("delete"))) : null)); };
   function editor(k) {
     let kind = k?.mine ? k.kind : "ours";
     const kinds = h("div", { class: "tl-chips" }, ["ours", "gave", "got"].map((x) => h("button", { type: "button", class: "chip" + (x === kind ? " on" : ""), onclick: (ev) => { kind = x; kinds.querySelectorAll(".chip").forEach((b) => b.classList.toggle("on", b === ev.currentTarget)); } }, t("keep_k_" + x))));
     const em = h("input", { type: "text", maxlength: 4, value: k?.emoji || "", required: true, placeholder: "🎟️" }), ti = h("input", { type: "text", maxlength: 60, value: k?.title || "", required: true }), st = h("textarea", { maxlength: 3000, style: { "min-block-size": "120px" } }); st.value = k?.story || "";
-    const s = sheet(k ? t("edit") : t("add"), h("form", { class: "stack", onsubmit: async (e) => { e.preventDefault(); const b = { emoji: em.value, title: ti.value, story: st.value, kind }; k ? await api.put("/api/keepsakes/" + k.id, b) : await api.post("/api/keepsakes", b); s.close(); load(); } },
-      h("div", { class: "field" }, h("label", null, t("emoji")), em), h("div", { class: "field" }, h("label", null, t("keep_kind")), kinds), h("div", { class: "field" }, h("label", null, t("title")), ti), h("div", { class: "field" }, h("label", null, t("story")), st), h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, t("save")))));
+    let photo = null;
+    const pLabel = h("small", { class: "muted" });
+    const photoBtn = !k ? h("button", { type: "button", class: "btn ghost small", onclick: async () => { const fl = await pick("image/*", false); if (fl[0]) { photo = fl[0]; pLabel.textContent = fl[0].name; } } }, icon("image"), t("keep_photo")) : null;
+    const s = sheet(k ? t("edit") : t("add"), h("form", { class: "stack", onsubmit: async (e) => { e.preventDefault(); if (!k && photo) {
+        const fd = new FormData();
+        let out = photo; try { out = await shrinkImage(photo); } catch {}
+        fd.append("file", out); fd.append("emoji", em.value || "🎁"); fd.append("title", ti.value); fd.append("story", st.value); fd.append("kind", kind);
+        await api.form("/api/keepsakes", fd);
+      } else {
+        const b = { emoji: em.value || "🎁", title: ti.value, story: st.value, kind };
+        k ? await api.put("/api/keepsakes/" + k.id, b) : await api.post("/api/keepsakes", b);
+      } s.close(); load(); } },
+      h("div", { class: "field" }, h("label", null, t("emoji")), em), h("div", { class: "field" }, h("label", null, t("keep_kind")), kinds), h("div", { class: "field" }, h("label", null, t("title")), ti), h("div", { class: "field" }, h("label", null, t("story")), st), photoBtn ? h("div", { class: "row wrap" }, photoBtn, pLabel) : null, h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, t("save")))));
   }
   await load();
 }
@@ -35,7 +47,7 @@ async function reasons(box) {
   const load = async () => {
     const d = await api.get("/api/reasons");
     const em = h("input", { type: "text", maxlength: 4, value: "💗", style: { "max-inline-size": "70px" } }), ti = h("input", { type: "text", maxlength: 120, placeholder: t("reason_ph"), required: true }), bo = h("input", { type: "text", maxlength: 1500, placeholder: t("reason_more_ph") });
-    box.replaceChildren(h("p", { class: "muted small" }, t("reasons_intro", { name: S.partner?.display_name || "" })),
+    box.replaceChildren(h("div", { class: "row", style: { gap: "14px", "margin-block-end": "10px" } }, jarSvg(), h("p", { class: "muted small grow" }, t("reasons_intro", { name: S.partner?.display_name || "" }))),
       h("form", { class: "row wrap", style: { margin: "14px 0" }, onsubmit: async (e) => { e.preventDefault(); await api.post("/api/reasons", { emoji: em.value, title: ti.value, body: bo.value }); load(); } }, em, h("div", { class: "grow" }, ti), h("button", { class: "btn small", type: "submit" }, icon("plus"), t("add"))), h("div", { class: "row" }, bo),
       h("div", { class: "section-title" }, h("h3", null, t("reasons_mine", { n: d.mine.length }))),
       d.mine.length ? h("div", { class: "list" }, d.mine.map((r) => h("div", { class: "item" }, h("span", null, r.emoji), h("div", { class: "grow" }, h("div", { class: "t" }, r.title), h("div", { class: "s" }, r.revealed ? t("revealed") : t("not_revealed"))),

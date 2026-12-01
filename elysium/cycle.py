@@ -390,6 +390,8 @@ def partner_card(db, viewer):
     owner = db.execute("SELECT * FROM users WHERE space_id=? AND id!=?", (viewer["space_id"], viewer["id"])).fetchone()
     if not owner:
         return {"shared": False}
+    if owner["gender"] == "male":
+        return {"shared": False, "partner_is_male": True}
     st = load_settings(db, owner["id"])
     if not st["enabled"] or st["share_level"] < 1:
         return {"shared": False}

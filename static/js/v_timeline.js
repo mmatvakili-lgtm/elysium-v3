@@ -38,9 +38,15 @@ export async function render(el, arg) {
     if (i.kind === "reason" && i.hidden) return t("tl_hidden_reason");
     return i.title || t("tl_k_" + i.kind);
   };
-  const row = (i) => h("a", { class: "tl-item k-" + i.kind + (i.locked || i.hidden ? " dim" : ""), href: i.route || "#/timeline" },
-    i.thumb ? h("img", { class: "tl-thumb", src: i.thumb, alt: "", loading: "lazy" }) : h("span", { class: "tl-dot", "aria-hidden": "true" }, i.emoji || "•"),
-    h("span", { class: "tl-txt" }, h("b", null, title(i)), h("small", null, [t("tl_k_" + i.kind), i.who && i.kind !== "milestone" ? i.who : "", fmtDate(i.date, { dateStyle: "medium" })].filter(Boolean).join(" · "))));
+const row = (i) => {
+  const evObj = (i.kind === "event" || i.kind === "anniv") ? events.find((e) => e.title === i.title) : null;
+  return h("div", { class: "row", style: { gap: "4px" } },
+    h("a", { class: "tl-item grow k-" + i.kind + (i.locked || i.hidden ? " dim" : ""), href: i.route || "#/timeline" },
+      i.thumb ? h("img", { class: "tl-thumb", src: i.thumb, alt: "", loading: "lazy" }) : h("span", { class: "tl-dot", "aria-hidden": "true" }, i.emoji || "•"),
+      h("span", { class: "tl-txt" }, h("b", null, title(i)), h("small", null, [t("tl_k_" + i.kind), i.who && i.kind !== "milestone" ? i.who : "", fmtDate(i.date, { dateStyle: "medium" })].filter(Boolean).join(" · ")))),
+    evObj ? iconBtn("edit", t("edit"), () => edit(evObj)) : null,
+    evObj ? iconBtn("trash", t("delete"), async () => { if (await confirmBox(t("delete_event_q"))) { await api.del("/api/events/" + evObj.id); reload(); } }) : null);
+};
 
   // ---------- بالای صفحه: آمار + پیش‌رو + فیلتر (برای همه‌ی نماها جز مناسبت‌ها)
   function top() {

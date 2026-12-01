@@ -349,6 +349,9 @@ def event_create():
         return sec.err("bad_event")
     ids = [m["id"] for m in services.members(get_db(), g.user["space_id"])]
     rm = services.parse_remind(d.get("remind"), ids) or (None, None, 9)       # بدون remind = رفتار قدیمی (هر دو، همان روز و یک روز قبل)
+    dup = one("SELECT id FROM events WHERE space_id=? AND title=? AND date=?", (g.user["space_id"], f[0], f[2]))
+    if dup:
+        return ok(id=dup["id"])
     eid = run("INSERT INTO events(space_id,title,emoji,date,recurring,created_by,created_at,remind_users,remind_days,remind_hour) VALUES(?,?,?,?,?,?,?,?,?,?)",
               (g.user["space_id"], f[0], f[1] or None, f[2], f[3], g.user["id"], util.iso(), *rm))
     return ok(id=eid)
@@ -572,7 +575,9 @@ def _keep_view(k):
     mine = k["author_id"] == g.user["id"]
     kind = k["kind"] if k["kind"] in KEEP_KINDS else "ours"
     return {"id": k["id"], "emoji": k["emoji"], "title": k["title"], "story": k["story"] or "", "mine": mine,
-            "kind": kind if mine else _FLIP[kind]}         # از دید کسی که نگاه می‌کند: «من دادم» یا «بهم داد»
+            "kind": kind if mine else _FLIP[kind],
+            "url": file_url(g.user["space_id"], k["file"]) if k["file"] else None,
+            "thumb": file_url(g.user["space_id"], k["thumb"]) if k["thumb"] else None}
 
 
 @bp.get("/keepsakes")
@@ -584,13 +589,21 @@ def keepsakes_list():
 @bp.post("/keepsakes")
 @sec.in_space
 def keepsake_create():
-    d = body()
-    title, emoji = util.clean(d.get("title"), 60), util.clean(d.get("emoji"), 8)
-    if not title or not emoji:
+    d = request.form if request.files else body()
+    title, emoji = util.clean(d.get("title"), 60), util.clean(d.get("emoji"), 8) or "🎁"
+    if not title:
         return sec.err("bad_keepsake")
     kind = d.get("kind") if d.get("kind") in KEEP_KINDS else "ours"
-    run("INSERT INTO keepsakes(space_id,author_id,emoji,title,story,kind,created_at) VALUES(?,?,?,?,?,?,?)",
-        (g.user["space_id"], g.user["id"], emoji, title, util.clean(d.get("story"), 3000, multiline=True), kind, util.iso()))
+    f = request.files.get("file")
+    saved = None
+    if f:
+        try:
+            saved = files.save_upload(g.user["space_id"], f, {"photo"})
+        except files.UploadError as e:
+            return sec.err(e.code, 413 if e.code == "too_big" else 400)
+    run("INSERT INTO keepsakes(space_id,author_id,emoji,title,story,kind,file,thumb,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+        (g.user["space_id"], g.user["id"], emoji, title, util.clean(d.get("story"), 3000, multiline=True), kind,
+         saved["file"] if saved else None, saved["thumb"] if saved else None, util.iso()))
     return ok()
 
 
