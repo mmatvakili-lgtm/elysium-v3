@@ -66,8 +66,12 @@ export function drawPigeon(c, x, y, ang, size, flap, { look = BREED_LOOK.classic
   const sh = c.createLinearGradient(0.6, -0.3, 1.0, 0.3); sh.addColorStop(0, look.sheen[0]); sh.addColorStop(1, look.sheen[1]);
   c.fillStyle = sh; c.globalAlpha = 0.85 * alpha; c.beginPath(); c.ellipse(0.74, 0, 0.26, 0.36, 0, 0, TAU); c.fill(); c.globalAlpha = alpha;
   // منقار و چشم
-  c.fillStyle = "#f5c48a"; c.beginPath(); c.moveTo(1.28, -0.07); c.lineTo(1.62, 0); c.lineTo(1.28, 0.07); c.closePath(); c.fill();
-  c.fillStyle = "#1a1208"; c.beginPath(); c.arc(1.12, -0.12, 0.045, 0, TAU); c.arc(1.12, 0.12, 0.045, 0, TAU); c.fill();
+c.fillStyle = "#ffb870"; c.beginPath(); c.moveTo(1.25, -0.09); c.lineTo(1.56, 0); c.lineTo(1.25, 0.09); c.closePath(); c.fill();
+c.fillStyle = "#ff9bb5"; c.globalAlpha = 0.45 * alpha;
+c.beginPath(); c.arc(1.0, -0.22, 0.09, 0, TAU); c.arc(1.0, 0.22, 0.09, 0, TAU); c.fill();
+c.globalAlpha = alpha;
+c.fillStyle = "#1a1208"; c.beginPath(); c.arc(1.1, -0.14, 0.075, 0, TAU); c.arc(1.1, 0.14, 0.075, 0, TAU); c.fill();
+c.fillStyle = "#ffffff"; c.beginPath(); c.arc(1.13, -0.16, 0.028, 0, TAU); c.arc(1.13, 0.12, 0.028, 0, TAU); c.fill();
   if (envelope) {                                                                    // نامه‌ی بسته به پا
     c.save(); c.translate(-0.7, 0.18); c.rotate(0.5);
     c.strokeStyle = "rgba(254,232,176,.8)"; c.lineWidth = 0.035; c.beginPath(); c.moveTo(0, 0); c.lineTo(-0.16, 0.12); c.stroke();

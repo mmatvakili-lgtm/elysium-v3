@@ -18,9 +18,13 @@ export async function render(el) {
   function draw() {
     const todayEntry = D.days.find((d) => d.day === D.today)?.mine;
     const text = h("textarea", { maxlength: 3000, placeholder: t("jr_ph"), style: { "min-block-size": "120px" } }); text.value = todayEntry?.body || ""; mood = todayEntry?.mood || mood;
-    const moods = h("div", { class: "sk2-emojis" }, MOODS.map((m) => h("button", { type: "button", class: "chip" + (m === mood ? " on" : ""), onclick: (e) => { mood = m === mood ? null : m; moods.querySelectorAll(".chip").forEach((b) => b.classList.toggle("on", b === e.currentTarget && mood === m)); } }, m)));
+    const moods = h("div", { class: "sk2-emojis jr-moods" }, MOODS.map((m) => h("button", { type: "button", class: "chip" + (m === mood ? " on" : ""), onclick: (e) => { mood = m === mood ? null : m; moods.querySelectorAll(".chip").forEach((b) => b.classList.toggle("on", b === e.currentTarget && mood === m)); } }, m)));
     const save = h("button", { class: "btn", onclick: async () => { if (!text.value.trim()) return; try { await api.put("/api/journal/" + D.today, { body: text.value, mood }); sfx.success?.(); toast(t("saved")); load(); } catch (x) { toast(errMsg(x.code, x.data), true); } } }, icon("pen"), t("jr_save"));
-    const stats = h("section", { class: "panel glass reveal tl-stats" }, h("div", { class: "tl-stat" }, h("b", null, "🔥 " + num(D.streak)), h("span", null, t("jr_streak"))), D.partner ? h("div", { class: "tl-stat" }, h("b", null, "🔥 " + num(D.partner_streak)), h("span", null, D.partner)) : null, h("div", { class: "tl-stat" }, h("b", null, num(D.total)), h("span", null, t("jr_total"))));
+    const intro = h("p", { class: "muted small" }, t("jr_intro"));
+    const stats = h("section", { class: "panel glass reveal tl-stats" },
+      h("div", { class: "tl-stat" }, h("b", null, "🔥 " + num(D.streak)), h("span", null, t("jr_streak_me"))),
+      D.partner ? h("div", { class: "tl-stat" }, h("b", null, "🔥 " + num(D.partner_streak)), h("span", null, t("jr_streak_them", { name: D.partner }))) : null,
+      h("div", { class: "tl-stat" }, h("b", null, num(D.total)), h("span", null, t("jr_total"))));
     const composer = h("section", { class: "panel glass reveal stack" }, h("h3", null, t("jr_today") + " · " + fmtDate(D.today, { dateStyle: "long" })), moods, text, h("div", { class: "actions" }, save),
       D.partner && !D.wrote_today ? h("p", { class: "hint" }, "🔒 " + t("jr_lock_hint", { name: D.partner })) : null);
     const nav = h("div", { class: "row spread cy-monthbar" }, h("button", { class: "icon-btn", "aria-label": t("prev"), onclick: () => { month = shiftMonth(month, -1); load(); } }, icon(lang() === "fa" ? "right" : "left")),
@@ -29,7 +33,7 @@ export async function render(el) {
       d.mine ? h("div", { class: "jr-note mine" }, h("small", null, (d.mine.mood ? d.mine.mood + " " : "") + t("jr_you")), h("p", null, d.mine.body)) : h("div", { class: "jr-note empty" }, h("small", null, t("jr_you")), h("p", { class: "muted" }, t("jr_none"))),
       d.partner ? (d.partner.locked ? h("div", { class: "jr-note locked" }, h("small", null, d.partner.who), h("p", null, "🔒 " + t("jr_locked"))) : h("div", { class: "jr-note" }, h("small", null, (d.partner.mood ? d.partner.mood + " " : "") + d.partner.who), h("p", null, d.partner.body))) : null));
     const book = D.days.some((d) => d.mine || (d.partner && !d.partner.locked)) ? h("button", { class: "btn ghost small", onclick: printBook }, icon("book"), t("jr_book")) : null;
-    root.replaceChildren(...[stats, composer, nav, ...(days.length ? days : [empty(t("jr_empty"))]), book ? h("div", { class: "actions" }, book) : null].filter(Boolean));
+    root.replaceChildren(...[intro, stats, composer, nav, ...(days.length ? days : [empty(t("jr_empty"))]), book ? h("div", { class: "actions" }, book) : null].filter(Boolean));
     el.replaceChildren(root);
   }
   function printBook() {

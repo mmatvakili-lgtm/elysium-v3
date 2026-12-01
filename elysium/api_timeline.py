@@ -21,7 +21,7 @@ def _local_date(ts, tz):
     return dt.astimezone(util.zone(tz)).date().isoformat() if dt else None
 
 
-def _anniversaries(d, today, calendar, recurring, title, emoji, eid):
+def _anniversaries(d, today, calendar, recurring, title, emoji, eid, min_date=None):
     """رخدادهای سالانه‌ی گذشته‌ی یک رویداد تکرارشونده (سال دوم به بعد)"""
     out = []
     sy, sm, sd = util.to_cal(d, calendar)
@@ -29,7 +29,7 @@ def _anniversaries(d, today, calendar, recurring, title, emoji, eid):
     for year in range(sy + 1, min(ty, sy + 80) + 1):
         day = min(sd, util.days_in_month(calendar, year, sm))
         occ = util.from_cal(year, sm, day, calendar)
-        if occ <= today:
+        if occ <= today and (min_date is None or occ >= min_date):
             out.append({"id": f"a{eid}-{year}", "date": occ.isoformat(), "kind": "anniv", "title": title, "emoji": emoji or "🎉",
                         "years": (year - sy) if recurring == 1 else 0, "route": "#/timeline/upcoming"})
     return out
@@ -89,7 +89,7 @@ def timeline():
         if d <= today:
             add("event", r["id"], day=d.isoformat(), title=r["title"], emoji=r["emoji"] or "📌", route="#/timeline/upcoming")
         if r["recurring"]:
-            items.extend(_anniversaries(d, today, cal, r["recurring"], r["title"], r["emoji"], r["id"]))
+            items.extend(_anniversaries(d, today, cal, r["recurring"], r["title"], r["emoji"], r["id"], started))
         for occ, yrs in _future_occurrences(d, today, cal, r["recurring"]):
             planned.append({"id": f"pe{r['id']}-{occ.isoformat()}", "date": occ.isoformat(), "kind": "event" if not yrs else "anniv", "title": r["title"],
                             "emoji": r["emoji"] or "📌", "years": yrs, "days": (occ - today).days, "route": "#/timeline/upcoming"})

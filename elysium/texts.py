@@ -113,6 +113,13 @@ T = {
         "n_feeling": "💌 {name} یک احساس تازه برات فرستاد {emoji}\n{summary}",
         "push_feeling_title": "{emoji} {name} یک احساس برات فرستاد", "push_feeling_body": "بیا ببینش 💌",
         "push_test_title": "🔔 تست اعلان بوم احساسی", "push_test_body": "اگر این را می‌بینی، اعلان گوشی درست کار می‌کند ✨",
+        "n_cycle_3d_partner": "🌙 حدود ۳ روز دیگه پریود {name} شروع می‌شه. از الان یه کم مهربون‌تر، صبورتر و حواس‌جمع‌تر باش 🤍",
+        "n_cycle_started_partner": "🌸 {name} همین الان ثبت کرد پریودش شروع شده. یه پیام قشنگ، چای گرم یا خوراکی مورد علاقه‌ش خیلی حالشو خوب می‌کنه 🫂",
+        "n_cycle_day_1": "🌸 روز اول پریود {name}: معمولاً روز اول درد و بی‌حالی بیشتره. امروز فقط گوش بده، نازشو بکش و اصلاً روش فشار نیار 🤍",
+        "n_cycle_day_2": "🌸 روز دوم پریود {name}: احتمالاً هنوز خسته و حساسه و ممکنه دل‌درد داشته باشه. یه پیام عاشقانه‌ی بی‌مقدمه و کلی حوصله معجزه می‌کنه 🫂",
+        "n_cycle_day_3": "🌸 روز سوم پریود {name}: کم‌کم شدت درد کمتر می‌شه ولی هنوز انرژی پایینه و ممکنه هوس خوراکی یا بغل کنه. حواست بهش باشه 🍫",
+        "n_cycle_day_4": "🌸 روز چهارم پریود {name}: حالش رو به بهتر شدنه ولی هنوز نیاز به آرامش و محبت داره. یه تعریف قشنگ ازش بکن ✨",
+        "n_cycle_day_5": "🌸 روز {day} پریود {name}: دیگه آخرای دوره‌ست و انرژی‌ش داره برمی‌گرده! یه برنامه‌ی سبک و حال‌خوب‌کن برای هم بچینید 🌿",
     },
     "en": {
         "m_counters": "⏳ Counters", "m_memory": "📸 A memory", "m_songs": "🎵 A song",
@@ -217,6 +224,13 @@ T = {
         "n_feeling": "💌 {name} sent you a new feeling {emoji}\n{summary}",
         "push_feeling_title": "{emoji} {name} sent you a feeling", "push_feeling_body": "Come and see 💌",
         "push_test_title": "🔔 Feelings notification test", "push_test_body": "If you can see this, phone notifications work ✨",
+        "n_cycle_3d_partner": "🌙 {name}'s period is expected in about 3 days. Be extra gentle, patient, and attentive 🤍",
+        "n_cycle_started_partner": "🌸 {name} just logged that their period started today. A warm message or their favorite treat will mean a lot 🫂",
+        "n_cycle_day_1": "🌸 Day 1 of {name}'s period: cramps and fatigue are usually strongest today. Just listen, comfort them, and keep things stress-free 🤍",
+        "n_cycle_day_2": "🌸 Day 2 of {name}'s period: they may still feel tired and sensitive. An unexpected sweet text and extra patience help a ton 🫂",
+        "n_cycle_day_3": "🌸 Day 3 of {name}'s period: discomfort usually starts easing up, though energy is still low. A cozy treat or extra affection goes a long way 🍫",
+        "n_cycle_day_4": "🌸 Day 4 of {name}'s period: things are getting lighter, though gentleness still matters. Give them a sweet compliment today ✨",
+        "n_cycle_day_5": "🌸 Day {day} of {name}'s period: almost done and energy is returning! Plan something light and fun together 🌿",
     },
 }
 

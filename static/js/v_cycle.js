@@ -367,7 +367,7 @@ export async function render(el, arg) {
   // ------------------------------------------------------------ همراه
   // سمتِ بیننده: «من از وضعیت همراهم یادآور می‌خوام؟» (مستقل از اینکه خودم ردیابی می‌کنم یا نه)
   function watchPanel() {
-    if (!S.partner) return null;
+    if (!S.partner || S.partner.gender === "male" || PC.partner_is_male) return null;
     const name = S.partner.display_name || "", linked = !!S.user.tg_linked;
     const i = h("input", { type: "checkbox", checked: !!D.settings.watch_partner });
     i.addEventListener("change", () => save({ watch_partner: i.checked }));

@@ -48,10 +48,10 @@ function upload(done) {
   const go = h("button", { class: "btn", disabled: true, onclick: async () => {
     go.disabled = true; err.textContent = ""; go.textContent = t("uploading");
     const fd = new FormData();
-    for (const f of files) fd.append("files", await shrinkImage(f));
+    for (const f of files) { let out = f; try { out = await shrinkImage(f); } catch {} fd.append("files", out); }
     fd.append("category", cat.value); fd.append("story", story.value); if (useDate.checked && df.value) fd.append("memory_date", df.value);
     try { const r = await api.form("/api/memories", fd); s.close(); toast(t("saved") + (r.skipped ? ` (${r.skipped} ✗)` : "")); done(); }
-    catch (e) { err.textContent = errMsg(e.code); go.disabled = false; go.textContent = t("save"); }
+    catch (e) { err.textContent = errMsg(e.code); toast(errMsg(e.code, e.data), true); go.disabled = false; go.textContent = t("save"); }
   } }, t("save"));
   const drop = h("div", { class: "drop", tabindex: "0", role: "button", onclick: choose, onkeydown: (e) => e.key === "Enter" && choose(),
     ondragover: (e) => { e.preventDefault(); drop.classList.add("over"); }, ondragleave: () => drop.classList.remove("over"),

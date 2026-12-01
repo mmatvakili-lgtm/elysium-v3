@@ -91,6 +91,7 @@ async function route() {
   if (name === "moments") { location.replace(arg === "doodle" ? "#/feelings/draw" : "#/feelings/echo"); return; }   // پژواک و بوم به بخش «احساس» رفتند
   if (name === "time") { location.replace("#/timeline/upcoming"); return; }   // صفحه‌ی زمان با تقویم یکی شد
   if (name === "timeline" && (arg === "events" || arg === "months")) { location.replace(arg === "events" ? "#/timeline/upcoming" : "#/timeline"); return; }
+  if (name === "dreams" || name === "advisor") { location.replace("#/home"); return; }
   const key = VIEWS[name] ? name : "home";
   if (cleanup) { try { cleanup(); } catch {} cleanup = null; }
   document.getElementById("layer").replaceChildren();

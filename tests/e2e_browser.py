@@ -150,6 +150,7 @@ def main():
         check("delete after confirm works", A.locator(".occ-row").count() == n0)
 
         print("7b) shared pet")
+        A.evaluate("localStorage.setItem('elysium_pet_tut','1')")           # راهنمای اولین ورود پت روی کلیک‌ها نیفتد
         A.goto(BASE + "/#/pet"); A.wait_for_selector(".pet-kinds")
         A.locator(".pet-kind").nth(1).click(); A.locator("input.input").fill("میمی"); A.get_by_role("button", name="بیاریمش خونه").click()
         A.wait_for_selector(".pet-hero")
@@ -273,17 +274,13 @@ def main():
 
         # A (amir, desktop): menu item, free canvas, frames
         A.goto(BASE + "/#/feelings"); A.wait_for_selector(".fl-free canvas")
-        check("nav has the new page and it opens", A.locator(".nav-sub a[href='#/feelings'], .nav-group a[href='#/feelings']").count() >= 1 and A.locator(".fl-frame").count() == 4)
+        check("nav has the new page and it opens", A.locator(".nav-sub a[href='#/feelings'], .nav-group a[href='#/feelings']").count() >= 1 and A.locator(".fl-jar-card").count() >= 4)
         drag(A, ".fl-free canvas", [(.1, .5), (.25, .2), (.4, .8), (.55, .25), (.7, .75), (.9, .4)])
-        drag(A, ".fl-frame:nth-child(1) canvas", [(.05, .1), (.95, .1), (.95, .3), (.05, .3), (.05, .5), (.95, .5), (.95, .7), (.05, .7), (.05, .9), (.95, .9)])
-        pct = lambda i: int(A.locator(f".fl-frame:nth-child({i}) .fl-pct").inner_text().replace("٪", "").translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")))
-        check("frame fill percentage is computed from painted area", pct(1) > 40)
-        A.locator(".fl-frame:nth-child(2) .fl-chip.sm", has_text="۵۰٪").click()
-        check("'50%' quick-fill gives ~50%", 48 <= pct(2) <= 52)
-        A.locator(".fl-frame:nth-child(2) .fl-dot").nth(4).click()
-        check("per-frame intensity is independent (5 dots)", A.locator(".fl-frame:nth-child(2) .fl-dot.on").count() == 5)
-        A.locator(".fl-frame:nth-child(3) .fl-chip.sm", has_text="۱۰۰٪").click(); A.locator(".fl-frame:nth-child(4) .icon-btn").first.click()
-        check("a frame can be removed", A.locator(".fl-frame").count() == 3)
+        pct = lambda i: int(A.locator(f".fl-jar-card:nth-child({i}) .fl-pct").inner_text().replace("٪", "").translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")))
+        A.locator(".fl-jar-card:nth-child(1) .fl-range").fill("80")
+        check("jar slider sets the fill percentage", pct(1) == 80)
+        A.locator(".fl-jar-card:nth-child(2) .fl-range").fill("100"); A.locator(".fl-jar-card:nth-child(3) .fl-range").fill("50")
+        check("each jar is independent", pct(2) == 100 and pct(3) == 50)
         A.locator(".fl-emoji", has_text="🥰").first.click(); A.locator(".fl-pane:not([hidden]) input[type=text]").last.fill("دلم برات تنگ شده")
         A.locator(".fl-pane:not([hidden]) .btn", has_text="ارسال احساس").click(); A.wait_for_selector(".toast", timeout=15000)
         time.sleep(1.2)
@@ -294,7 +291,7 @@ def main():
         photos = [o for o in ntmod.OUTBOX if o[0] == "notify_photo"]
         check("Telegram: card photo + deep link prepared for the partner", photos and photos[-1][1]["chat_id"] == 777 and "امیر" in photos[-1][1]["text"] and photos[-1][1]["markup"]["inline_keyboard"][0][0]["url"].endswith(f"/#/feelings/{fid}"))
         check("phone push sent to the partner's device with a deep link", PUSHCALLS and PUSHCALLS[-1][0] == "https://push.example/e2e-sara" and f"/#/feelings/{fid}" in PUSHCALLS[-1][1])
-        check("compose is reset after sending", A.locator(".fl-frame:nth-child(1) .fl-pct").inner_text() == "۰٪")
+        check("compose is reset after sending", A.locator(".fl-jar-card:nth-child(1) .fl-pct").inner_text() == "۰٪")
 
         # B: unread badge/inbox -> viewer -> reaction
         B.goto(BASE + "/#/feelings/inbox"); B.reload(); B.wait_for_selector(".fl-item.unseen", timeout=10000)
@@ -386,10 +383,8 @@ def main():
         B.goto(BASE + "/#/missions"); B.reload(); B.wait_for_selector(".ms-card", timeout=10000)
         B.locator(".ms-check").first.click(); time.sleep(1.2)
         check("partner completes same mission: page stays intact", B.locator(".ms-card").count() == 5 and B.locator(".ms-card.both").count() == 1 and "null" not in B.inner_text("main"))
-        A.goto(BASE + "/#/dreams"); A.wait_for_selector(".dr-top", timeout=8000)
-        A.locator("form input[type=text]").first.fill("Aurora"); A.locator("form .btn").first.click(); A.wait_for_selector(".dr-item", timeout=5000)
-        A.locator(".dr-item .ms-check").first.click(); time.sleep(.8)
-        check("dream added and done", A.locator(".dr-item.done").count() == 1)
+        A.goto(BASE + "/#/dreams"); time.sleep(1.2)
+        check("dreams page redirects home (removed by the guide)", A.evaluate("location.hash") == "#/home")
         A.goto(BASE + "/#/journal"); A.wait_for_selector("textarea", timeout=8000)
         A.locator("textarea").fill("Good day"); A.locator(".btn", has_text="ذخیره").first.click(); time.sleep(1)
         check("journal entry saved", "Good day" in A.locator("textarea").input_value() and A.locator(".jr-day").count() >= 0)
@@ -406,9 +401,8 @@ def main():
         check("non-admin sees no admin page", B.locator(".adm-grid").count() == 0)
 
         print("12k) advisor and offline shell")
-        A.goto(BASE + "/#/advisor"); A.wait_for_selector(".adv-card, .panel", timeout=8000)
-        A.locator(".btn", has_text="پیشنهاد بده").click(); A.wait_for_selector(".adv-text", timeout=8000)
-        check("advisor returns a suggestion", len(A.locator(".adv-text").first.inner_text()) > 10)
+        A.goto(BASE + "/#/advisor"); time.sleep(1.2)
+        check("advisor page redirects home (removed by the guide)", A.evaluate("location.hash") == "#/home")
         time.sleep(1.5)
         check("service worker registered", A.evaluate("navigator.serviceWorker.getRegistrations().then(r => r.length > 0)"))
 

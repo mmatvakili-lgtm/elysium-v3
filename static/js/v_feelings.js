@@ -56,23 +56,28 @@ async function renderFeel(el, arg) {
   // --- کادرهای احساسی
   function makeFrame(p) {
     const f = { key: p.key, color: p.color, name: p.name, emoji: p.emoji, effect: p.effect, intensity: 3, pct: 0 };
-    const fcv = h("canvas", { class: "fl-cv", width: FR[0], height: FR[1], role: "img", "aria-label": p.name });
-    const pctEl = h("span", { class: "fl-pct" }, pctText(0)), bar = h("i", { class: "fl-bar-fill", style: { background: p.color } }), dots = h("div", { class: "fl-dots", role: "radiogroup", "aria-label": t("fl_intensity") });
-    f.surface = new Surface(fcv, { mask: true, getStyle: () => ({ color: f.color, size: st.frameBrush, effect: f.effect, erase: false }),
-      onChange: (s) => { f.pct = s.pct; pctEl.textContent = pctText(s.pct); bar.style.inlineSize = s.pct + "%"; } });
-    bindPointer(f.surface);
-    const drawDots = () => dots.replaceChildren(...[1, 2, 3, 4, 5].map((i) => h("button", { type: "button", class: "fl-dot" + (i <= f.intensity ? " on" : ""), style: i <= f.intensity ? { background: f.color } : null, "aria-label": t("fl_intensity") + " " + num(i), onclick: () => { f.intensity = i; drawDots(); } })));
-    drawDots();
-    const level = (n) => h("button", { type: "button", class: "fl-chip sm", onclick: () => f.surface.addLevel(n, f) }, pctText(n));
-    f.node = h("div", { class: "fl-frame", style: { "--fc": p.color } },
-      h("div", { class: "fl-frame-head" }, h("span", { class: "grow" }, h("b", null, p.emoji + " "), p.name), pctEl, iconBtn("x", t("delete"), () => { st.frames = st.frames.filter((x) => x !== f); drawFrames(); })),
-      h("div", { class: "fl-frame-box" }, fcv), h("div", { class: "fl-bar" }, bar),
-      h("div", { class: "fl-chips" }, level(25), level(50), level(100), iconBtn("undo", t("undo"), () => f.surface.undo()), iconBtn("trash", t("clear"), () => f.surface.clear())),
-      h("div", { class: "fl-intensity" }, h("small", { class: "muted" }, t("fl_intensity")), dots));
+    const pctEl = h("span", { class: "fl-pct" }, pctText(0));
+    const liquid = h("div", { class: "fl-jar-liq", style: { background: p.color, blockSize: "0%" } });
+    const glass = h("div", { class: "fl-jar-body" }, liquid, h("span", { class: "fl-jar-em" }, p.emoji));
+    const setPct = (val) => {
+      f.pct = Math.max(0, Math.min(100, Math.round(val)));
+      f.intensity = Math.max(1, Math.min(5, Math.ceil(f.pct / 20)));
+      liquid.style.blockSize = f.pct + "%";
+      pctEl.textContent = pctText(f.pct);
+    };
+    const updateFromPointer = (e) => { const r = glass.getBoundingClientRect(); setPct(((r.bottom - e.clientY) / r.height) * 100); };
+    let down = false;
+    glass.addEventListener("pointerdown", (e) => { down = true; glass.setPointerCapture(e.pointerId); updateFromPointer(e); slider.value = f.pct; });
+    glass.addEventListener("pointermove", (e) => { if (down) { updateFromPointer(e); slider.value = f.pct; } });
+    glass.addEventListener("pointerup", () => { down = false; });
+    const slider = h("input", { type: "range", min: 0, max: 100, value: 0, class: "fl-range", "aria-label": p.name, oninput: (e) => setPct(+e.target.value) });
+    f.surface = { clear: () => { setPct(0); slider.value = 0; }, empty: true };
+    f.node = h("div", { class: "fl-jar-card", style: { "--fc": p.color } },
+      h("div", { class: "fl-jar-neck" }), glass, h("b", { class: "fl-jar-name" }, p.name), pctEl, slider);
     return f;
   }
   const grid = h("div", { class: "fl-frames" }), addRow = h("div", { class: "fl-chips" });
-  const resetFrames = () => { st.frames = st.mine.slice(0, 4).map(makeFrame); };
+  const resetFrames = () => { st.frames = st.mine.slice(0, 6).map(makeFrame); };
   const drawFrames = () => {
     grid.replaceChildren(...st.frames.map((f) => f.node));
     addRow.replaceChildren(...(st.frames.length < MAX_FRAMES ? st.mine.filter((p) => !st.frames.some((f) => f.key === p.key)).map((p) => chip(p, false, () => { st.frames.push(makeFrame(p)); drawFrames(); }, true)) : []));
@@ -91,8 +96,8 @@ async function renderFeel(el, arg) {
     st.sending = true; sendBtn.disabled = true; sendBtn.replaceChildren(t("fl_sending"));
     try {
       const cs = getComputedStyle(document.documentElement);
-      const blob = await buildCard({ free: st.free, freeSize: FREE, bg: st.bg, frames: st.frames, frameSize: FR, emoji: st.emoji, title: t("fl_card_title", { name: S.user.display_name }),
-        pct: pctText, accent: /^#[0-9a-f]{6}$/i.test(cs.getPropertyValue("--accent").trim()) ? cs.getPropertyValue("--accent").trim() : "#F97B22", font: getComputedStyle(document.body).fontFamily });
+      const blob = st.free.empty ? null : await buildCard({ free: st.free, freeSize: FREE, bg: st.bg, frames: [], frameSize: FR, emoji: st.emoji, title: t("fl_card_title", { name: S.user.display_name }),
+  pct: pctText, accent: /^#[0-9a-f]{6}$/i.test(cs.getPropertyValue("--accent").trim()) ? cs.getPropertyValue("--accent").trim() : "#F97B22", font: getComputedStyle(document.body).fontFamily });
       const fd = new FormData();
       if (blob) fd.append("card", new File([blob], "feeling.png", { type: "image/png" }));
       fd.append("frames", JSON.stringify(painted.map((f) => ({ key: f.key, color: f.color, name: f.name, emoji: f.emoji, effect: f.effect, fill: f.pct, intensity: f.intensity }))));

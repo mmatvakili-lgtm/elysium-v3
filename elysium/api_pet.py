@@ -1,4 +1,4 @@
-"""پت مشترک زوج. موجودی امتیاز = امتیاز ماموریت‌ها − خرج‌های پت (هر دو نفر از یک کیف پول مشترک خرج می‌کنند)."""
+"""پت مشترک پیشرفته: ۴ نیاز به‌هم‌پیوسته، ضریب مراقبت XP، شارژ زنده‌ی خواب، مینی‌بازی و دفترچه."""
 import json
 from datetime import datetime, timezone
 
@@ -6,8 +6,8 @@ from flask import Blueprint, g, jsonify
 
 from .api_common import body
 from .api_together import _mission_stats
-from .db import one, q, run
-from . import pet as P, security as sec, util
+from .db import get_db, one, q, run
+from . import pet as P, security as sec, services, util
 from .notify import notify
 
 bp = Blueprint("pet", __name__, url_prefix="/api")
@@ -17,12 +17,60 @@ def _now():
     return datetime.now(timezone.utc)
 
 
-def _fullness(row):
+def _hours_since(ts):
+    if not ts:
+        return 0.0
     try:
-        hours = (_now() - datetime.fromisoformat(row["fed_at"])).total_seconds() / 3600
+        return max(0.0, (_now() - datetime.fromisoformat(ts)).total_seconds() / 3600.0)
     except ValueError:
-        hours = 0
-    return max(0.0, min(100.0, row["fullness"] - max(0.0, hours) * P.DECAY_PER_HOUR))
+        return 0.0
+
+
+def _secs_left(ts, cd):
+    if not ts:
+        return 0
+    try:
+        elapsed = (_now() - datetime.fromisoformat(ts)).total_seconds()
+        return max(0, int(cd - elapsed))
+    except ValueError:
+        return 0
+
+
+def _clamp(v):
+    return max(0.0, min(100.0, float(v)))
+
+
+def _live_stats(row):
+    """محاسبه‌ی لحظه‌ای ۴ نیاز (گرسنگی و کثیفی روی سرعت افت شادی و انرژی اثر می‌گذارند)"""
+    ref = row["updated_at"] or row["fed_at"]
+    hrs = _hours_since(ref)
+    sleeping = bool(row["sleeping"])
+    full_decay = P.SLEEP_FULLNESS_DECAY if sleeping else P.DECAY_FULLNESS
+    fullness = _clamp(row["fullness"] - hrs * full_decay)
+    hygiene = _clamp(row["hygiene"] - hrs * (P.DECAY_HYGIENE * (0.35 if sleeping else 1.0)))
+    hungry_mul = 1.5 if fullness < 20 else 1.0
+    dirty_mul = 1.4 if hygiene < 25 else 1.0
+    happiness = _clamp(row["happiness"] - hrs * P.DECAY_HAPPINESS * (0.4 if sleeping else hungry_mul * dirty_mul))
+    energy = _clamp(row["energy"] + hrs * P.SLEEP_ENERGY_GAIN) if sleeping else _clamp(row["energy"] - hrs * P.DECAY_ENERGY * hungry_mul)
+    if sleeping and energy >= 100.0:
+        sleeping = False
+    return {"fullness": fullness, "happiness": happiness, "energy": energy, "hygiene": hygiene, "sleeping": sleeping}
+
+
+def _mood(st):
+    if st["sleeping"]:
+        return "sleeping"
+    if st["fullness"] < 25:
+        return "hungry"
+    if st["energy"] < 20:
+        return "tired"
+    if st["hygiene"] < 30:
+        return "dirty"
+    if st["happiness"] < 35:
+        return "sad"
+    if st["fullness"] >= 75 and st["happiness"] >= 80 and st["hygiene"] >= 65:
+        return "ecstatic"
+    return "happy" if st["happiness"] >= 55 else "ok"
 
 
 def _balance(sid):
@@ -32,7 +80,8 @@ def _balance(sid):
 
 
 def _owned(sid):
-    return {r["item"] for r in q("SELECT DISTINCT item FROM pet_buys WHERE space_id=? AND item IN (%s)" % ",".join("?" * len(P.ITEMS)), (sid, *P.ITEMS))}
+    bought = {r["item"] for r in q("SELECT DISTINCT item FROM pet_buys WHERE space_id=? AND item IN (%s)" % ",".join("?" * len(P.ITEMS)), (sid, *P.ITEMS))}
+    return bought | set(P.FREE_ITEMS)
 
 
 def _fed_today(sid, uid):
@@ -40,17 +89,52 @@ def _fed_today(sid, uid):
     return bool(one("SELECT 1 FROM pet_buys WHERE space_id=? AND user_id=? AND item='food:daily' AND created_at>=?", (sid, uid, day)))
 
 
+def _log(sid, uid, action, detail=""):
+    run("INSERT INTO pet_logs(space_id,user_id,action,detail,created_at) VALUES(?,?,?,?,?)", (sid, uid, action, detail, util.iso()))
+
+
 def _view():
     sid, me = g.user["space_id"], g.user["id"]
     row = one("SELECT * FROM pets WHERE space_id=?", (sid,))
     bal, earned = _balance(sid)
-    out = {"balance": bal, "earned": earned, "kinds": list(P.KINDS), "foods": [{"id": k, "cost": c, "gain": gn} for k, (c, gn) in P.FOODS.items()],
-           "items": [{"id": k, "cost": c, "slot": s} for k, (c, s) in P.ITEMS.items()], "pet": None}
+    out = {
+        "balance": bal, "earned": earned, "kinds": list(P.KINDS),
+        "foods": [{"id": k, "cost": c, "gain": gn, "happy": hp, "energy": en, "xp": xp} for k, (c, gn, hp, en, xp) in P.FOODS.items()],
+        "items": [{"id": k, "cost": c, "slot": s} for k, (c, s) in P.ITEMS.items()],
+        "pet": None,
+    }
     if row:
-        f = _fullness(row)
-        out["pet"] = {"kind": row["kind"], "name": row["name"], "fullness": round(f), "worn": json.loads(row["worn"] or "[]"), "owned": sorted(_owned(sid)),
-                      "fed_today": _fed_today(sid, me)}
+        st = _live_stats(row)
+        lvl, stage, xp_cur, xp_need = P.level_info(row["xp"])
+        names = {u["id"]: u["display_name"] for u in services.members(get_db(), sid)}
+        logs = [{"action": r["action"], "detail": r["detail"], "who": names.get(r["user_id"], ""), "mine": r["user_id"] == me, "at": r["created_at"]}
+                for r in q("SELECT * FROM pet_logs WHERE space_id=? ORDER BY id DESC LIMIT 12", (sid,))]
+        worn = [w for w in json.loads(row["worn"] or "[]") if w in P.ITEMS]
+        out["pet"] = {
+            "kind": row["kind"], "name": row["name"],
+            "fullness": round(st["fullness"]), "happiness": round(st["happiness"]),
+            "energy": round(st["energy"]), "energy_exact": round(st["energy"], 2),
+            "hygiene": round(st["hygiene"]), "sleeping": st["sleeping"],
+            "sleep_rate": P.SLEEP_ENERGY_GAIN, "care_mul": P.care_multiplier(st),
+            "mood": _mood(st),
+            "xp": row["xp"], "level": lvl, "stage": stage, "xp_cur": xp_cur, "xp_need": xp_need,
+            "worn": worn, "owned": sorted(_owned(sid)),
+            "fed_today": _fed_today(sid, me),
+            "cooldowns": {
+                "pet": _secs_left(row["last_pet_at"], P.COOLDOWNS["pet"]),
+                "play": _secs_left(row["last_play_at"], P.COOLDOWNS["play"]),
+                "bath": _secs_left(row["last_bath_at"], P.COOLDOWNS["bath"]),
+                "game": _secs_left(row["last_game_at"], P.COOLDOWNS["game"]),
+            },
+            "logs": logs, "created_at": row["created_at"],
+        }
     return out
+
+
+def _save_stats(sid, st, extra_sql="", extra_args=()):
+    now = util.iso()
+    sql = "UPDATE pets SET fullness=?, happiness=?, energy=?, hygiene=?, sleeping=?, updated_at=?" + extra_sql + " WHERE space_id=?"
+    run(sql, (st["fullness"], st["happiness"], st["energy"], st["hygiene"], 1 if st["sleeping"] else 0, now, *extra_args, sid))
 
 
 @bp.get("/pet")
@@ -62,8 +146,7 @@ def pet_get():
 @bp.post("/pet")
 @sec.in_space
 def pet_set():
-    """ساخت پت (یا عوض‌کردن نوع/نام آن)"""
-    sid = g.user["space_id"]
+    sid, me = g.user["space_id"], g.user["id"]
     d = body()
     kind = d.get("kind")
     name = str(d.get("name") or "").strip()[:P.MAX_NAME]
@@ -73,7 +156,10 @@ def pet_set():
     if not row:
         if kind is None or not name:
             return sec.err("bad_pet", 400)
-        run("INSERT INTO pets(space_id,kind,name,fullness,fed_at,worn,created_at) VALUES(?,?,?,?,?,?,?)", (sid, kind, name, 60, util.iso(), "[]", util.iso()))
+        now = util.iso()
+        run("INSERT INTO pets(space_id,kind,name,fullness,happiness,energy,hygiene,xp,sleeping,fed_at,updated_at,worn,created_at) VALUES(?,?,?,75,80,85,90,0,0,?,?,?,?)",
+            (sid, kind, name, now, now, "[]", now))
+        _log(sid, me, "adopt", kind)
         p = sec.partner_of()
         if p:
             notify(p, "n_pet", name=name)
@@ -92,15 +178,101 @@ def pet_feed():
     food = body().get("food")
     if food not in P.FOODS:
         return sec.err("bad_pet", 400)
-    cost, gain = P.FOODS[food]
+    cost, gain, happy, en_gain, base_xp = P.FOODS[food]
     if food == "daily":
         if _fed_today(sid, me):
             return sec.err("pet_fed_today", 409)
     elif _balance(sid)[0] < cost:
         return sec.err("pet_no_points", 402)
-    run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, me, "food:" + food, cost, util.iso()))
-    run("UPDATE pets SET fullness=?, fed_at=? WHERE space_id=?", (min(100.0, _fullness(row) + gain), util.iso(), sid))
+    st = _live_stats(row)
+    xp = max(1, int(round(base_xp * P.care_multiplier(st))))
+    st["sleeping"] = False
+    st["fullness"] = _clamp(st["fullness"] + gain)
+    st["happiness"] = _clamp(st["happiness"] + happy)
+    st["energy"] = _clamp(st["energy"] + en_gain)
+    now = util.iso()
+    run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, me, "food:" + food, cost, now))
+    _save_stats(sid, st, ", fed_at=?, xp=xp+?", (now, xp))
+    _log(sid, me, "feed", food)
     return jsonify(_view())
+
+
+@bp.post("/pet/act")
+@sec.in_space
+def pet_act():
+    sid, me = g.user["space_id"], g.user["id"]
+    row = one("SELECT * FROM pets WHERE space_id=?", (sid,))
+    if not row:
+        return sec.err("no_pet", 404)
+    act = body().get("action")
+    if act not in P.ACTIONS:
+        return sec.err("bad_pet", 400)
+    st = _live_stats(row)
+    now = util.iso()
+
+    if act == "sleep":
+        st["sleeping"] = not st["sleeping"]
+        _save_stats(sid, st, ", sleep_at=?", (now if st["sleeping"] else None,))
+        _log(sid, me, "sleep" if st["sleeping"] else "wake")
+        return jsonify(_view())
+
+    if st["sleeping"]:
+        return sec.err("pet_sleeping", 409)
+
+    col = {"pet": "last_pet_at", "play": "last_play_at", "bath": "last_bath_at"}[act]
+    left = _secs_left(row[col], P.COOLDOWNS[act])
+    if left > 0:
+        return sec.err("pet_cooldown", 429, seconds=left)
+
+    mul = P.care_multiplier(st)
+    if act == "pet":
+        st["happiness"] = _clamp(st["happiness"] + 16)
+        xp = max(1, int(round(10 * mul)))
+    elif act == "play":
+        if st["energy"] < 15:
+            return sec.err("pet_tired", 409)
+        st["happiness"] = _clamp(st["happiness"] + 26)
+        st["energy"] = _clamp(st["energy"] - 16)
+        st["hygiene"] = _clamp(st["hygiene"] - 10)
+        st["fullness"] = _clamp(st["fullness"] - 7)
+        xp = max(1, int(round(18 * mul)))
+    else:  # bath
+        st["hygiene"] = 100.0
+        st["happiness"] = _clamp(st["happiness"] + 12)
+        xp = max(1, int(round(20 * mul)))
+
+    _save_stats(sid, st, f", {col}=?, xp=xp+?", (now, xp))
+    _log(sid, me, act)
+    return jsonify(_view())
+
+
+@bp.post("/pet/game")
+@sec.in_space
+def pet_game():
+    sid, me = g.user["space_id"], g.user["id"]
+    row = one("SELECT * FROM pets WHERE space_id=?", (sid,))
+    if not row:
+        return sec.err("no_pet", 404)
+    st = _live_stats(row)
+    if st["sleeping"]:
+        return sec.err("pet_sleeping", 409)
+    if st["energy"] < 12:
+        return sec.err("pet_tired", 409)
+    left = _secs_left(row["last_game_at"], P.COOLDOWNS["game"])
+    if left > 0:
+        return sec.err("pet_cooldown", 429, seconds=left)
+    try:
+        score = max(0, min(15, int(body().get("score", 0))))
+    except (TypeError, ValueError):
+        score = 0
+    xp = max(1, int(round((5 + score * 2) * P.care_multiplier(st))))
+    st["happiness"] = _clamp(st["happiness"] + 10 + score * 1.4)
+    st["energy"] = _clamp(st["energy"] - 14)
+    st["fullness"] = _clamp(st["fullness"] - 6)
+    now = util.iso()
+    _save_stats(sid, st, ", last_game_at=?, xp=xp+?", (now, xp))
+    _log(sid, me, "game", str(score))
+    return jsonify({**_view(), "game_xp": xp, "game_score": score})
 
 
 @bp.post("/pet/buy")
@@ -118,6 +290,7 @@ def pet_buy():
     if _balance(sid)[0] < cost:
         return sec.err("pet_no_points", 402)
     run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, me, item, cost, util.iso()))
+    _log(sid, me, "buy", item)
     return _wear(sid, item, True)
 
 
@@ -138,6 +311,6 @@ def _wear(sid, item, on):
     row = one("SELECT worn FROM pets WHERE space_id=?", (sid,))
     worn = [w for w in json.loads(row["worn"] or "[]") if w in P.ITEMS and w != item]
     if on:
-        worn = [w for w in worn if P.ITEMS[w][1] != P.ITEMS[item][1]] + [item]          # هر جایگاه یک لباس
+        worn = [w for w in worn if P.ITEMS[w][1] != P.ITEMS[item][1]] + [item]
     run("UPDATE pets SET worn=? WHERE space_id=?", (json.dumps(worn), sid))
     return jsonify(_view())
