@@ -1,5 +1,5 @@
-// نقشه‌ی واقعی مشترک (Leaflet): ۳ نمای تاریک/خیابان/ماهواره، جستجوی دقیق ایران و جهان،
-// انتخاب مستقیم با لمس (Reverse Geocoding)، استخراج لینک گوگل‌مپ/نشان/بلد، کمان بین خانه‌ها و مسیر سفرها.
+// نقشه‌ی واقعی مشترک (Leaflet + OpenStreetMap): بدون نیاز به هیچ API Key،
+// نمای شب (فیلتر هوشمند روی OSM) و روز، جستجوی دقیق ایران و جهان، لمس روی نقشه و اتصال به گوگل‌مپ/نشان/بلد.
 import { h, icon, iconBtn, sheet, toast, confirmBox, fmtDate, num, empty } from "./ui.js";
 import { t, lang, errMsg } from "./i18n.js";
 import { api, S } from "./api.js";
@@ -10,20 +10,9 @@ import { dateField } from "./cal.js";
 
 const EMO = ["📍", "🏖", "🏔", "🏙", "🍝", "🏛", "🎡", "🌌", "💍", "🌲"];
 
-const TILES = {
-  dark: {
-    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-    attr: "&copy; OpenStreetMap &copy; CARTO",
-  },
-  street: {
-    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-    attr: "&copy; OpenStreetMap",
-  },
-  sat: {
-    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    attr: "&copy; Esri",
-  },
-};
+// تایل رسمی OpenStreetMap (۱۰۰٪ رایگان، بدون کلید API، دارای نام فارسی تمام شهرها و خیابان‌های ایران)
+const OSM_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const OSM_ATTR = "&copy; OpenStreetMap";
 
 // استخراج خودکار مختصات از لینک‌های گوگل‌مپ، نشان، بلد یا متن مختصات
 function parseMapLink(raw) {
@@ -46,7 +35,7 @@ function parseMapLink(raw) {
   return null;
 }
 
-// جستجوی ترکیبی (Nominatim فارسی/انگلیسی + فال‌بک سرور)
+// جستجوی ترکیبی (Nominatim فارسی/انگلیسی + فال‌بک سرور /api/geo/search)
 async function searchPlaces(query) {
   const q = query.trim();
   if (q.length < 2) return [];
@@ -97,15 +86,15 @@ async function reverseGeo(lat, lon) {
 }
 
 export async function render(el) {
-  let D = null, map = null, tileLayer = null, pinLayer = null, lineLayer = null;
+  let D = null, map = null, pinLayer = null, lineLayer = null;
   let styleKey = "dark", trip = true, alive = true;
 
-  const arena = h("div", { class: "map-arena map-real", role: "application", "aria-label": t("map_aria") });
+  const arena = h("div", { class: "map-arena map-real is-dark", role: "application", "aria-label": t("map_aria") });
   const fallbackPins = h("div", { class: "map-pins" });
   const stats = h("section", { class: "panel glass reveal tl-stats" });
   const list = h("div", { class: "stack" });
 
-  // نوار جستجوی سریع بالای نقشه (مثل گوگل‌مپ و نشان)
+  // نوار جستجوی سریع بالای نقشه
   const topQ = h("input", { type: "search", class: "map-top-q", placeholder: t("map_search_ph"), autocomplete: "off" });
   const topRes = h("div", { class: "geo-results map-top-res" });
   const runTopSearch = async () => {
@@ -140,15 +129,18 @@ export async function render(el) {
       h("button", { type: "button", class: "btn small", onclick: runTopSearch }, icon("search"), t("search"))),
     topRes);
 
-  // دکمه‌های تغییر نمای نقشه (تاریک / خیابان / ماهواره) و مسیر سفرها
+  // تغییر نمای نقشه (شب / روز) بدون نیاز به سرور خارجی اضافی
   const styleSeg = h("div", { class: "seg", role: "tablist" });
   const drawStyleSeg = () => styleSeg.replaceChildren(...[
     ["dark", lang() === "fa" ? "شب" : "Dark"],
-    ["street", lang() === "fa" ? "خیابان" : "Street"],
-    ["sat", lang() === "fa" ? "ماهواره" : "Satellite"],
+    ["street", lang() === "fa" ? "روز" : "Day"],
   ].map(([k, lbl]) => h("button", {
     type: "button", role: "tab", "aria-selected": String(styleKey === k),
-    onclick: () => { styleKey = k; drawStyleSeg(); setTile(k); },
+    onclick: () => {
+      styleKey = k;
+      arena.classList.toggle("is-dark", k === "dark");
+      drawStyleSeg();
+    },
   }, lbl)));
   drawStyleSeg();
 
@@ -172,16 +164,8 @@ export async function render(el) {
     arena,
     list));
 
-  function setTile(k) {
-    if (!map || !window.L) return;
-    if (tileLayer) map.removeLayer(tileLayer);
-    const cfg = TILES[k] || TILES.dark;
-    tileLayer = window.L.tileLayer(cfg.url, { maxZoom: 19, attribution: cfg.attr }).addTo(map);
-  }
-
   function initLeaflet() {
     if (!window.L) {
-      // فال‌بک امن در صورت آفلاین بودن (مثلاً محیط تست headless بدون CDN)
       arena.append(fallbackPins);
       arena.addEventListener("click", (e) => {
         if (e.target.closest(".map-pin")) return;
@@ -194,14 +178,14 @@ export async function render(el) {
     }
     const L = window.L;
     map = L.map(arena, {
-      center: [32.4279, 53.6880], // نمای پیش‌فرض روی ایران و خاورمیانه
+      center: [32.4279, 53.6880],
       zoom: 5,
       minZoom: 2,
       maxZoom: 19,
       zoomControl: true,
       worldCopyJump: true,
     });
-    setTile(styleKey);
+    L.tileLayer(OSM_URL, { maxZoom: 19, attribution: OSM_ATTR }).addTo(map);
     lineLayer = L.layerGroup().addTo(map);
     pinLayer = L.layerGroup().addTo(map);
 
@@ -236,23 +220,20 @@ export async function render(el) {
     pinLayer.clearLayers();
     lineLayer.clearLayers();
 
-    // کمان بین خانه‌ی دو نفر
     if (D.homes.length === 2) {
-      L.polyline(arcPoints(D.homes[0], D.homes[1]), { color: "#ec6a9c", weight: 2.5, opacity: 0.85, dashArray: "6 6" }).addTo(lineLayer);
+      L.polyline(arcPoints(D.homes[0], D.homes[1]), { color: "#ec6a9c", weight: 2.5, opacity: 0.9, dashArray: "6 6" }).addTo(lineLayer);
     }
     D.homes.forEach((hm) => {
       L.circleMarker([hm.lat, hm.lon], { radius: 6, color: "#fff", weight: 2, fillColor: "#ec6a9c", fillOpacity: 0.95 }).addTo(lineLayer);
     });
 
-    // مسیر سفرهای رفته‌شده به ترتیب تاریخ
     if (trip) {
       const bs = D.places.filter((p) => p.kind === "been" && p.visited_on).sort((a, b) => a.visited_on.localeCompare(b.visited_on));
       for (let i = 1; i < bs.length; i++) {
-        L.polyline(arcPoints(bs[i - 1], bs[i]), { color: "#f97b22", weight: 2, opacity: 0.65, dashArray: "5 5" }).addTo(lineLayer);
+        L.polyline(arcPoints(bs[i - 1], bs[i]), { color: "#f97b22", weight: 2.2, opacity: 0.75, dashArray: "5 5" }).addTo(lineLayer);
       }
     }
 
-    // پین‌های اختصاصی مکان‌ها
     D.places.forEach((p) => {
       const ic = L.divIcon({
         className: "map-pin-wrap",
@@ -289,7 +270,6 @@ export async function render(el) {
     ] : [empty(t("map_empty"))]).filter(Boolean));
   }
 
-  // ---------- افزودن یا ویرایش مکان (بدون نیاز به وارد کردن مختصات دستی)
   function addSheet(at, kind0 = "wish", editing = null) {
     let kind = editing ? editing.kind : kind0;
     let emoji = editing ? editing.emoji : (kind === "been" ? "📍" : "🌠");
@@ -382,7 +362,6 @@ export async function render(el) {
       h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, editing ? t("save") : t("map_pin_it")))));
   }
 
-  // ---------- جزئیات پین + مسیریابی در گوگل‌مپ/نشان/بلد + ویرایش و حذف
   function detail(p) {
     const gUrl = `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`;
     const nUrl = `https://neshan.org/maps/@${p.lat},${p.lon},15z`;
