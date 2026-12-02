@@ -44,7 +44,7 @@ def check(name, cond):
 
 
 def watch(page, who):
-    page.on("console", lambda m: errors.append(f"{who} console: {m.text}") if m.type == "error" and "Failed to load resource" not in m.text and "ERR_NAME_NOT_RESOLVED" not in m.text and "navigator.vibrate" not in m.text else None)
+    page.on("console", lambda m: errors.append(f"{who} console: {m.text}") if m.type == "error" and "Failed to load resource" not in m.text and "ERR_NAME_NOT_RESOLVED" not in m.text and "unpkg.com" not in m.text and "navigator.vibrate" not in m.text else None)
     page.on("pageerror", lambda e: errors.append(f"{who} pageerror: {e}"))
     page.on("response", lambda r: errors.append(f"{who} HTTP {r.status} {r.url}") if (r.status >= 500 or (r.status == 404 and "/api/" in r.url and "/api/admin/" not in r.url)) else None)
 
