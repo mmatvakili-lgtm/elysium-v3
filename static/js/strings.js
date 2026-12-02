@@ -1796,6 +1796,12 @@ export const STR = {
     e_pet_sleeping: "الان خوابه؛ اول بیدارش کن.",
     e_pet_tired: "انرژیش کمه؛ اول بذارش بخوابه.",
     e_pet_cooldown: "یه کم دیگه دوباره می‌شه انجامش داد.",
+    pet_lock_sleep: "الان خوابه 🌙 اول بیدارش کن!",
+    pet_lock_cd: "تا {n} دقیقه دیگه دوباره می‌تونی انجامش بدی ⏱",
+    pet_lock_energy: "انرژیش کمه ⚡ بذار یکم بخوابه یا غذا بده!",
+    know_ans_me: "جواب واقعی تو",
+    know_ans_them: "جواب واقعی {name}",
+    know_guess_me: "حدس تو",
   },
   en: {
     sky_source:
@@ -3598,5 +3604,11 @@ export const STR = {
     e_pet_tired: "Too tired; let them sleep first.",
     e_pet_cooldown: "Give it a little moment before doing that again.",
     cy_watch_off: "Off — you won't get cycle reminders about your partner.",
+    pet_lock_sleep: "Sleeping right now 🌙 Wake them up first!",
+    pet_lock_cd: "Available again in {n} min ⏱",
+    pet_lock_energy: "Low energy ⚡ Let them rest or eat first!",
+    know_ans_me: "Your real answer",
+    know_ans_them: "{name}'s real answer",
+    know_guess_me: "Your guess",
   },
 };
