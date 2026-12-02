@@ -6,7 +6,7 @@ from .config import Config, ROOT, validate
 
 OK, WARN, FAIL = "[OK]  ", "[WARN]", "[FAIL]"
 STATIC = ROOT / "static"
-DYN = {"vault_f_": ["all", "locked", "opened", "mine"], "pet_k_": ["dog", "cat", "rabbit", "bird", "fox", "panda"],
+DYN = {"pet_bfood_": ["daily", "snack", "treat", "feast", "cake"], "vault_f_": ["all", "locked", "opened", "mine"], "pet_k_": ["dog", "cat", "rabbit", "bird", "fox", "panda"],
         "pet_food_": ["daily", "snack", "treat", "feast", "cake"],
         "pet_item_": ["bow", "hat", "crown", "flower", "glasses", "scarf", "cape", "headphones", "room_cozy", "room_garden", "room_beach", "room_space"],
         "pet_say_": ["sleeping", "hungry", "tired", "dirty", "sad", "ok", "happy", "ecstatic"],

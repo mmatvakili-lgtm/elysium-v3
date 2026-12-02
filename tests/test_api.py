@@ -1081,7 +1081,7 @@ class T(unittest.TestCase):
         self.assertEqual(B.get("/api/pet").json["pet"]["name"], "Mimi")                  # مشترک
         self.assertEqual(A.post("/api/pet/feed", {"food": "daily"}).status_code, 200)       # رایگان
         self.assertEqual(A.post("/api/pet/feed", {"food": "daily"}).status_code, 409)       # روزی یک بار برای هر نفر
-        self.assertEqual(B.post("/api/pet/feed", {"food": "daily"}).status_code, 200)
+        self.assertEqual(B.post("/api/pet/feed", {"food": "daily"}).status_code, 409)       # سیر است (≥۹۵٪)
         self.assertEqual(A.post("/api/pet/buy", {"item": "crown"}).status_code, 402)        # امتیاز نیست
         for i in range(3):                                                                  # ۳ ماموریت با هم = ۹ امتیاز
             A.post(f"/api/missions/{i}/done", {}); B.post(f"/api/missions/{i}/done", {})

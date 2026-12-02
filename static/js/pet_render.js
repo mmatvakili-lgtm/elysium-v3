@@ -1,5 +1,6 @@
-// موتور سه‌بعدی و انیمیشن زنده‌ی پت مشترک
-const PAL = {
+// موتور سه‌بعدی و شبیه‌ساز موجود زنده: رشد واقعی ۴مرحله‌ای (آناتومی، رنگ، راه رفتن، تغذیه)،
+// تفاوت گونه‌ای از نوزادی تا بلوغ، کثیفی سراسری، دوش وکتور حرفه‌ای و اتاق‌های دکوردار.
+const BASE_PAL = {
   dog:    { body: "#e8a86b", hi: "#ffe4be", sh: "#9f5b28", belly: "#fff4e2", ear: "#8f4e21", nose: "#3d2314", cheek: "#ff8c8c" },
   cat:    { body: "#f4b183", hi: "#ffe6d0", sh: "#b56837", belly: "#fff7ee", ear: "#df9060", nose: "#ff8da1", cheek: "#ff99ac" },
   rabbit: { body: "#f4f1ee", hi: "#ffffff", sh: "#c5bbb2", belly: "#ffffff", ear: "#f9c2ce", nose: "#ff8fa3", cheek: "#ffb3c1" },
@@ -8,19 +9,46 @@ const PAL = {
   panda:  { body: "#f6f6f6", hi: "#ffffff", sh: "#c4c9d2", belly: "#ffffff", ear: "#22242a", nose: "#22242a", cheek: "#ff9eb5" },
 };
 
-const SCALE_BY_STAGE = { baby: 0.84, young: 0.93, grown: 1.0, legend: 1.07 };
+const STAGE_SPEC = {
+  baby:   { sc: 0.68, headR: 47, bodyRx: 32, bodyRy: 28, paw: 9.0,  headY: -64, tailLen: 0.45, earSc: 0.72, pastel: 0.24, roam: 42 },
+  young:  { sc: 0.84, headR: 43, bodyRx: 37, bodyRy: 34, paw: 11.5, headY: -72, tailLen: 0.78, earSc: 0.90, pastel: 0.08, roam: 76 },
+  grown:  { sc: 1.00, headR: 40, bodyRx: 42, bodyRy: 38, paw: 13.5, headY: -78, tailLen: 1.00, earSc: 1.00, pastel: 0.00, roam: 92 },
+  legend: { sc: 1.10, headR: 40, bodyRx: 44, bodyRy: 40, paw: 14.5, headY: -80, tailLen: 1.12, earSc: 1.08, pastel: 0.00, roam: 98 },
+};
+
 const DIRT_SPOTS = [
-  { x: -18, y: -32, r: 7 }, { x: 16, y: -22, r: 8 }, { x: -4, y: -16, r: 6 },
-  { x: -22, y: -74, r: 6 }, { x: 20, y: -64, r: 5.5 }, { x: 4, y: -42, r: 7.5 },
+  { x: -16, y: -30, r: 7 }, { x: 15, y: -22, r: 7.5 }, { x: -4, y: -15, r: 6 },
+  { x: -20, y: -70, r: 5.5 }, { x: 18, y: -62, r: 5.5 }, { x: 3, y: -42, r: 7 },
 ];
 
-const dirtCountFor = (hyg) => {
-  const h = hyg ?? 100;
-  if (h >= 75) return 0;
-  if (h >= 50) return 2;
-  if (h >= 25) return 4;
-  return DIRT_SPOTS.length;
-};
+function mixHex(hex, targetHex, t) {
+  if (!t) return hex;
+  const p = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const a = p(hex), b = p(targetHex);
+  const c = a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  return "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+
+function stagePalette(kind, stage) {
+  const base = BASE_PAL[kind] || BASE_PAL.dog;
+  const spc = STAGE_SPEC[stage] || STAGE_SPEC.grown;
+  if (!spc.pastel) return base;
+  const earMix = kind === "panda" ? 0.52 : spc.pastel;
+  return {
+    ...base,
+    body: mixHex(base.body, "#fff6eb", spc.pastel),
+    sh: mixHex(base.sh, "#e8d5c4", spc.pastel * 0.85),
+    ear: mixHex(base.ear, kind === "panda" ? "#bfa8b0" : "#fff2e6", earMix),
+  };
+}
+
+export function getDirtProfile(hygiene) {
+  const h = hygiene ?? 100;
+  if (h >= 75) return { count: 0, alpha: 0 };
+  if (h >= 50) return { count: 2, alpha: 0.34 };
+  if (h >= 25) return { count: 4, alpha: 0.56 };
+  return { count: DIRT_SPOTS.length, alpha: 0.76 };
+}
 
 export function createPetStage(container, initial, onInteract) {
   const cv = document.createElement("canvas");
@@ -32,7 +60,7 @@ export function createPetStage(container, initial, onInteract) {
   let lookX = 0, lookY = 0, tx = 0, ty = 0, blink = 0, nextBlink = 2.5;
   let anim = { kind: null, until: 0, start: 0 };
   let rub = 0, rubbing = false, lastPt = null, rubCd = 0;
-  let posX = 0, targetX = 0, nextWalk = 3.5;
+  let posX = 0, targetX = 0, nextWalk = 3.2, walkPhase = 0;
   let bubble = { text: "", until: 0 };
   let game = null, bath = null, ball = null;
   const parts = [];
@@ -113,16 +141,14 @@ export function createPetStage(container, initial, onInteract) {
       return;
     }
     if (bath) {
-      const soapPos = { x: 42, y: H - 36 }, showerHook = { x: W - 42, y: 66 };
-      if (Math.hypot(p.x - showerHook.x, p.y - showerHook.y) < 34) {
+      const soapPos = { x: 42, y: H - 36 }, showerHook = { x: W - 44, y: 68 };
+      if (Math.hypot(p.x - showerHook.x, p.y - showerHook.y) < 36) {
         bath.tool = "shower"; bath.draggingTool = "shower"; bath.spraying = true; bath.ptr = p; return;
       }
       if (Math.hypot(p.x - soapPos.x, p.y - soapPos.y) < 34) {
         bath.tool = "soap"; bath.draggingTool = "soap"; bath.spraying = false; bath.ptr = p; return;
       }
-      bath.ptr = p;
-      bath.draggingTool = bath.tool;
-      bath.spraying = bath.tool === "shower";
+      bath.ptr = p; bath.draggingTool = bath.tool; bath.spraying = bath.tool === "shower";
       return;
     }
     if (Math.hypot(p.x - (W / 2 + posX), p.y - H * 0.54) < 88) {
@@ -140,43 +166,26 @@ export function createPetStage(container, initial, onInteract) {
 
   function trigger(kind) {
     const now = performance.now();
-    const dur = { poke: 520, pet: 1400, eat: 1800, play: 1700, bath: 1600, levelup: 2300 }[kind] || 1200;
+    const dur = { poke: 520, pet: 1400, eat: 2200, play: 1700, bath: 1600, levelup: 2500 }[kind] || 1200;
     anim = { kind, start: now, until: now + dur };
-    if (kind === "eat") spawn("🍪", W / 2 + posX, H * 0.56, 7, 60);
+    if (kind === "eat") spawn(st.stage === "baby" ? "🍼" : "🍪", W / 2 + posX, H * 0.56, 7, 60);
     if (kind === "bath") spawn("🫧", W / 2, H * 0.5, 14, 120);
     if (kind === "pet") spawn("💗", W / 2 + posX, H * 0.38, 8, 70);
-    if (kind === "levelup") spawn("⭐", W / 2 + posX, H * 0.4, 14, 130);
+    if (kind === "levelup") spawn("⭐", W / 2 + posX, H * 0.4, 16, 130);
+    const eatLines = st.stage === "baby"
+      ? ["مَلچ‌مُلوچ… شیر گرمم! 🍼", "آخ جون شیشه‌شیر 🥹", "سیر شدم… خُرخُر ✨"]
+      : st.stage === "young"
+        ? ["چه خوشمزه‌ست! 😋", "بازم بده! 🍪", "انرژیم پر شد! ⚡"]
+        : ["به‌به نوش جانم! 🍖", "دستتون درد نکنه 💛", "چه ضیافتی بود ✨"];
     const lines = {
-      poke: ["هی! قلقلکم اومد 😆", "بپر بپر! ✨", "اینجام! 🐾"],
+      poke: st.stage === "baby" ? ["اوخ! قلقلکم اومد 🍼", "هی هی! ✨"] : ["بپر بپر! ✨", "اینجام! 🐾"],
       pet:  ["آخ جون نوازش 💖", "خُرخُر… عاشقتم 🥹", "بازم نازَم کن!"],
-      eat:  ["به‌به چه خوشمزه‌ست! 😋", "نوش جانم! 🍖", "انرژیم برگشت ✨"],
+      eat:  eatLines,
       play: ["بگیرمش! ⚽", "ایول چه بازی‌ای! 💛"],
       bath: ["آخیش تمیز و خوشبو شدم! 🫧", "برق افتادم ✨"],
       levelup: ["بزرگ‌تر شدم! 🎉⭐"],
     };
     if (lines[kind] && !st.sleeping) say(lines[kind][Math.floor(Math.random() * lines[kind].length)]);
-  }
-
-  function drawShowerHead(x, y, spraying) {
-    c.save();
-    c.translate(x, y);
-    c.rotate(-0.45);
-    // دسته‌ی فلزی سه‌بعدی (متصل مستقیم به شیلنگ)
-    const hg = c.createLinearGradient(-5, 0, 5, 0);
-    hg.addColorStop(0, "#64748b"); hg.addColorStop(0.5, "#f1f5f9"); hg.addColorStop(1, "#475569");
-    c.fillStyle = hg;
-    c.beginPath(); c.roundRect(-4.5, 0, 9, 28, 4); c.fill();
-    // گردن و سرِ دوش
-    const cg = c.createRadialGradient(-4, -8, 2, 0, -6, 18);
-    cg.addColorStop(0, "#ffffff"); cg.addColorStop(0.55, "#cbd5e1"); cg.addColorStop(1, "#475569");
-    c.fillStyle = cg;
-    c.beginPath(); c.ellipse(0, -6, 16, 10, 0, 0, 6.283); c.fill();
-    // صفحه‌ی خروجی آب + سوراخ‌ها
-    c.fillStyle = spraying ? "#7dd3fc" : "#334155";
-    c.beginPath(); c.ellipse(-2, -1, 12, 5.5, 0, 0, 6.283); c.fill();
-    c.fillStyle = spraying ? "#e0f2fe" : "#94a3b8";
-    for (let i = -2; i <= 2; i++) { c.beginPath(); c.arc(-2 + i * 4.2, -1, 1.1, 0, 6.283); c.fill(); }
-    c.restore();
   }
 
   const sphere = (x, y, rx, ry, hi, base, sh) => {
@@ -186,6 +195,66 @@ export function createPetStage(container, initial, onInteract) {
     c.fillStyle = g; c.beginPath(); c.arc(0, 0, rx, 0, 6.283); c.fill();
     c.restore();
   };
+
+  function drawShower(pos, hook, spraying, baseY) {
+    c.save();
+    c.fillStyle = "#334155";
+    c.beginPath(); c.roundRect(hook.x - 13, hook.y - 17, 26, 34, 9); c.fill();
+    c.strokeStyle = spraying ? "#38bdf8" : "rgba(255,255,255,.32)"; c.lineWidth = 2; c.stroke();
+    c.fillStyle = "#94a3b8";
+    c.beginPath(); c.arc(hook.x, hook.y - 5, 4, 0, 6.283); c.fill();
+
+    const ang = spraying ? -0.45 : -0.15;
+    const handleEnd = { x: pos.x + Math.cos(ang + 1.57) * 26, y: pos.y + Math.sin(ang + 1.57) * 26 };
+
+    c.strokeStyle = "#cbd5e1"; c.lineWidth = 4.5; c.lineCap = "round";
+    c.beginPath();
+    c.moveTo(W - 10, baseY + 12);
+    c.bezierCurveTo(W - 4, H * 0.58, handleEnd.x + 24, handleEnd.y + 38, handleEnd.x, handleEnd.y);
+    c.stroke();
+    c.strokeStyle = "rgba(15,23,42,.35)"; c.lineWidth = 1.5; c.setLineDash([3, 4]); c.stroke(); c.setLineDash([]);
+
+    c.translate(pos.x, pos.y);
+    c.rotate(ang);
+    const hg = c.createLinearGradient(-5, 0, 5, 0);
+    hg.addColorStop(0, "#64748b"); hg.addColorStop(0.5, "#f1f5f9"); hg.addColorStop(1, "#475569");
+    c.fillStyle = hg;
+    c.beginPath(); c.roundRect(-4.5, 2, 9, 25, 4); c.fill();
+
+    const headG = c.createLinearGradient(-16, -10, 16, 4);
+    headG.addColorStop(0, "#94a3b8"); headG.addColorStop(0.45, "#ffffff"); headG.addColorStop(1, "#475569");
+    c.fillStyle = headG;
+    c.beginPath();
+    c.moveTo(-6, 3); c.quadraticCurveTo(-18, 0, -18, -8); c.lineTo(18, -8); c.quadraticCurveTo(18, 0, 6, 3); c.closePath();
+    c.fill();
+
+    c.fillStyle = "#1e293b";
+    c.beginPath(); c.ellipse(0, -8, 17, 4.2, 0, 0, 6.283); c.fill();
+    c.fillStyle = spraying ? "#7dd3fc" : "#94a3b8";
+    for (let i = -2; i <= 2; i++) {
+      c.beginPath(); c.arc(i * 5.5, -8, 1.3, 0, 6.283); c.fill();
+    }
+    c.restore();
+    return { x: pos.x + Math.sin(ang) * 10, y: pos.y + Math.cos(ang) * 8 };
+  }
+
+  function drawBabyBottle(cx, headY, sc, t) {
+    c.save();
+    c.translate(cx - 24 * sc, headY + 18 * sc);
+    const suck = Math.sin(t * 14) * 0.08;
+    c.rotate(-0.62 + suck);
+    c.fillStyle = "rgba(255,255,255,.3)";
+    c.beginPath(); c.roundRect(-10 * sc, -26 * sc, 20 * sc, 32 * sc, 7 * sc); c.fill();
+    c.fillStyle = "#fffaf0";
+    c.beginPath(); c.roundRect(-8.5 * sc, -14 * sc, 17 * sc, 19 * sc, 5 * sc); c.fill();
+    c.strokeStyle = "rgba(148,163,184,.6)"; c.lineWidth = 1;
+    for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(-5 * sc, (-18 + i * 7) * sc); c.lineTo(1 * sc, (-18 + i * 7) * sc); c.stroke(); }
+    c.fillStyle = "#ff8fa3";
+    c.beginPath(); c.roundRect(-11 * sc, -31 * sc, 22 * sc, 7 * sc, 3 * sc); c.fill();
+    c.fillStyle = "#fde68a";
+    c.beginPath(); c.ellipse(0, -35 * sc, 5.5 * sc, 6 * sc, 0, 0, 6.283); c.fill();
+    c.restore();
+  }
 
   function drawRoom(t) {
     const worn = st.worn || [], rKey = worn.find((w) => w.startsWith("room_")) || "room_cozy";
@@ -346,6 +415,8 @@ export function createPetStage(container, initial, onInteract) {
     raf = requestAnimationFrame(frame);
     if (document.hidden || !W || !H) return;
     const t = now / 1000;
+    const stage = st.stage || "baby";
+    const spc = STAGE_SPEC[stage] || STAGE_SPEC.grown;
 
     if (ball) {
       tx = Math.max(-1, Math.min(1, (ball.x - (W / 2 + posX)) / (W * 0.35)));
@@ -353,17 +424,30 @@ export function createPetStage(container, initial, onInteract) {
     }
     lookX += (tx - lookX) * 0.12; lookY += (ty - lookY) * 0.12;
 
-    if (t > nextBlink) { blink = 1; nextBlink = t + 2.4 + Math.random() * 3.2; }
-    if (blink > 0) blink = Math.max(0, blink - 0.14);
+    if (!st.sleeping) {
+      if (t > nextBlink) { blink = 1; nextBlink = t + 2.4 + Math.random() * 3.2; }
+      if (blink > 0) blink = Math.max(0, blink - 0.15);
+    } else { blink = 0; }
 
-    let walkBob = 0;
+    let walkBob = 0, waddle = 0, stepSwing = 0;
     if (!st.sleeping && !bath && !game) {
-      if (t > nextWalk) { targetX = (Math.random() - 0.5) * Math.min(86, W * 0.24); nextWalk = t + 4.5 + Math.random() * 4; }
+      if (t > nextWalk) {
+        const range = Math.min(spc.roam, W * 0.26);
+        targetX = (Math.random() - 0.5) * range * 2;
+        nextWalk = t + (stage === "baby" ? 5.5 : stage === "young" ? 3.0 : 4.5) + Math.random() * 3.5;
+      }
       const dx = targetX - posX;
-      if (Math.abs(dx) > 1.5) { posX += dx * 0.016; walkBob = Math.abs(Math.sin(t * 7.5)) * 3.5; }
+      if (Math.abs(dx) > 1.8) {
+        const spd = stage === "baby" ? 0.011 : stage === "young" ? 0.025 : 0.018;
+        posX += dx * spd;
+        walkPhase += stage === "baby" ? 0.12 : stage === "young" ? 0.22 : 0.16;
+        if (stage === "baby") { walkBob = Math.abs(Math.sin(walkPhase)) * 2.4; waddle = Math.sin(walkPhase) * 0.11; }
+        else if (stage === "young") { walkBob = Math.abs(Math.sin(walkPhase)) * 8.5; waddle = Math.sin(walkPhase) * 0.05; }
+        else { walkBob = Math.abs(Math.sin(walkPhase)) * 3.2; stepSwing = Math.sin(walkPhase) * 5; }
+      }
     } else { posX *= 0.9; }
 
-    const pal = PAL[st.kind] || PAL.dog, worn = st.worn || [];
+    const pal = stagePalette(st.kind, stage), worn = st.worn || [];
     const activeAnim = now < anim.until ? anim.kind : null;
     const ap = activeAnim ? (now - anim.start) / (anim.until - anim.start) : 0;
 
@@ -371,7 +455,7 @@ export function createPetStage(container, initial, onInteract) {
 
     const breathe = Math.sin(t * (st.sleeping ? 1.5 : 2.8));
     let jumpY = -walkBob, sqX = st.sleeping ? 1.07 : 1, sqY = st.sleeping ? 0.91 : 1;
-    let tilt = st.sleeping ? 0.14 : (Math.sin(t * 1.3) * 0.03 + lookX * 0.06);
+    let tilt = st.sleeping ? 0.14 : (waddle + Math.sin(t * 1.3) * 0.03 + lookX * 0.06);
     if (activeAnim === "poke" || activeAnim === "play") {
       const bounce = Math.abs(Math.sin(ap * Math.PI * (activeAnim === "play" ? 2 : 1)));
       jumpY = -bounce * (activeAnim === "play" ? 30 : 18); sqY = 1 + bounce * 0.11; sqX = 1 - bounce * 0.07;
@@ -379,7 +463,7 @@ export function createPetStage(container, initial, onInteract) {
       sqX = 1.05 + Math.sin(t * 12) * 0.02; sqY = 0.95; tilt = Math.sin(t * 7) * 0.08;
     } else if (activeAnim === "bath") { tilt = Math.sin(t * 20) * 0.12; }
 
-    const sc = (SCALE_BY_STAGE[st.stage] || 1) * Math.min(W / 320, H / 250, 1.15);
+    const sc = spc.sc * Math.min(W / 320, H / 250, 1.15);
     const cx = W / 2 + posX, baseY = H * 0.78;
 
     if (st.sleeping) {
@@ -387,10 +471,10 @@ export function createPetStage(container, initial, onInteract) {
       cg.addColorStop(0, "rgba(56,189,248,.28)"); cg.addColorStop(1, "transparent");
       c.fillStyle = cg; c.beginPath(); c.arc(cx, baseY - 45 * sc, 92 * sc, 0, 6.283); c.fill();
       sphere(cx, baseY + 2 * sc, 64 * sc, 18 * sc, "#8fa8ff", "#4a5d9e", "#26315e");
-    } else if (st.stage === "legend") {
-      const ag = c.createRadialGradient(cx, baseY - 58 * sc, 10, cx, baseY - 58 * sc, 95 * sc);
-      ag.addColorStop(0, "rgba(255,215,106,.26)"); ag.addColorStop(1, "transparent");
-      c.fillStyle = ag; c.beginPath(); c.arc(cx, baseY - 58 * sc, 95 * sc, 0, 6.283); c.fill();
+    } else if (stage === "legend") {
+      const ag = c.createRadialGradient(cx, baseY - 58 * sc, 10, cx, baseY - 58 * sc, 98 * sc);
+      ag.addColorStop(0, "rgba(255,215,106,.28)"); ag.addColorStop(1, "transparent");
+      c.fillStyle = ag; c.beginPath(); c.arc(cx, baseY - 58 * sc, 98 * sc, 0, 6.283); c.fill();
     }
 
     if (bath) {
@@ -399,7 +483,7 @@ export function createPetStage(container, initial, onInteract) {
     } else if (!st.sleeping) {
       const shScale = Math.max(0.55, 1 + jumpY / 90);
       c.fillStyle = "rgba(0,0,0,.35)";
-      c.beginPath(); c.ellipse(cx, baseY + 8 * sc, 48 * sc * shScale, 12 * sc * shScale, 0, 0, 6.283); c.fill();
+      c.beginPath(); c.ellipse(cx, baseY + 8 * sc, 46 * sc * shScale, 11 * sc * shScale, 0, 0, 6.283); c.fill();
     }
 
     c.save(); c.translate(cx, baseY + jumpY); c.scale(sc * sqX, sc * sqY);
@@ -407,87 +491,118 @@ export function createPetStage(container, initial, onInteract) {
     const wagSpeed = (activeAnim === "pet" || ball || st.mood === "ecstatic" || st.mood === "happy") ? 9.5 : (st.mood === "hungry" || st.mood === "sad" ? 1.5 : 4.2);
     const wag = st.sleeping ? 0.08 : Math.sin(t * wagSpeed) * 0.35;
     if (st.kind !== "bird") {
-      c.save(); c.translate(34, -22); c.rotate(wag);
-      if (st.kind === "rabbit" || st.kind === "panda") sphere(8, 0, 11, 11, "#fff", pal.body, pal.sh);
-      else {
-        c.strokeStyle = pal.body; c.lineWidth = st.kind === "fox" ? 16 : 11; c.lineCap = "round";
-        c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(22, -14, 28, -32); c.stroke();
-        if (st.kind === "fox") { c.strokeStyle = "#fff"; c.lineWidth = 11; c.beginPath(); c.moveTo(22, -24); c.lineTo(28, -32); c.stroke(); }
+      c.save(); c.translate(spc.bodyRx - 4, -20); c.rotate(wag);
+      if (st.kind === "rabbit" || st.kind === "panda") {
+        sphere(7 * spc.tailLen, 0, 10 * spc.tailLen + 2, 10 * spc.tailLen + 2, "#fff", pal.body, pal.sh);
+      } else {
+        const tl = spc.tailLen;
+        c.strokeStyle = pal.body; c.lineWidth = (st.kind === "fox" ? 16 : 11) * (0.65 + 0.35 * tl); c.lineCap = "round";
+        c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(22 * tl, -14 * tl, 28 * tl, -32 * tl); c.stroke();
+        if (st.kind === "fox" && stage !== "baby") {
+          c.strokeStyle = "#fff"; c.lineWidth = 11 * (0.7 + 0.3 * tl);
+          c.beginPath(); c.moveTo(22 * tl, -24 * tl); c.lineTo(28 * tl, -32 * tl); c.stroke();
+        }
       }
       c.restore();
     }
 
-    if (worn.includes("cape")) drawAccessories("neck", ["cape"], 42);
+    if (worn.includes("cape")) drawAccessories("neck", ["cape"], spc.headR);
 
-    const by = -34 - breathe * 1.8;
-    sphere(0, by, 40 + breathe * 1.2, 36 - breathe * 0.8, pal.hi, pal.body, pal.sh);
-    sphere(0, by + 6, 25, 22, "#ffffff", pal.belly, pal.hi);
+    const by = -spc.bodyRy + 2 - breathe * 1.6;
+    sphere(0, by, spc.bodyRx + breathe * 1.1, spc.bodyRy - breathe * 0.7, pal.hi, pal.body, pal.sh);
+    sphere(0, by + 5, spc.bodyRx * 0.62, spc.bodyRy * 0.62, "#ffffff", pal.belly, pal.hi);
+    if (st.kind === "dog" && (stage === "grown" || stage === "legend")) {
+      sphere(0, by - 10, 14, 10, "#ffffff", pal.belly, pal.hi);
+    }
 
     if (st.kind === "bird") {
       const flap = (activeAnim === "play" || activeAnim === "poke" || ball) ? Math.sin(t * 22) * 0.5 : Math.sin(t * 3) * 0.1;
-      for (const s of [-1, 1]) { c.save(); c.translate(s * 36, by - 4); c.rotate(s * (0.25 + flap)); sphere(s * 8, 8, 12, 22, pal.hi, pal.ear, pal.sh); c.restore(); }
+      const ws = stage === "baby" ? 0.65 : stage === "young" ? 0.85 : 1.08;
+      for (const s of [-1, 1]) {
+        c.save(); c.translate(s * (spc.bodyRx - 2), by - 3); c.rotate(s * (0.25 + flap));
+        sphere(s * 7 * ws, 7 * ws, 11 * ws, 21 * ws, pal.hi, pal.ear, pal.sh);
+        c.restore();
+      }
     }
 
-    const pawCol = st.kind === "panda" ? "#262830" : pal.body, pawSh = st.kind === "panda" ? "#111216" : pal.sh;
-    sphere(-22, -4, 13, 10, pal.hi, pawCol, pawSh);
-    sphere(22, -4, 13, 10, pal.hi, pawCol, pawSh);
+    const pawCol = st.kind === "panda" ? (stage === "baby" ? pal.ear : "#262830") : pal.body;
+    const pawSh = st.kind === "panda" ? (stage === "baby" ? "#7a6670" : "#111216") : pal.sh;
+    sphere(-20, -4 + stepSwing * 0.4, spc.paw, spc.paw * 0.78, pal.hi, pawCol, pawSh);
+    sphere(20, -4 - stepSwing * 0.4, spc.paw, spc.paw * 0.78, pal.hi, pawCol, pawSh);
+
+    const bottleHold = activeAnim === "eat" && stage === "baby";
     const armWave = activeAnim === "pet" || activeAnim === "play" || ball ? Math.sin(t * 14) * 6 : 0;
-    sphere(-29, by + 4 - armWave, 10, 14, pal.hi, pawCol, pawSh);
-    sphere(29, by + 4 + armWave, 10, 14, pal.hi, pawCol, pawSh);
+    sphere(-spc.bodyRx + 8, bottleHold ? by - 12 : by + 4 - armWave, spc.paw * 0.8, spc.paw * 1.15, pal.hi, pawCol, pawSh);
+    sphere(spc.bodyRx - 8, bottleHold ? by - 10 : by + 4 + armWave, spc.paw * 0.8, spc.paw * 1.15, pal.hi, pawCol, pawSh);
 
-    if (worn.includes("scarf")) drawAccessories("neck", ["scarf"], 42);
+    if (worn.includes("scarf")) drawAccessories("neck", ["scarf"], spc.headR);
 
-    const headR = st.stage === "baby" ? 44 : 41;
-    c.save(); c.translate(0, -76 - breathe * 2.5); c.rotate(tilt);
-    c.fillStyle = "rgba(0,0,0,.14)"; c.beginPath(); c.ellipse(0, headR - 4, 30, 8, 0, 0, 6.283); c.fill();
+    const headR = spc.headR;
+    c.save(); c.translate(0, spc.headY - breathe * 2.3); c.rotate(tilt);
+    c.fillStyle = "rgba(0,0,0,.14)"; c.beginPath(); c.ellipse(0, headR - 4, 28, 7, 0, 0, 6.283); c.fill();
 
     const earTwitch = Math.sin(t * 3.1) > 0.96 ? 0.16 : 0;
+    const es = spc.earSc;
     if (st.kind === "rabbit") {
       for (const s of [-1, 1]) {
-        c.save(); c.translate(s * 18, -headR + 8); c.rotate(s * (0.14 + earTwitch));
-        sphere(0, -24, 11, 28, pal.hi, pal.body, pal.sh); sphere(0, -23, 6, 20, "#ffe4ec", pal.ear, "#e39eb0"); c.restore();
+        const droop = stage === "baby" ? 0.42 : 0.14;
+        c.save(); c.translate(s * 17, -headR + 8); c.rotate(s * (droop + earTwitch));
+        sphere(0, -24 * es, 11 * es, 28 * es, pal.hi, pal.body, pal.sh);
+        sphere(0, -23 * es, 6 * es, 20 * es, "#ffe4ec", pal.ear, "#e39eb0");
+        c.restore();
       }
     } else if (st.kind === "cat" || st.kind === "fox") {
-      const eh = st.kind === "fox" ? 34 : 26;
+      const eh = (st.kind === "fox" ? 34 : 26) * es;
       for (const s of [-1, 1]) {
-        c.save(); c.translate(s * 24, -headR + 12); c.rotate(s * (0.22 + earTwitch));
-        c.fillStyle = pal.body; c.beginPath(); c.moveTo(-14, 10); c.lineTo(0, -eh); c.lineTo(14, 10); c.closePath(); c.fill();
+        c.save(); c.translate(s * 23, -headR + 12); c.rotate(s * (0.22 + earTwitch));
+        c.fillStyle = pal.body; c.beginPath(); c.moveTo(-13 * es, 10); c.lineTo(0, -eh); c.lineTo(13 * es, 10); c.closePath(); c.fill();
         c.fillStyle = st.kind === "fox" ? pal.ear : "#ffb8c6";
-        c.beginPath(); c.moveTo(-8, 6); c.lineTo(0, -eh + 8); c.lineTo(8, 6); c.closePath(); c.fill(); c.restore();
+        c.beginPath(); c.moveTo(-7.5 * es, 6); c.lineTo(0, -eh + 8); c.lineTo(7.5 * es, 6); c.closePath(); c.fill();
+        c.restore();
       }
     } else if (st.kind === "panda") {
-      sphere(-28, -headR + 10, 14, 14, "#434752", pal.ear, "#111");
-      sphere(28, -headR + 10, 14, 14, "#434752", pal.ear, "#111");
-    } else if (st.kind === "bird") {
-      sphere(0, -headR - 4, 8, 12, pal.hi, pal.ear, pal.sh); sphere(7, -headR - 1, 6, 10, pal.hi, pal.ear, pal.sh);
+      sphere(-27, -headR + 10, 14 * es, 14 * es, "#5b5f6e", pal.ear, "#181a20");
+      sphere(27, -headR + 10, 14 * es, 14 * es, "#5b5f6e", pal.ear, "#181a20");
+    } else if (st.kind === "bird" && stage !== "baby") {
+      sphere(0, -headR - 4 * es, 8 * es, 12 * es, pal.hi, pal.ear, pal.sh);
+      sphere(7, -headR - 1 * es, 6 * es, 10 * es, pal.hi, pal.ear, pal.sh);
     }
 
     sphere(0, 0, headR, headR * 0.92, pal.hi, pal.body, pal.sh);
 
-    // گوش‌های آویزان و سه‌بعدی سگ (جلوی لبه‌ی سر)
+    if (st.kind === "cat" && stage !== "baby") {
+      c.strokeStyle = pal.sh; c.lineWidth = stage === "young" ? 2 : 2.8; c.lineCap = "round"; c.globalAlpha = stage === "young" ? 0.45 : 0.72;
+      for (const ox of [-7, 0, 7]) { c.beginPath(); c.moveTo(ox, -headR + 6); c.lineTo(ox, -headR + 16); c.stroke(); }
+      c.globalAlpha = 1;
+    }
+
     if (st.kind === "dog") {
       const earBounce = Math.abs(jumpY) * 0.012 + earTwitch;
       for (const s of [-1, 1]) {
         c.save(); c.translate(s * (headR - 4), -12); c.rotate(s * (-0.18 - earBounce));
-        sphere(s * 5, 18, 13, 25, pal.body, pal.ear, "#5c3012"); c.restore();
+        sphere(s * 5, 18 * es, 13 * es, 24 * es, pal.body, pal.ear, "#5c3012");
+        c.restore();
       }
     }
 
     if (st.kind === "panda") {
-      c.fillStyle = "#23252b"; c.beginPath(); c.ellipse(-16, -2, 12, 10, -0.25, 0, 6.283); c.fill();
+      c.fillStyle = pal.ear;
+      c.beginPath(); c.ellipse(-16, -2, 12, 10, -0.25, 0, 6.283); c.fill();
       c.beginPath(); c.ellipse(16, -2, 12, 10, 0.25, 0, 6.283); c.fill();
     } else if (st.kind === "fox") {
-      c.fillStyle = pal.belly; c.beginPath(); c.ellipse(-18, 14, 18, 12, -0.2, 0, 6.283); c.fill();
+      c.fillStyle = pal.belly;
+      c.beginPath(); c.ellipse(-18, 14, 18, 12, -0.2, 0, 6.283); c.fill();
       c.beginPath(); c.ellipse(18, 14, 18, 12, 0.2, 0, 6.283); c.fill();
     }
 
-    c.fillStyle = pal.cheek; c.globalAlpha = (activeAnim === "pet" || (!bath && rubbing)) ? 0.55 : 0.28;
+    c.fillStyle = pal.cheek; c.globalAlpha = (activeAnim === "pet" || (!bath && rubbing) || stage === "baby") ? 0.52 : 0.28;
     c.beginPath(); c.ellipse(-24, 10, 9, 5.5, 0, 0, 6.283); c.fill();
     c.beginPath(); c.ellipse(24, 10, 9, 5.5, 0, 0, 6.283); c.fill();
     c.globalAlpha = 1;
 
-    const happyEyes = !st.sleeping && (activeAnim === "pet" || activeAnim === "eat" || (!bath && rubbing));
-    const closedEyes = st.sleeping || blink > 0.65;
+    const happyEyes = activeAnim === "pet" || activeAnim === "eat" || (!bath && rubbing);
+    const closedEyes = st.sleeping || blink > 0.55;
+    const eyeR = stage === "baby" ? 8.6 : 7.6;
     for (const s of [-1, 1]) {
       const ex = s * 15, ey = -3;
       if (closedEyes) {
@@ -497,9 +612,12 @@ export function createPetStage(container, initial, onInteract) {
         c.strokeStyle = "#231a16"; c.lineWidth = 2.8; c.lineCap = "round";
         c.beginPath(); c.arc(ex, ey + 4, 7, 1.15 * Math.PI, 1.85 * Math.PI); c.stroke();
       } else {
-        c.fillStyle = "#1c1512"; c.beginPath(); c.arc(ex + lookX * 3.4, ey + lookY * 2.6, 7.6, 0, 6.283); c.fill();
-        c.fillStyle = "#fff"; c.beginPath(); c.arc(ex + lookX * 3.4 - 2.6, ey + lookY * 2.6 - 2.6, 2.7, 0, 6.283); c.fill();
-        c.beginPath(); c.arc(ex + lookX * 3.4 + 2.2, ey + lookY * 2.6 + 2.2, 1.2, 0, 6.283); c.fill();
+        c.fillStyle = "#1c1512"; c.beginPath(); c.arc(ex + lookX * 3.4, ey + lookY * 2.6, eyeR, 0, 6.283); c.fill();
+        c.fillStyle = "#fff"; c.beginPath(); c.arc(ex + lookX * 3.4 - 2.6, ey + lookY * 2.6 - 2.6, stage === "baby" ? 3.2 : 2.7, 0, 6.283); c.fill();
+        c.beginPath(); c.arc(ex + lookX * 3.4 + 2.3, ey + lookY * 2.6 + 2.2, 1.3, 0, 6.283); c.fill();
+        if (st.mood === "ecstatic" || stage === "legend") {
+          c.fillStyle = "#ffe89e"; c.beginPath(); c.arc(ex + lookX * 3.4 + 2.6, ey + lookY * 2.6 - 2.6, 1.5, 0, 6.283); c.fill();
+        }
         if (st.energy < 25) { c.fillStyle = pal.body; c.fillRect(ex - 9, ey - 10, 18, 6); }
       }
     }
@@ -511,13 +629,19 @@ export function createPetStage(container, initial, onInteract) {
       c.fillStyle = pal.nose; c.beginPath(); c.ellipse(0, 7, 5, 3.6, 0, 0, 6.283); c.fill();
       c.strokeStyle = "#3a251c"; c.lineWidth = 2; c.lineCap = "round";
       if (activeAnim === "eat") {
-        const chew = Math.abs(Math.sin(t * 16)) * 5;
-        c.fillStyle = "#e06d7a"; c.beginPath(); c.ellipse(0, 15, 5, 2.5 + chew, 0, 0, 6.283); c.fill();
+        const chew = Math.abs(Math.sin(t * 16)) * 4.5;
+        c.fillStyle = "#e06d7a"; c.beginPath(); c.ellipse(0, 14, 4.5, 2.2 + chew, 0, 0, 6.283); c.fill();
       } else if (st.mood === "hungry" || st.mood === "sad") {
         c.beginPath(); c.arc(0, 18, 5, 1.15 * Math.PI, 1.85 * Math.PI); c.stroke();
       } else {
         c.beginPath(); c.arc(-4, 12, 4, 0.1 * Math.PI, 0.9 * Math.PI); c.stroke();
         c.beginPath(); c.arc(4, 12, 4, 0.1 * Math.PI, 0.9 * Math.PI); c.stroke();
+      }
+      if (st.kind === "cat" && (stage === "grown" || stage === "legend")) {
+        c.strokeStyle = "rgba(60,40,30,.5)"; c.lineWidth = 1.4;
+        for (const s of [-1, 1]) {
+          c.beginPath(); c.moveTo(s * 16, 10); c.lineTo(s * 34, 7); c.moveTo(s * 16, 14); c.lineTo(s * 34, 15); c.stroke();
+        }
       }
     }
 
@@ -525,11 +649,10 @@ export function createPetStage(container, initial, onInteract) {
     c.restore();
 
     if (!bath) {
-      const cnt = dirtCountFor(st.hygiene);
-      if (cnt > 0) {
-        const al = st.hygiene < 25 ? 0.68 : st.hygiene < 50 ? 0.48 : 0.28;
-        c.fillStyle = `rgba(92, 62, 36, ${al})`;
-        for (let i = 0; i < cnt; i++) {
+      const dp = getDirtProfile(st.hygiene);
+      if (dp.count > 0) {
+        c.fillStyle = `rgba(92, 62, 36, ${dp.alpha})`;
+        for (let i = 0; i < dp.count; i++) {
           const sp = DIRT_SPOTS[i];
           c.beginPath(); c.ellipse(sp.x, sp.y, sp.r, sp.r * 0.72, i, 0, 6.283); c.fill();
         }
@@ -538,23 +661,26 @@ export function createPetStage(container, initial, onInteract) {
     c.restore();
 
     if (activeAnim === "eat") {
-      const bx = cx - 40 * sc, by2 = baseY + 6 * sc;
-      c.fillStyle = "#e05a47";
-      c.beginPath(); c.moveTo(bx - 16, by2); c.lineTo(bx - 12, by2 - 11); c.lineTo(bx + 12, by2 - 11); c.lineTo(bx + 16, by2); c.closePath(); c.fill();
-      c.fillStyle = "#f4b942"; c.beginPath(); c.ellipse(bx, by2 - 11, 12, 4, 0, 0, 6.283); c.fill();
+      if (stage === "baby") {
+        drawBabyBottle(cx, baseY + spc.headY * sc, sc, t);
+      } else {
+        const bx = cx - 40 * sc, by2 = baseY + 6 * sc;
+        c.fillStyle = stage === "young" ? "#f59e0b" : "#e05a47";
+        c.beginPath(); c.moveTo(bx - 16, by2); c.lineTo(bx - 12, by2 - 11); c.lineTo(bx + 12, by2 - 11); c.lineTo(bx + 16, by2); c.closePath(); c.fill();
+        c.fillStyle = "#fde68a"; c.beginPath(); c.ellipse(bx, by2 - 11, 12, 4, 0, 0, 6.283); c.fill();
+      }
     }
 
     if (bath) {
       const dt = 0.016;
-      const soapPos = { x: 42, y: H - 36 }, showerHook = { x: W - 42, y: 66 };
+      const soapPos = { x: 42, y: H - 36 }, showerHook = { x: W - 44, y: 68 };
       const showerPos = (bath.tool === "shower" && bath.ptr && (bath.draggingTool === "shower" || bath.spraying)) ? bath.ptr : showerHook;
 
       for (const sp of bath.dirt) {
         if (sp.hp <= 0.05) continue;
-        c.fillStyle = `rgba(92, 62, 36, ${(sp.hp * 0.65).toFixed(2)})`;
+        c.fillStyle = `rgba(92, 62, 36, ${(sp.hp * 0.72).toFixed(2)})`;
         c.beginPath(); c.ellipse(W / 2 + sp.ox, H * 0.56 + sp.oy, sp.r, sp.r * 0.72, 0.4, 0, 6.283); c.fill();
       }
-
       for (const sd of bath.suds) {
         const rr = Math.max(2, sd.r * sd.hp);
         sphere(W / 2 + sd.ox, H * 0.56 + sd.oy, rr, rr * 0.9, "#ffffff", "#eef8ff", "#cfe9fa");
@@ -565,33 +691,29 @@ export function createPetStage(container, initial, onInteract) {
       c.beginPath(); c.moveTo(W / 2 - 76 * sc, baseY - 20 * sc); c.quadraticCurveTo(W / 2, baseY - 2 * sc, W / 2 + 76 * sc, baseY - 20 * sc);
       c.lineTo(W / 2 + 62 * sc, baseY + 22 * sc); c.quadraticCurveTo(W / 2, baseY + 34 * sc, W / 2 - 62 * sc, baseY + 22 * sc); c.closePath(); c.fill();
 
-      c.strokeStyle = "#94a3b8"; c.lineWidth = 4.5; c.lineCap = "round";
-     c.beginPath(); c.moveTo(W - 14, baseY + 4); c.quadraticCurveTo(W - 4, H * 0.54, showerPos.x + 12, showerPos.y + 24); c.stroke();
-      c.fillStyle = "#475569"; c.beginPath(); c.roundRect(showerHook.x - 14, showerHook.y - 16, 28, 32, 10); c.fill();
-      c.strokeStyle = bath.tool === "shower" ? "#38bdf8" : "rgba(255,255,255,.3)"; c.lineWidth = 2; c.stroke();
-
       c.fillStyle = "rgba(255,255,255,.16)"; c.beginPath(); c.ellipse(soapPos.x, soapPos.y + 8, 24, 10, 0, 0, 6.283); c.fill();
       c.strokeStyle = bath.tool === "soap" ? "#ff9eb5" : "rgba(255,255,255,.25)"; c.lineWidth = 2; c.stroke();
 
+      const nozzle = drawShower(showerPos, showerHook, bath.spraying && bath.tool === "shower", baseY);
+
       if (bath.spraying && bath.tool === "shower") {
-        const nozX = showerPos.x - 6, nozY = showerPos.y + 10;
-        for (let k = 0; k < 4; k++) {
-          bath.drops.push({ x: nozX + (Math.random() - 0.5) * 28, y: nozY + Math.random() * 10, vx: (Math.random() - 0.5) * 18, vy: 190 + Math.random() * 75, life: 0.65 });
+        for (let k = 0; k < 5; k++) {
+          bath.drops.push({ x: nozzle.x + (Math.random() - 0.5) * 26, y: nozzle.y + Math.random() * 8, vx: -28 + (Math.random() - 0.5) * 20, vy: 185 + Math.random() * 75, life: 0.65 });
         }
         for (let i = bath.suds.length - 1; i >= 0; i--) {
           const sd = bath.suds[i], sx = W / 2 + sd.ox, sy = H * 0.56 + sd.oy;
-          if (Math.abs(sx - nozX) < 30 && sy > nozY - 8 && sy < nozY + 145) {
-            sd.hp -= dt * 0.52;
+          if (Math.abs(sx - (nozzle.x - 10)) < 32 && sy > nozzle.y - 10 && sy < nozzle.y + 150) {
+            sd.hp -= dt * 0.5;
             if (sd.hp <= 0.12) { bath.suds.splice(i, 1); if (Math.random() < 0.35) spawn("✨", sx, sy, 1, 10); }
           }
         }
         for (const sp of bath.dirt) {
           const sx = W / 2 + sp.ox, sy = H * 0.56 + sp.oy;
-          if (sp.hp > 0 && Math.abs(sx - nozX) < 32 && sy > nozY - 8 && sy < nozY + 145) {
+          if (sp.hp > 0 && Math.abs(sx - (nozzle.x - 10)) < 34 && sy > nozzle.y - 10 && sy < nozzle.y + 150) {
             sp.hp = Math.max(0, sp.hp - dt * 0.45);
           }
         }
-        if (bath.soaped >= 14 && bath.suds.length === 0 && bath.dirt.every((d) => d.hp <= 0.08)) {
+        if (bath.soaped >= 12 && bath.suds.length === 0 && bath.dirt.every((d) => d.hp <= 0.08)) {
           const cb = bath.onDone; bath = null; trigger("bath"); spawn("✨", W / 2, H * 0.48, 14, 100); cb?.();
         }
       }
@@ -601,17 +723,16 @@ export function createPetStage(container, initial, onInteract) {
           const dr = bath.drops[i]; dr.x += dr.vx * dt; dr.y += dr.vy * dt; dr.life -= 0.04;
           if (dr.life <= 0) { bath.drops.splice(i, 1); continue; }
           c.fillStyle = `rgba(125,211,252,${dr.life.toFixed(2)})`;
-          c.beginPath(); c.ellipse(dr.x, dr.y, 2.2, 6, 0, 0, 6.283); c.fill();
+          c.beginPath(); c.ellipse(dr.x, dr.y, 2.2, 6, 0.14, 0, 6.283); c.fill();
         }
         c.font = "26px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
         const spDraw = (bath.tool === "soap" && bath.ptr && rubbing) ? bath.ptr : soapPos;
         c.fillText("🧼", spDraw.x, spDraw.y);
-        drawShowerHead(showerPos.x, showerPos.y, bath.spraying && bath.tool === "shower");
 
         c.fillStyle = "rgba(0,0,0,.64)"; c.beginPath(); c.roundRect(12, 12, W - 24, 32, 16); c.fill();
         c.fillStyle = "#fff"; c.font = "700 12px Vazirmatn,sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
-        const msg = bath.soaped < 14
-          ? `🧼 صابون رو روی بدنش بمال (${Math.min(100, Math.round((bath.soaped / 14) * 100))}٪)`
+        const msg = bath.soaped < 12
+          ? `🧼 صابون رو روی بدنش بمال (${Math.min(100, Math.round((bath.soaped / 12) * 100))}٪)`
           : bath.tool !== "shower"
             ? `🚿 حالا دوش رو از بالا بردار و کف‌ها رو بشور!`
             : `🚿 دوش رو روی کف‌ها نگه دار (کف باقی‌مانده: ${bath.suds.length})`;
@@ -640,7 +761,7 @@ export function createPetStage(container, initial, onInteract) {
       if (Math.random() < 0.025) spawn("💤", cx + 38, baseY - 105 * sc, 1, 14);
       if (Math.random() < 0.018) spawn("⚡", cx - 34, baseY - 75 * sc, 1, 18);
     }
-    if (!bath && st.hygiene < 35 && !st.sleeping && Math.random() < 0.025) spawn("💨", cx + (Math.random() - 0.5) * 60, baseY - 50 * sc, 1, 10);
+    if (!bath && st.hygiene < 25 && !st.sleeping && Math.random() < 0.03) spawn("💨", cx + (Math.random() - 0.5) * 60, baseY - 50 * sc, 1, 10);
 
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i]; p.x += p.vx * 0.016; p.y += p.vy * 0.016; p.life -= p.dec * 0.016;
@@ -677,25 +798,23 @@ export function createPetStage(container, initial, onInteract) {
   raf = requestAnimationFrame(frame);
   return {
     update(next) {
-      const woke = st.sleeping && next.sleeping === false;
+      const woke = st.sleeping && next && next.sleeping === false;
       st = { ...st, ...next };
-      if (woke) { blink = 0; nextBlink = performance.now() / 1000 + 3.0; }
+      if (woke) { blink = 0; nextBlink = performance.now() / 1000 + 2.5; }
     },
     trigger, say,
     startGame(onDone) { bath = null; ball = null; game = { end: performance.now() + 15000, score: 0, stars: [], onDone }; },
     startBath(onDone) {
       game = null; ball = null;
-      const sc0 = (SCALE_BY_STAGE[st.stage] || 1) * Math.min(W / 320, H / 250, 1.15);
+      const spc = STAGE_SPEC[st.stage] || STAGE_SPEC.grown;
+      const sc0 = spc.sc * Math.min(W / 320, H / 250, 1.15);
+      const dp = getDirtProfile(st.hygiene);
       bath = {
-        tool: "soap",
-        draggingTool: null,
-        spraying: false,
-        soaped: 0,
-        suds: [],
-        dirt: DIRT_SPOTS.slice(0, dirtCountFor(st.hygiene)).map((sp) => ({ ox: sp.x * sc0, oy: (sp.y + 42) * sc0, r: sp.r * sc0, hp: 1 })),
-        drops: [],
-        ptr: null,
-        onDone,
+        tool: "soap", draggingTool: null, spraying: false, soaped: 0, suds: [],
+        dirt: DIRT_SPOTS.slice(0, dp.count).map((sp) => ({
+          ox: sp.x * sc0, oy: (sp.y + 42) * sc0, r: sp.r * sc0, hp: dp.alpha / 0.76,
+        })),
+        drops: [], ptr: null, onDone,
       };
     },
     startBall(onDone) { game = null; bath = null; ball = { x: W * 0.25, y: 54, vx: 210, vy: -120, r: 16, rot: 0, bounces: 0, end: performance.now() + 10000, onDone }; },

@@ -1802,6 +1802,14 @@ export const STR = {
     know_ans_me: "جواب واقعی تو",
     know_ans_them: "جواب واقعی {name}",
     know_guess_me: "حدس تو",
+    pet_feed_baby: "شیر و تغذیه‌ی نوزاد 🍼",
+    pet_bfood_daily: "شیشه‌شیر روزانه",
+    pet_bfood_snack: "شیر گرم",
+    pet_bfood_treat: "پوره‌ی میوه",
+    pet_bfood_feast: "شیرعسل مقوی",
+    pet_bfood_cake: "شیشه‌شیر طلایی",
+    e_pet_already_full: "الان سیرِ سیره و دیگه جا نداره! 😋",
+    e_pet_already_clean: "الان کاملاً تمیزه و برق می‌زنه، نیاز به حموم نداره ✨",
   },
   en: {
     sky_source:
@@ -3610,5 +3618,13 @@ export const STR = {
     know_ans_me: "Your real answer",
     know_ans_them: "{name}'s real answer",
     know_guess_me: "Your guess",
+    pet_feed_baby: "Baby Milk & Feeding 🍼",
+    pet_bfood_daily: "Daily Bottle",
+    pet_bfood_snack: "Warm Milk",
+    pet_bfood_treat: "Fruit Puree",
+    pet_bfood_feast: "Honey Milk",
+    pet_bfood_cake: "Golden Bottle",
+    e_pet_already_full: "Completely full right now! 😋",
+    e_pet_already_clean: "Already sparkling clean, no bath needed ✨",
   },
 };
