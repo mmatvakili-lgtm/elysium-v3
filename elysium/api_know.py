@@ -153,6 +153,20 @@ def custom_create():
     return ok(custom=_custom_row(one("SELECT * FROM know_custom WHERE id=?", (cid,))))
 
 
+@bp.put("/know/custom/<int:qid>")
+@sec.in_space
+def custom_edit(qid):
+    d = body()
+    text = util.clean(d.get("text"), 200)
+    opts = [util.clean(o, 80) for o in (d.get("options") or []) if isinstance(o, str)]
+    opts = [o for o in opts if o]
+    if len(text) < 5 or not 2 <= len(opts) <= 4 or len(set(opts)) != len(opts):
+        return sec.err("know_custom_bad")
+    run("UPDATE know_custom SET text=?, options=? WHERE id=? AND space_id=? AND author_id=?",
+        (text, json.dumps(opts, ensure_ascii=False), qid, g.user["space_id"], g.user["id"]))
+    return ok(custom=_custom_row(one("SELECT * FROM know_custom WHERE id=?", (qid,))))
+
+
 @bp.delete("/know/custom/<int:cid>")
 @sec.in_space
 def custom_delete(cid):

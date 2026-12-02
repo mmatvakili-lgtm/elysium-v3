@@ -65,10 +65,31 @@ def echo_delete(eid):
     return ok()
 
 
+@bp.patch("/echoes/<int:eid>")
+@sec.in_space
+def echo_edit(eid):
+    e = one("SELECT * FROM echoes WHERE id=? AND space_id=? AND sender_id=?", (eid, g.user["space_id"], g.user["id"]))
+    if not e or e["kind"] != "text":
+        return sec.err("not_found", 404)
+    text = util.clean(body().get("body"), 600, multiline=True)
+    if not text:
+        return sec.err("empty_echo")
+    run("UPDATE echoes SET body=? WHERE id=?", (text, eid))
+    return ok(body=text)
+
+
 # =========================================================== بوم
+def _doodle_reactions(did):
+    rows = q("""SELECT r.user_id, r.emoji, r.note, u.display_name
+                FROM doodle_reactions r JOIN users u ON u.id=r.user_id
+                WHERE r.doodle_id=?""", (did,))
+    return [{"user_id": r["user_id"], "who": r["display_name"], "emoji": r["emoji"], "note": r["note"] or ""} for r in rows]
+
+
 def _doodle_view(d):
     return {"id": d["id"], "kind": d["kind"], "url": file_url(g.user["space_id"], d["file"]), "caption": d["caption"] or "",
-            "mine": d["sender_id"] == g.user["id"], "created_at": d["created_at"], "seen_at": d["seen_at"]}
+            "mine": d["sender_id"] == g.user["id"], "created_at": d["created_at"], "seen_at": d["seen_at"],
+            "reactions": _doodle_reactions(d["id"])}
 
 
 @bp.post("/doodles")
@@ -177,3 +198,32 @@ def sky_mirror():
             out["lat"], out["lon"] = round(u["lat"], 1), round(u["lon"], 1)
         return out     # weather=None یعنی سرویس هوا در دسترس نیست
     return jsonify({"me": one_side(g.user), "partner": one_side(_partner())})
+
+
+@bp.post("/doodles/<int:did>/react")
+@sec.in_space
+def doodle_react(did):
+    d = one("SELECT * FROM doodles WHERE id=? AND space_id=?", (did, g.user["space_id"]))
+    if not d:
+        return sec.err("not_found", 404)
+    emoji = util.clean(body().get("emoji"), 8) or "❤️"
+    note = util.clean(body().get("note"), 140)
+    run("""INSERT INTO doodle_reactions(doodle_id,user_id,emoji,note,created_at) VALUES(?,?,?,?,?)
+           ON CONFLICT(doodle_id,user_id) DO UPDATE SET emoji=excluded.emoji, note=excluded.note, created_at=excluded.created_at""",
+        (did, g.user["id"], emoji, note, util.iso()))
+    if d["sender_id"] != g.user["id"]:
+        author = one("SELECT * FROM users WHERE id=?", (d["sender_id"],))
+        if author:
+            notify(author, "n_doodle_react", name=g.user["display_name"], emoji=emoji, note=note)
+    return ok(reactions=_doodle_reactions(did))
+
+
+@bp.patch("/doodles/<int:did>")
+@sec.in_space
+def doodle_edit(did):
+    d = one("SELECT * FROM doodles WHERE id=? AND space_id=? AND sender_id=?", (did, g.user["space_id"], g.user["id"]))
+    if not d:
+        return sec.err("not_found", 404)
+    cap = util.clean(body().get("caption"), 200)
+    run("UPDATE doodles SET caption=? WHERE id=?", (cap, did))
+    return ok(caption=cap)

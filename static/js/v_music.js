@@ -87,6 +87,11 @@ export async function render(el) {
         h("button", { type: "button", class: "mu-pick", "aria-current": String(i === sel), onclick: () => { sel = i; cur?.id === s.id ? player.toggle() : player.play(songs, i); } }, img, h("span", { class: "grow" }, h("b", null, s.title), h("small", { class: "muted" }, s.artist || ""))),
         s.liked_by_partner ? h("span", { class: "dot", style: { "--c": "var(--them)" }, title: t("partner_likes") }) : null,
         h("button", { class: "icon-btn", "aria-pressed": String(s.liked), "aria-label": t("like"), onclick: async () => { Object.assign(s, (await api.post(`/api/songs/${s.id}/like`)).song); draw(); }, style: { color: s.liked ? "var(--me)" : "" } }, icon("heart")),
+        s.mine ? iconBtn("edit", t("edit"), () => {
+          const ti = h("input", { type: "text", maxlength: 100, value: s.title });
+          const ar = h("input", { type: "text", maxlength: 80, value: s.artist || "" });
+          const sh = sheet(t("edit"), h("form", { class: "stack", onsubmit: async (ev) => { ev.preventDefault(); await api.patch("/api/songs/" + s.id, { title: ti.value, artist: ar.value }); sh.close(); load(); } }, ti, ar, h("button", { class: "btn", type: "submit" }, t("save"))));
+        }) : null,
         s.mine ? iconBtn("trash", t("delete"), async () => { if (await confirmBox(t("delete_song_q"))) { await api.del("/api/songs/" + s.id); load(); } }) : null);
     }) : [empty(t("music_empty"))]));
     paintCard(); tick();

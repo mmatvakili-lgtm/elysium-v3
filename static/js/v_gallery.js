@@ -9,31 +9,45 @@ const CATS = ["love", "funny", "miss", "daily"];
 const CAT_EM = { love: "❤️", funny: "😂", miss: "🥺", daily: "🌟" };
 
 export async function render(el, arg) {
-  let filter = "all", mems = [], gx = null, sel = 0;
+  let filter = "all", mems = [], gx = null, sel = 0, selMode = false;
+  const picked = new Set();
   const mode = arg === "galaxy" ? "galaxy" : "grid";
   const bar = h("div", { class: "filters", role: "toolbar" }), grid = h("div", { class: "mem-wrap" }), stage = h("div");
   const modeSeg = h("div", { class: "seg", role: "tablist" }, ["grid", "galaxy"].map((k) => h("button", { role: "tab", "aria-selected": String(mode === k), onclick: () => { location.hash = k === "galaxy" ? "#/gallery/galaxy" : "#/gallery"; } }, t("view_" + k))));
+  const batch = h("div", { class: "row wrap" });
+  const selBtn = h("button", { class: "btn ghost small", onclick: () => { selMode = !selMode; picked.clear(); draw(); } }, t("gal_select"));
   const load = async () => { mems = (await api.get("/api/memories")).memories; draw(); };
   const draw = () => {
     bar.replaceChildren(...["all", "favorite", ...CATS].map((k) => h("button", { "aria-pressed": String(filter === k), onclick: () => { filter = k; draw(); } }, t("cat_" + k))));
     const rows = mems.filter((m) => filter === "all" || (filter === "favorite" ? m.favorite : m.category === filter));
     gx?.stop(); gx = null;
+    batch.replaceChildren(...(selMode ? [h("button", { class: "btn danger small", disabled: !picked.size, onclick: async () => {
+      if (!(await confirmBox(t("gal_delete_sel_q", { n: picked.size })))) return;
+      for (const id of [...picked]) { try { await api.del("/api/memories/" + id); } catch {} }
+      picked.clear(); selMode = false; load();
+    } }, icon("trash"), t("gal_delete_sel", { n: picked.size }))] : []));
+    selBtn.textContent = selMode ? t("gal_select_done") : t("gal_select");
     if (mode === "galaxy" && rows.length) { gx = galaxy(rows, (idx) => viewer(rows, idx, load)); stage.replaceChildren(gx.el); }
     else stage.replaceChildren(grid);
     if (sel >= rows.length) sel = 0;
-    const listEl = h("div", { class: "mem-list" }, rows.map((m, i) => h("button", { class: "lt-row mem-row", "aria-current": String(i === sel), "aria-label": m.story || t("memory"), onclick: () => { sel = i; draw(); } },
+    const listEl = h("div", { class: "mem-list" }, rows.map((m, i) => h("button", { class: "lt-row mem-row", "aria-current": String(i === sel), "aria-label": m.story || t("memory"), onclick: () => { if (selMode) { picked.has(m.id) ? picked.delete(m.id) : picked.add(m.id); } else sel = i; draw(); } },
+      selMode ? h("input", { type: "checkbox", checked: picked.has(m.id), tabindex: "-1", "aria-hidden": "true" }) : null,
       m.kind === "audio" ? h("span", { class: "mem-th empty" }, icon("mic")) : h("img", { class: "mem-th", src: m.thumb || m.url, alt: "", loading: "lazy" }),
       h("span", { class: "grow" }, h("b", null, (m.story || t("memory")).slice(0, 60)), h("small", { class: "muted" }, m.memory_date ? fmtDate(m.memory_date) : CAT_EM[m.category] + " " + t("cat_" + m.category))),
       m.favorite ? h("span", { class: "fav" }, icon("heart")) : null)));
     const cur = rows[sel], big = cur ? h("div", { class: "card mem-big" },
       cur.kind === "video" ? h("video", { src: cur.url, controls: true, playsinline: true }) : cur.kind === "audio" ? h("audio", { src: cur.url, controls: true }) : h("img", { src: cur.url, alt: cur.story || "", onclick: () => viewer(rows, sel, load) }),
       h("div", { class: "mem-info" }, h("h3", null, cur.story || t("memory")), h("p", { class: "muted small" }, [cur.memory_date ? fmtDate(cur.memory_date) : "", CAT_EM[cur.category] + " " + t("cat_" + cur.category)].filter(Boolean).join(" · ")),
-        h("button", { class: "btn ghost small", onclick: () => viewer(rows, sel, load) }, icon("image"), t("memory")))) : null;
+        h("div", { class: "row wrap", style: { gap: "8px", "margin-block-start": "8px" } },
+          h("button", { class: "btn ghost small", onclick: () => viewer(rows, sel, load) }, icon("image"), t("memory")),
+          h("a", { class: "btn ghost small", href: cur.url, download: "memory-" + cur.id }, icon("download"), t("download")),
+          h("button", { class: "btn ghost small", onclick: () => editMem(cur, load) }, icon("edit"), t("edit")),
+          h("button", { class: "btn danger small", onclick: async () => { if (await confirmBox(t("delete_memory_q"))) { await api.del("/api/memories/" + cur.id); load(); } } }, icon("trash"), t("delete"))))) : null;
     grid.replaceChildren(h("div", { class: "split l mem-split" }, listEl, big));
     empt.hidden = rows.length > 0; 
   };
   const empt = h("div", null, empty(t("gallery_empty")));
-  el.replaceChildren(h("div", { class: "row spread wrap" }, modeSeg, h("button", { class: "btn small", onclick: () => upload(load) }, icon("plus"), t("add_memory"))), bar, stage, empt);
+  el.replaceChildren(h("div", { class: "row spread wrap" }, modeSeg, h("div", { class: "row" }, selBtn, h("button", { class: "btn small", onclick: () => upload(load) }, icon("plus"), t("add_memory")))), batch, bar, stage, empt);
   await load();
   return () => gx?.stop();
 }
@@ -75,7 +89,8 @@ function viewer(rows, i, reload) {
       h("div", { class: "row wrap", style: { "margin-block-start": "10px" } },
         h("button", { class: "btn ghost small", onclick: async () => { const r = await api.patch("/api/memories/" + m.id, { favorite: !m.favorite }); rows[idx] = r.memory; Object.assign(m, r.memory); draw(); } }, icon("heart"), t(m.favorite ? "unfavorite" : "favorite")),
         h("button", { class: "btn ghost small", onclick: () => editMem(m, async () => { close(); reload(); }) }, icon("edit"), t("edit")),
-        m.mine ? h("button", { class: "btn danger small", onclick: async () => { if (await confirmBox(t("delete_memory_q"))) { await api.del("/api/memories/" + m.id); close(); reload(); } } }, icon("trash"), t("delete")) : null));
+        h("a", { class: "btn ghost small", href: m.url, download: "memory-" + m.id }, icon("download"), t("download")),
+        h("button", { class: "btn danger small", onclick: async () => { if (await confirmBox(t("delete_memory_q"))) { await api.del("/api/memories/" + m.id); close(); reload(); } } }, icon("trash"), t("delete"))));
   };
   const v = h("div", { class: "viewer", role: "dialog", "aria-modal": "true" },
     h("div", { class: "row spread", style: { padding: "10px 12px" } }, iconBtn("x", t("close"), close), h("span", { class: "muted small" }, `${idx + 1} / ${rows.length}`),
