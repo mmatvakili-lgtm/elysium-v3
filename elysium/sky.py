@@ -65,20 +65,21 @@ def _median(xs):
 
 
 def parse_current(cur):
-    """ترکیب مدل‌ها: دما و ابر = میانه؛ «باران/برف» فقط اگر اکثر مدل‌ها همین الان بارش واقعی (≥۰٫۱ میلی‌متر) نشان بدهند؛ وگرنه ابری/صاف"""
+    """ترکیب مدل‌ها: دما و ابر = میانه؛ باران/برف فقط وقتی اکثریت قاطع مدل‌ها بارش واقعی (≥۰٫۲mm) و کد بارشی گزارش بدهند"""
     temps, rain, cloud, codes = _vals(cur, "temperature_2m"), _vals(cur, "precipitation"), _vals(cur, "cloud_cover"), _vals(cur, "weather_code")
     if not temps:
         return None
     temp = _median(temps)
-    wet = sum(1 for r in rain if r >= 0.1)
-    if rain and wet * 2 >= len(rain) and wet:
-        wet_codes = [c for c in codes if kind_of(c) in ("storm", "snow", "rain", "drizzle")]
-        kind = "storm" if any(kind_of(c) == "storm" for c in wet_codes) and wet * 2 > len(rain) else \
-               "snow" if temp <= 1 else "drizzle" if (_median(rain) or 0) < 0.3 else "rain"
+    wet_codes = [c for c in codes if kind_of(c) in ("storm", "snow", "rain", "drizzle")]
+    wet = sum(1 for r in rain if r >= 0.2)
+    med_rain = _median(rain) or 0
+    if rain and wet * 2 > len(rain) and wet_codes:
+        kind = "storm" if any(kind_of(c) == "storm" for c in wet_codes) else \
+               "snow" if temp <= 1 else "drizzle" if med_rain < 0.5 else "rain"
     elif sum(1 for c in codes if c in (45, 48)) * 2 > max(1, len(codes)):
         kind = "fog"
     else:
-        kind = "cloud" if (_median(cloud) if cloud else 0) >= 60 else "clear"
+        kind = "cloud" if (_median(cloud) if cloud else 0) >= 65 else "clear"
     day = _vals(cur, "is_day")
     wind = _median(_vals(cur, "wind_speed_10m"))
     return {"temp": round(temp), "code": int(_median(codes) or 0), "kind": kind, "is_day": bool(_median(day) if day else 1), "wind": round(wind or 0)}
