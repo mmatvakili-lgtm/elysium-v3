@@ -23,61 +23,154 @@ export function slerp(a, b, f) {
   return { lat: Math.atan2(z, Math.hypot(x, y)) / D2R, lon: Math.atan2(y, x) / D2R };
 }
 
-// ---------- ترسیم کبوتر (نمای از بالا، رو به +x) ----------
+// ---------- ترسیم کبوتر سه‌بعدی و کیوت با ظاهر اختصاصی برای هر ۳ گونه (متعادل / سریع و مدرن / پیر و باتجربه) ----------
 export const BREED_LOOK = {
-  classic: { body: ["#c4cbd8", "#8e99ad"], wing: "#7f8ba0", bar: "#3b4456", sheen: ["#f97b22", "#7c9070"] },
-  swift: { body: ["#f4efe6", "#c9c1b3"], wing: "#d9d1c3", bar: "#8a7f6c", sheen: ["#ffd76a", "#f97b22"] },
-  veteran: { body: ["#6c778c", "#454e60"], wing: "#4a5366", bar: "#1f2430", sheen: ["#7c9070", "#a8c99a"] },
+  classic: { id: "classic", hi: "#eef3fa", body: "#b8c4d9", sh: "#6c7a94", wingHi: "#d4dceb", wing: "#7e8da8", wingSh: "#4a566e", bar: "#2e3748", sheen: ["#ff9f43", "#7ce0b0"] },
+  swift:   { id: "swift",   hi: "#ffffff", body: "#f4ede0", sh: "#bfb4a0", wingHi: "#fffaf0", wing: "#ded5c3", wingSh: "#a39884", bar: "#e09f3e", sheen: ["#ffe066", "#ff6b35"] },
+  veteran: { id: "veteran", hi: "#a8b4c9", body: "#67738a", sh: "#343c4d", wingHi: "#828fa8", wing: "#4c566b", wingSh: "#242a38", bar: "#161a24", sheen: ["#8fd6a8", "#ffd76a"] },
 };
+
 export function drawPigeon(c, x, y, ang, size, flap, { look = BREED_LOOK.classic, spread = 1, alt = 0, alpha = 1, envelope = true } = {}) {
-  const wingSpan = (0.5 + 0.5 * Math.cos(flap)) * spread + 0.12 * (1 - spread);      // بال: باز ⇄ بسته
-  const sweep = -0.28 * Math.sin(flap) * spread;
-  const shape = (c2, tone) => {
-    // دم (بادبزن)
-    c2.fillStyle = tone || look.wing;
-    for (let i = -1; i <= 1; i++) { c2.save(); c2.rotate(i * 0.16); c2.beginPath(); c2.ellipse(-1.25, 0, 0.62, 0.17, 0, 0, TAU); c2.fill(); c2.restore(); }
-    // بال‌ها
+  const isSwift = look.id === "swift";
+  const isVet = look.id === "veteran";
+  const wingMul = isSwift ? 1.18 : 1.0;                                              // بال‌های کشیده‌تر و چابک‌تر برای swift
+  const wingSpan = ((0.5 + 0.5 * Math.cos(flap)) * spread + 0.14 * (1 - spread)) * wingMul;
+  const sweep = (-0.26 * Math.sin(flap) * spread) - (isSwift ? 0.14 : 0);
+
+  const drawSilhouette = (c2) => {
+    for (let i = -2; i <= 2; i++) {
+      c2.save(); c2.rotate(i * 0.12);
+      c2.beginPath(); c2.ellipse(-1.26, 0, 0.58, 0.15, 0, 0, TAU); c2.fill();
+      c2.restore();
+    }
     for (const s of [-1, 1]) {
       c2.beginPath();
-      c2.moveTo(0.42, s * 0.2);
-      c2.bezierCurveTo(0.32, s * (0.55 + wingSpan * 0.55), -0.05 + sweep, s * (0.95 + wingSpan * 1.05), -0.62 + sweep * 1.4, s * (0.55 + wingSpan * 1.55));
-      c2.bezierCurveTo(-0.52, s * (0.5 + wingSpan * 0.5), -0.5, s * 0.34, -0.5, s * 0.22);
+      c2.moveTo(0.45, s * 0.18);
+      c2.bezierCurveTo(0.36, s * (0.58 + wingSpan * 0.58), -0.04 + sweep, s * (1.0 + wingSpan * 1.08), -0.66 + sweep * 1.4, s * (0.56 + wingSpan * 1.56));
+      c2.bezierCurveTo(-0.56, s * (0.52 + wingSpan * 0.5), -0.52, s * 0.34, -0.5, s * 0.22);
       c2.closePath(); c2.fill();
     }
-    // تن
-    c2.beginPath(); c2.ellipse(0, 0, 1.0, 0.44, 0, 0, TAU); c2.fill();
-    c2.beginPath(); c2.arc(1.02, 0, 0.3, 0, TAU); c2.fill();
+    c2.beginPath(); c2.ellipse(0.02, 0, isSwift ? 1.08 : 1.02, isSwift ? 0.42 : 0.48, 0, 0, TAU); c2.fill();
+    c2.beginPath(); c2.arc(1.02, 0, 0.36, 0, TAU); c2.fill();
   };
+
   c.save(); c.globalAlpha = alpha;
-  if (alt > 0) {                                                                     // سایه روی زمین (ارتفاع ⇒ فاصله‌ی سایه)
-    c.save(); c.translate(x + alt * 0.5, y + alt * 0.9); c.rotate(ang); c.scale(size * (1 + alt * 0.004), size * (1 + alt * 0.004));
-    c.globalAlpha = 0.3 * alpha; shape(c, "#000"); c.restore();
+  if (alt > 0) {
+    c.save();
+    c.translate(x + alt * 0.48, y + alt * 0.88); c.rotate(ang);
+    c.scale(size * (1 + alt * 0.004), size * (1 + alt * 0.004));
+    c.globalAlpha = 0.26 * alpha; c.fillStyle = "#000"; drawSilhouette(c); c.restore();
   }
+
   c.translate(x, y); c.rotate(ang); c.scale(size, size);
-  shape(c);
-  // رنگ بدن
-  const g = c.createLinearGradient(-1, -0.4, 1, 0.4); g.addColorStop(0, look.body[0]); g.addColorStop(1, look.body[1]);
-  c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, 1.0, 0.44, 0, 0, TAU); c.fill(); c.beginPath(); c.arc(1.02, 0, 0.3, 0, TAU); c.fill();
-  // نوارهای تیره‌ی بال
-  c.strokeStyle = look.bar; c.lineWidth = 0.07; c.lineCap = "round"; c.globalAlpha = 0.55 * alpha;
-  for (const s of [-1, 1]) { c.beginPath(); c.moveTo(0.1, s * 0.34); c.quadraticCurveTo(-0.15 + sweep, s * (0.7 + wingSpan * 0.5), -0.42 + sweep, s * (0.5 + wingSpan * 1.05)); c.stroke(); }
+
+  // رگه‌های سرعت طلایی پشت بال برای گونه‌ی سریع (swift)
+  if (isSwift && spread > 0.4) {
+    c.strokeStyle = "rgba(255,224,102,.45)"; c.lineWidth = 0.06; c.lineCap = "round";
+    for (const s of [-1, 1]) {
+      c.beginPath(); c.moveTo(-0.7, s * 0.75); c.lineTo(-1.45, s * 0.9); c.stroke();
+    }
+  }
+
+  // دم بادبزنی لایه‌لایه (۵ پر)
+  for (let i = -2; i <= 2; i++) {
+    c.save(); c.rotate(i * 0.12);
+    const tg = c.createLinearGradient(-1.8, 0, -0.8, 0);
+    tg.addColorStop(0, look.wingSh); tg.addColorStop(0.65, look.wing); tg.addColorStop(1, look.hi);
+    c.fillStyle = tg;
+    c.beginPath(); c.ellipse(-1.26, 0, 0.58, 0.15, 0, 0, TAU); c.fill();
+    c.restore();
+  }
+
+  // بال‌های سه‌بعدی با گرادیان و نوارهای دوبل
+  for (const s of [-1, 1]) {
+    const wg = c.createLinearGradient(0.3, s * 0.2, -0.6 + sweep, s * (1.2 + wingSpan));
+    wg.addColorStop(0, look.wingHi); wg.addColorStop(0.55, look.wing); wg.addColorStop(1, look.wingSh);
+    c.fillStyle = wg;
+    c.beginPath();
+    c.moveTo(0.45, s * 0.18);
+    c.bezierCurveTo(0.36, s * (0.58 + wingSpan * 0.58), -0.04 + sweep, s * (1.0 + wingSpan * 1.08), -0.66 + sweep * 1.4, s * (0.56 + wingSpan * 1.56));
+    c.bezierCurveTo(-0.56, s * (0.52 + wingSpan * 0.5), -0.52, s * 0.34, -0.5, s * 0.22);
+    c.closePath(); c.fill();
+
+    c.strokeStyle = look.bar; c.lineCap = "round"; c.globalAlpha = 0.55 * alpha;
+    c.lineWidth = 0.065;
+    c.beginPath(); c.moveTo(0.14, s * 0.34); c.quadraticCurveTo(-0.14 + sweep, s * (0.68 + wingSpan * 0.48), -0.44 + sweep, s * (0.52 + wingSpan * 1.0)); c.stroke();
+    c.lineWidth = 0.045;
+    c.beginPath(); c.moveTo(-0.04, s * 0.32); c.quadraticCurveTo(-0.28 + sweep, s * (0.6 + wingSpan * 0.42), -0.52 + sweep, s * (0.48 + wingSpan * 0.85)); c.stroke();
+    c.globalAlpha = alpha;
+  }
+
+  // بدن سه‌بعدی کروی
+  const bg = c.createRadialGradient(0.2, -0.18, 0.08, 0, 0, 1.08);
+  bg.addColorStop(0, look.hi); bg.addColorStop(0.55, look.body); bg.addColorStop(1, look.sh);
+  c.fillStyle = bg;
+  c.beginPath(); c.ellipse(0.02, 0, isSwift ? 1.08 : 1.02, isSwift ? 0.42 : 0.48, 0, 0, TAU); c.fill();
+
+  // طوق درخشان گردن (یا شال‌گردن بافتنی برای گونه‌ی پیر و باتجربه veteran)
+  if (isVet) {
+    c.fillStyle = "#c94c4c";
+    c.beginPath(); c.ellipse(0.72, 0, 0.22, 0.42, 0, 0, TAU); c.fill();
+    c.fillStyle = "#ffd76a";
+    c.beginPath(); c.ellipse(0.72, 0, 0.08, 0.38, 0, 0, TAU); c.fill();
+  } else {
+    const sh = c.createLinearGradient(0.58, -0.35, 0.96, 0.35);
+    sh.addColorStop(0, look.sheen[0]); sh.addColorStop(1, look.sheen[1]);
+    c.fillStyle = sh; c.globalAlpha = 0.85 * alpha;
+    c.beginPath(); c.ellipse(0.74, 0, 0.25, 0.38, 0, 0, TAU); c.fill();
+    c.globalAlpha = alpha;
+  }
+
+  // سر تپل سه‌بعدی + کاکل
+  const hg = c.createRadialGradient(1.12, -0.14, 0.04, 1.02, 0, 0.38);
+  hg.addColorStop(0, look.hi); hg.addColorStop(0.58, look.body); hg.addColorStop(1, look.sh);
+  c.fillStyle = hg;
+  c.beginPath(); c.arc(1.02, 0, 0.36, 0, TAU); c.fill();
+  c.beginPath(); c.ellipse(0.84, 0, isSwift ? 0.22 : 0.16, 0.07, -0.25, 0, TAU); c.fill();
+
+  // منقار سه‌بعدی طلایی + برآمدگی سفید روی بینی
+  c.fillStyle = "#ffb86c";
+  c.beginPath(); c.moveTo(1.32, -0.1); c.quadraticCurveTo(1.54, -0.05, 1.64, 0); c.quadraticCurveTo(1.54, 0.05, 1.32, 0.1); c.closePath(); c.fill();
+  c.fillStyle = "#ffffff";
+  c.beginPath(); c.ellipse(1.34, 0, 0.07, 0.085, 0, 0, TAU); c.fill();
+
+  // لپ‌های صورتی نرم و چشم‌های درشت براق
+  c.fillStyle = "#ff94b2"; c.globalAlpha = 0.48 * alpha;
+  c.beginPath(); c.arc(1.02, -0.24, 0.095, 0, TAU); c.arc(1.02, 0.24, 0.095, 0, TAU); c.fill();
   c.globalAlpha = alpha;
-  // برق گردن (رنگ‌های تم)
-  const sh = c.createLinearGradient(0.6, -0.3, 1.0, 0.3); sh.addColorStop(0, look.sheen[0]); sh.addColorStop(1, look.sheen[1]);
-  c.fillStyle = sh; c.globalAlpha = 0.85 * alpha; c.beginPath(); c.ellipse(0.74, 0, 0.26, 0.36, 0, 0, TAU); c.fill(); c.globalAlpha = alpha;
-  // منقار و چشم
-c.fillStyle = "#ffb870"; c.beginPath(); c.moveTo(1.25, -0.09); c.lineTo(1.56, 0); c.lineTo(1.25, 0.09); c.closePath(); c.fill();
-c.fillStyle = "#ff9bb5"; c.globalAlpha = 0.45 * alpha;
-c.beginPath(); c.arc(1.0, -0.22, 0.09, 0, TAU); c.arc(1.0, 0.22, 0.09, 0, TAU); c.fill();
-c.globalAlpha = alpha;
-c.fillStyle = "#1a1208"; c.beginPath(); c.arc(1.1, -0.14, 0.075, 0, TAU); c.arc(1.1, 0.14, 0.075, 0, TAU); c.fill();
-c.fillStyle = "#ffffff"; c.beginPath(); c.arc(1.13, -0.16, 0.028, 0, TAU); c.arc(1.13, 0.12, 0.028, 0, TAU); c.fill();
-  if (envelope) {                                                                    // نامه‌ی بسته به پا
-    c.save(); c.translate(-0.7, 0.18); c.rotate(0.5);
-    c.strokeStyle = "rgba(254,232,176,.8)"; c.lineWidth = 0.035; c.beginPath(); c.moveTo(0, 0); c.lineTo(-0.16, 0.12); c.stroke();
-    c.fillStyle = "#fee8b0"; c.fillRect(-0.55, 0.05, 0.42, 0.28);
-    c.strokeStyle = "rgba(120,70,20,.55)"; c.lineWidth = 0.025; c.beginPath(); c.moveTo(-0.55, 0.05); c.lineTo(-0.34, 0.2); c.lineTo(-0.13, 0.05); c.stroke();
-    c.fillStyle = "#e0503a"; c.beginPath(); c.arc(-0.34, 0.2, 0.04, 0, TAU); c.fill();
+  for (const s of [-1, 1]) {
+    c.fillStyle = "#19120c"; c.beginPath(); c.arc(1.13, s * 0.16, 0.088, 0, TAU); c.fill();
+    c.fillStyle = "#ffffff"; c.beginPath(); c.arc(1.16, s * 0.16 - 0.028, 0.034, 0, TAU); c.fill();
+    c.beginPath(); c.arc(1.1, s * 0.16 + 0.025, 0.015, 0, TAU); c.fill();
+  }
+
+  // عینک خلبانی مدرن برای swift
+  if (isSwift) {
+    c.strokeStyle = "#2b2d42"; c.lineWidth = 0.05;
+    c.beginPath(); c.arc(1.02, 0, 0.35, -1.1, 1.1); c.stroke();
+    c.fillStyle = "rgba(56,189,248,.65)";
+    c.beginPath(); c.ellipse(1.14, -0.16, 0.09, 0.11, 0, 0, TAU); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(1.14, 0.16, 0.09, 0.11, 0, 0, TAU); c.fill(); c.stroke();
+  }
+  // ابروهای سفید پرپشت و بامزه برای گونه‌ی پیر و باتجربه (veteran)
+  if (isVet) {
+    c.strokeStyle = "#f1f5f9"; c.lineWidth = 0.065; c.lineCap = "round";
+    for (const s of [-1, 1]) {
+      c.beginPath(); c.moveTo(1.04, s * 0.24); c.lineTo(1.22, s * 0.13); c.stroke();
+    }
+  }
+
+  // پاکت نامه‌ی سه‌بعدی با مهر موم قرمز
+  if (envelope) {
+    c.save(); c.translate(-0.68, 0.2); c.rotate(0.45);
+    c.strokeStyle = "rgba(255,235,190,.85)"; c.lineWidth = 0.038;
+    c.beginPath(); c.moveTo(0, 0); c.lineTo(-0.14, 0.11); c.stroke();
+    c.fillStyle = "rgba(0,0,0,.22)"; c.fillRect(-0.56, 0.07, 0.46, 0.31);
+    c.fillStyle = "#fff1cc"; c.fillRect(-0.58, 0.04, 0.46, 0.3);
+    c.strokeStyle = "rgba(130,75,25,.55)"; c.lineWidth = 0.026;
+    c.beginPath(); c.moveTo(-0.58, 0.04); c.lineTo(-0.35, 0.21); c.lineTo(-0.12, 0.04); c.stroke();
+    c.fillStyle = "#e5484d"; c.beginPath(); c.arc(-0.35, 0.21, 0.052, 0, TAU); c.fill();
+    c.fillStyle = "rgba(255,255,255,.55)"; c.beginPath(); c.arc(-0.365, 0.195, 0.015, 0, TAU); c.fill();
     c.restore();
   }
   c.restore();

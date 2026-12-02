@@ -11,13 +11,16 @@ const median = (xs) => { const a = [...xs].sort((x, y) => x - y), n = a.length; 
 export function parseCurrent(cur) {
   const temps = vals(cur, "temperature_2m"), rain = vals(cur, "precipitation"), cloud = vals(cur, "cloud_cover"), codes = vals(cur, "weather_code");
   if (!temps.length) return null;
-  const temp = median(temps), wet = rain.filter((r) => r >= 0.1).length;
+  const temp = median(temps);
+  const wetCodes = codes.filter((c) => ["storm", "snow", "rain", "drizzle"].includes(kindOf(c)));
+  const wet = rain.filter((r) => r >= 0.2).length;
+  const medRain = median(rain) || 0;
   let kind;
-  if (rain.length && wet && wet * 2 >= rain.length) {
-    const storm = codes.some((c) => kindOf(c) === "storm") && wet * 2 > rain.length;
-    kind = storm ? "storm" : temp <= 1 ? "snow" : (median(rain) || 0) < 0.3 ? "drizzle" : "rain";
+  if (rain.length && wet * 2 > rain.length && wetCodes.length) {
+    const storm = wetCodes.some((c) => kindOf(c) === "storm");
+    kind = storm ? "storm" : temp <= 1 ? "snow" : medRain < 0.5 ? "drizzle" : "rain";
   } else if (codes.filter((c) => c === 45 || c === 48).length * 2 > Math.max(1, codes.length)) kind = "fog";
-  else kind = (cloud.length ? median(cloud) : 0) >= 60 ? "cloud" : "clear";
+  else kind = (cloud.length ? median(cloud) : 0) >= 65 ? "cloud" : "clear";
   const day = vals(cur, "is_day");
   return { temp: Math.round(temp), code: Math.round(median(codes) || 0), kind, is_day: !!(day.length ? median(day) : 1), wind: Math.round(median(vals(cur, "wind_speed_10m")) || 0) };
 }

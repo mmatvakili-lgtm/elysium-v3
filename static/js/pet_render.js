@@ -60,21 +60,16 @@ export function createPetStage(container, initial, onInteract) {
 
     if (bath) {
       bath.ptr = p;
-      if (rubbing && lastPt) {
+      if (rubbing && lastPt && bath.tool === "soap") {
         const dist = Math.hypot(p.x - lastPt.x, p.y - lastPt.y);
         lastPt = p;
-        if (Math.hypot(p.x - W / 2, p.y - H * 0.56) < 95 && dist > 1) {
-          if (bath.phase === "soap") {
-            bath.soap = Math.min(100, bath.soap + dist * 0.34);
-            if (Math.random() < 0.45 && bath.suds.length < 48) bath.suds.push({ ox: p.x - W / 2, oy: p.y - H * 0.56, r: 7 + Math.random() * 10 });
-            if (Math.random() < 0.25) spawn("🫧", p.x, p.y, 1, 16);
-            if (bath.soap >= 100) { bath.phase = "rinse"; spawn("✨", W / 2, H * 0.45, 8, 70); }
-          } else {
-            bath.soap = Math.max(0, bath.soap - dist * 0.36);
-            if (bath.suds.length && Math.random() < 0.55) bath.suds.pop();
-            for (let k = 0; k < 2; k++) bath.drops.push({ x: p.x + (Math.random() - 0.5) * 28, y: p.y + 8, vy: 120 + Math.random() * 70, life: 0.7 });
-            if (bath.soap <= 0) { const cb = bath.onDone; bath = null; trigger("bath"); spawn("✨", W / 2, H * 0.48, 12, 95); cb?.(); }
+        const dx = p.x - W / 2, dy = p.y - H * 0.56;
+        if (Math.hypot(dx, dy) < 86 && dist > 3) {
+          if (Math.random() < 0.38 && bath.suds.length < 40) {
+            bath.suds.push({ ox: dx + (Math.random() - 0.5) * 14, oy: dy + (Math.random() - 0.5) * 14, r: 8 + Math.random() * 9, hp: 1.0 });
+            bath.soaped++;
           }
+          if (Math.random() < 0.22) spawn("🫧", p.x, p.y, 1, 16);
         }
       }
       return;
@@ -109,14 +104,29 @@ export function createPetStage(container, initial, onInteract) {
       }
       return;
     }
-    if (bath) { bath.ptr = p; return; }
+    if (bath) {
+      const soapPos = { x: 42, y: H - 36 }, showerHook = { x: W - 42, y: 66 };
+      if (Math.hypot(p.x - showerHook.x, p.y - showerHook.y) < 34) {
+        bath.tool = "shower"; bath.draggingTool = "shower"; bath.spraying = true; bath.ptr = p; return;
+      }
+      if (Math.hypot(p.x - soapPos.x, p.y - soapPos.y) < 34) {
+        bath.tool = "soap"; bath.draggingTool = "soap"; bath.spraying = false; bath.ptr = p; return;
+      }
+      bath.ptr = p;
+      bath.draggingTool = bath.tool;
+      bath.spraying = bath.tool === "shower";
+      return;
+    }
     if (Math.hypot(p.x - (W / 2 + posX), p.y - H * 0.54) < 88) {
       trigger("poke");
       spawn(st.sleeping ? "💤" : "✨", p.x, p.y - 10, 3, 28);
     }
   });
 
-  const endRub = () => { rubbing = false; lastPt = null; };
+  const endRub = () => {
+    rubbing = false; lastPt = null;
+    if (bath) { bath.draggingTool = null; bath.spraying = false; }
+  };
   cv.addEventListener("pointerup", endRub);
   cv.addEventListener("pointerleave", () => { endRub(); tx = 0; ty = 0; if (bath) bath.ptr = null; });
 
@@ -502,21 +512,78 @@ export function createPetStage(container, initial, onInteract) {
     }
 
     if (bath) {
-      for (const sd of bath.suds) sphere(W / 2 + sd.ox, H * 0.56 + sd.oy, sd.r, sd.r * 0.9, "#ffffff", "#eef8ff", "#cfe9fa");
+      const dt = 0.016;
+      const soapPos = { x: 42, y: H - 36 }, showerHook = { x: W - 42, y: 66 };
+      const showerPos = (bath.tool === "shower" && bath.ptr && (bath.draggingTool === "shower" || bath.spraying)) ? bath.ptr : showerHook;
+
+      for (const sp of bath.dirt) {
+        if (sp.hp <= 0.05) continue;
+        c.fillStyle = `rgba(92, 62, 36, ${(sp.hp * 0.65).toFixed(2)})`;
+        c.beginPath(); c.ellipse(W / 2 + sp.ox, H * 0.56 + sp.oy, sp.r, sp.r * 0.72, 0.4, 0, 6.283); c.fill();
+      }
+
+      for (const sd of bath.suds) {
+        const rr = Math.max(2, sd.r * sd.hp);
+        sphere(W / 2 + sd.ox, H * 0.56 + sd.oy, rr, rr * 0.9, "#ffffff", "#eef8ff", "#cfe9fa");
+      }
+
       const tg = c.createLinearGradient(W / 2, baseY - 22 * sc, W / 2, baseY + 26 * sc);
       tg.addColorStop(0, "#ffffff"); tg.addColorStop(1, "#cbd5e1"); c.fillStyle = tg;
       c.beginPath(); c.moveTo(W / 2 - 76 * sc, baseY - 20 * sc); c.quadraticCurveTo(W / 2, baseY - 2 * sc, W / 2 + 76 * sc, baseY - 20 * sc);
       c.lineTo(W / 2 + 62 * sc, baseY + 22 * sc); c.quadraticCurveTo(W / 2, baseY + 34 * sc, W / 2 - 62 * sc, baseY + 22 * sc); c.closePath(); c.fill();
-      for (let i = bath.drops.length - 1; i >= 0; i--) {
-        const dr = bath.drops[i]; dr.y += dr.vy * 0.016; dr.life -= 0.035;
-        if (dr.life <= 0) { bath.drops.splice(i, 1); continue; }
-        c.fillStyle = `rgba(125,211,252,${dr.life})`; c.beginPath(); c.ellipse(dr.x, dr.y, 2.5, 5.5, 0, 0, 6.283); c.fill();
+
+      c.strokeStyle = "#94a3b8"; c.lineWidth = 4; c.lineCap = "round";
+      c.beginPath(); c.moveTo(W - 14, baseY + 4); c.quadraticCurveTo(W - 8, H * 0.52, showerPos.x + 6, showerPos.y + 8); c.stroke();
+      c.fillStyle = "#475569"; c.beginPath(); c.roundRect(showerHook.x - 14, showerHook.y - 16, 28, 32, 10); c.fill();
+      c.strokeStyle = bath.tool === "shower" ? "#38bdf8" : "rgba(255,255,255,.3)"; c.lineWidth = 2; c.stroke();
+
+      c.fillStyle = "rgba(255,255,255,.16)"; c.beginPath(); c.ellipse(soapPos.x, soapPos.y + 8, 24, 10, 0, 0, 6.283); c.fill();
+      c.strokeStyle = bath.tool === "soap" ? "#ff9eb5" : "rgba(255,255,255,.25)"; c.lineWidth = 2; c.stroke();
+
+      if (bath.spraying && bath.tool === "shower") {
+        const nozX = showerPos.x - 6, nozY = showerPos.y + 10;
+        for (let k = 0; k < 4; k++) {
+          bath.drops.push({ x: nozX + (Math.random() - 0.5) * 28, y: nozY + Math.random() * 10, vx: (Math.random() - 0.5) * 18, vy: 190 + Math.random() * 75, life: 0.65 });
+        }
+        for (let i = bath.suds.length - 1; i >= 0; i--) {
+          const sd = bath.suds[i], sx = W / 2 + sd.ox, sy = H * 0.56 + sd.oy;
+          if (Math.abs(sx - nozX) < 30 && sy > nozY - 8 && sy < nozY + 145) {
+            sd.hp -= dt * 0.52;
+            if (sd.hp <= 0.12) { bath.suds.splice(i, 1); if (Math.random() < 0.35) spawn("✨", sx, sy, 1, 10); }
+          }
+        }
+        for (const sp of bath.dirt) {
+          const sx = W / 2 + sp.ox, sy = H * 0.56 + sp.oy;
+          if (sp.hp > 0 && Math.abs(sx - nozX) < 32 && sy > nozY - 8 && sy < nozY + 145) {
+            sp.hp = Math.max(0, sp.hp - dt * 0.45);
+          }
+        }
+        if (bath.soaped >= 14 && bath.suds.length === 0 && bath.dirt.every((d) => d.hp <= 0.08)) {
+          const cb = bath.onDone; bath = null; trigger("bath"); spawn("✨", W / 2, H * 0.48, 14, 100); cb?.();
+        }
       }
-      if (bath.ptr) { c.font = "28px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(bath.phase === "soap" ? "🧼" : "🚿", bath.ptr.x, bath.ptr.y - 12); }
-      c.fillStyle = "rgba(0,0,0,.62)"; c.beginPath(); c.roundRect(12, 12, W - 24, 32, 16); c.fill();
-      const pct = bath.phase === "soap" ? Math.round(bath.soap) : Math.round(100 - bath.soap);
-      c.fillStyle = "#fff"; c.font = "700 12.5px Vazirmatn,sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
-      c.fillText(bath.phase === "soap" ? `🧼 دست بکش و کف‌مالی کن: ${pct}٪` : `🚿 حالا با دوش کف‌ها رو بشور: ${pct}٪`, W / 2, 28);
+
+      if (bath) {
+        for (let i = bath.drops.length - 1; i >= 0; i--) {
+          const dr = bath.drops[i]; dr.x += dr.vx * dt; dr.y += dr.vy * dt; dr.life -= 0.04;
+          if (dr.life <= 0) { bath.drops.splice(i, 1); continue; }
+          c.fillStyle = `rgba(125,211,252,${dr.life.toFixed(2)})`;
+          c.beginPath(); c.ellipse(dr.x, dr.y, 2.2, 6, 0, 0, 6.283); c.fill();
+        }
+        c.font = "26px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+        const spDraw = (bath.tool === "soap" && bath.ptr && rubbing) ? bath.ptr : soapPos;
+        c.fillText("🧼", spDraw.x, spDraw.y);
+        c.fillText("🚿", showerPos.x, showerPos.y);
+
+        c.fillStyle = "rgba(0,0,0,.64)"; c.beginPath(); c.roundRect(12, 12, W - 24, 32, 16); c.fill();
+        c.fillStyle = "#fff"; c.font = "700 12px Vazirmatn,sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+        const msg = bath.soaped < 14
+          ? `🧼 صابون رو روی بدنش بمال (${Math.min(100, Math.round((bath.soaped / 14) * 100))}٪)`
+          : bath.tool !== "shower"
+            ? `🚿 حالا دوش رو از بالا بردار و کف‌ها رو بشور!`
+            : `🚿 دوش رو روی کف‌ها نگه دار (کف باقی‌مانده: ${bath.suds.length})`;
+        c.fillText(msg, W / 2, 28);
+      }
     }
 
     if (ball) {
@@ -579,7 +646,21 @@ export function createPetStage(container, initial, onInteract) {
     update(next) { st = { ...st, ...next }; },
     trigger, say,
     startGame(onDone) { bath = null; ball = null; game = { end: performance.now() + 15000, score: 0, stars: [], onDone }; },
-    startBath(onDone) { game = null; ball = null; bath = { phase: "soap", soap: 0, suds: [], drops: [], ptr: null, onDone }; },
+    startBath(onDone) {
+      game = null; ball = null;
+      const sc0 = (SCALE_BY_STAGE[st.stage] || 1) * Math.min(W / 320, H / 250, 1.15);
+      bath = {
+        tool: "soap",
+        draggingTool: null,
+        spraying: false,
+        soaped: 0,
+        suds: [],
+        dirt: DIRT_SPOTS.map((sp) => ({ ox: sp.x * sc0, oy: (sp.y + 42) * sc0, r: sp.r * sc0, hp: 1 })),
+        drops: [],
+        ptr: null,
+        onDone,
+      };
+    },
     startBall(onDone) { game = null; bath = null; ball = { x: W * 0.25, y: 54, vx: 210, vy: -120, r: 16, rot: 0, bounces: 0, end: performance.now() + 10000, onDone }; },
     stop() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); },
   };
