@@ -9426,11 +9426,6 @@ button.lt-seal:hover {
 }
 
 /* ===== یکپارچگی کامل هدر با رنگ تم فعال + رفع تداخل دکمه AI در کوییز ===== */
-.top-bar {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--bg, #050505) 92%, transparent) 0%, color-mix(in srgb, var(--bg, #050505) 68%, transparent) 72%, transparent 100%) !important;
-  border-block-end: 0 !important;
-  box-shadow: none !important;
-}
 .pet-act.is-locked { opacity: .48; filter: grayscale(.35); }
 .kn-body { padding-block-end: 84px; }
 
@@ -9473,4 +9468,64 @@ python tests/e2e_browser.py
 }
 .map-arena.map-real.is-dark .leaflet-tile-pane {
   filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(85%);
+}
+
+/* ===== نقشه: حالت شب بدون API Key + دکمه‌های نشان/بلد/گوگل‌مپ ===== */
+.elysium-dark-tiles {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(85%);
+}
+.map-apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-start: 8px;
+}
+.map-app-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--line2);
+  color: var(--text);
+  text-decoration: none;
+}
+.map-app-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.map-home-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.map-tap-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: rgba(18, 15, 24, 0.92);
+  border: 1px solid var(--line2);
+}
+
+/* ===== موسیقی: دکمه‌ی گوش دادن هم‌زمان ===== */
+.mu-sync-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mu-sync-btn.on {
+  background: var(--accent) !important;
+  color: #12101a !important;
+  border-color: transparent !important;
+  font-weight: 700;
 }

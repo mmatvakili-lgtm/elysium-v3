@@ -386,6 +386,40 @@ def _song_view(s):
             "mine": s["uploader_id"] == g.user["id"], "liked": g.user["id"] in likes, "liked_by_partner": any(u != g.user["id"] for u in likes)}
 
 
+import time as _time
+_MUSIC_SYNC = {}  # space_id -> {"song_id": int, "playing": bool, "position": float, "updated_at": float, "by_id": int, "by_name": str}
+
+
+@bp.get("/songs/sync")
+@sec.in_space
+def songs_sync_get():
+    st = _MUSIC_SYNC.get(g.user["space_id"])
+    return jsonify({"sync": st, "now": _time.time()})
+
+
+@bp.post("/songs/sync")
+@sec.in_space
+def songs_sync_set():
+    sid = g.user["space_id"]
+    d = body()
+    if d.get("stop"):
+        _MUSIC_SYNC.pop(sid, None)
+        return ok(sync=None, now=_time.time())
+    song_id = to_int(d.get("song_id"), 0, 1, 10**9)
+    if not song_id or not _song(song_id):
+        return sec.err("not_found", 404)
+    st = {
+        "song_id": song_id,
+        "playing": bool(d.get("playing")),
+        "position": max(0.0, float(d.get("position") or 0.0)),
+        "updated_at": _time.time(),
+        "by_id": g.user["id"],
+        "by_name": g.user["display_name"],
+    }
+    _MUSIC_SYNC[sid] = st
+    return ok(sync=st, now=st["updated_at"])
+
+
 @bp.get("/songs")
 @sec.in_space
 def songs_list():
