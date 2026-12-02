@@ -70,7 +70,7 @@ export async function render(el) {
 
   const statBar = (label, val, cls, extra = "") => {
     const numEl = h("b", null, num(val) + "٪");
-    const fillEl = h("i", { style: { inlineSize: val + "%" } });
+    const fillEl = h("i", { style: { "inline-size": val + "%" } });
     const node = h("div", { class: "pet-vstat" },
       h("div", { class: "pet-vtop" }, h("span", null, label), numEl),
       h("div", { class: "pet-bar " + cls + (extra ? " " + extra : "") }, fillEl));
@@ -134,7 +134,7 @@ export async function render(el) {
 
     const xpRow = h("div", { class: "pet-xp" },
       h("div", { class: "row spread" }, h("small", { class: "muted" }, `XP ${num(p.xp_cur)} / ${num(p.xp_need)}`), bonusChip),
-      h("div", { class: "pet-bar xp" }, h("i", { style: { inlineSize: xpPct + "%" } })));
+      h("div", { class: "pet-bar xp" }, h("i", { style: { "inline-size": xpPct + "%" } })));
 
     const energyStat = statBar("⚡ " + t("pet_energy"), p.energy, "v-energy", p.sleeping ? "charging" : "");
     const vitals = h("div", { class: "pet-vitals" },
@@ -161,8 +161,8 @@ export async function render(el) {
 
     const lockReason = (id, cd) => {
       if (id !== "sleep" && p.sleeping) return t("e_pet_sleeping");
-      if (id === "bath" && p.hygiene >= 90) return t("e_pet_already_clean");
-      if ((id === "play" && p.energy < 14) || (id === "game" && p.energy < 12)) return t("e_pet_tired");
+      if (id === "bath" && p.hygiene > 70) return t("e_pet_already_clean");
+      if ((id === "play" && p.energy < 8) || (id === "game" && p.energy < 12)) return t("e_pet_tired");
       if (cd > 0) return t("e_pet_cooldown", { seconds: num(cd) });
       return "";
     };
@@ -182,6 +182,9 @@ export async function render(el) {
             toast(t("pet_play_hint"));
             stageCtrl?.startBall(() => call("/api/pet/act", { action: "play" }, null, ["⚽", "💛"], "play"));
             return;
+          }
+          if (id === "sleep") {
+            stageCtrl?.exitModes?.();
           }
           call("/api/pet/act", { action: id }, e, [em, "✦"], id === "sleep" ? null : id);
         },
