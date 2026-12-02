@@ -9416,7 +9416,7 @@ button.lt-seal:hover {
 
 /* ===== افزایش شدید سرعت در موبایل (حذف blurهای سنگین GPU) ===== */
 @media (max-width: 820px) {
-  .glass, .panel, .top-bar, .dock, .side, .sheet, .menu-pop {
+  .glass, .panel, .dock, .side, .sheet, .menu-pop {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background-color: rgba(18, 15, 24, 0.94);
@@ -9447,3 +9447,7 @@ button.lt-seal:hover {
     border-block-start: 1px solid var(--line, rgba(255,255,255,.08));
   }
 }
+
+python manage.py check
+python tests/test_api.py
+python tests/e2e_browser.py
