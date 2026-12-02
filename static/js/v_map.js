@@ -230,9 +230,59 @@ export async function render(el) {
     const q = h("input", { type: "search", placeholder: t("map_search_ph"), autocomplete: "off" }), res = h("div", { class: "geo-results" }), name = h("input", { type: "text", maxlength: 80, placeholder: t("map_name_ph") }), note = h("input", { type: "text", maxlength: 300, placeholder: t("map_note_ph") });
     const df = dateField(S.space?.calendar || "gregorian", null), dateField_ = h("div", { class: "field", hidden: kind !== "been" }, h("label", null, t("map_when")), df.el), err = h("p", { class: "error", role: "alert" });
     const chosen = h("p", { class: "muted small" }, pick ? (pick.country ? "📍 " + pick.country : "📍 " + pick.lat.toFixed(2) + ", " + pick.lon.toFixed(2)) : t("map_pick_hint"));
-    const search = async () => { if (q.value.trim().length < 2) return; res.replaceChildren(h("p", { class: "muted small" }, "…"));
-      const { results } = await api.get("/api/geo/search?q=" + encodeURIComponent(q.value.trim()));
-      res.replaceChildren(...(results.length ? results.map((r) => h("button", { type: "button", onclick: () => { pick = { name: r.name, country: r.country || "", lat: r.lat, lon: r.lon }; name.value = r.name; chosen.textContent = `📍 ${r.name}${r.country ? " · " + r.country : ""}`; res.replaceChildren(); } }, `${r.name}${r.admin ? "، " + r.admin : ""}${r.country ? " · " + r.country : ""}`)) : [h("p", { class: "muted small" }, t("city_none"))])); };
+    const search = async () => {
+      const term = q.value.trim();
+      if (term.length < 2) return;
+      res.replaceChildren(h("p", { class: "muted small" }, "…"));
+      const low = term.toLowerCase();
+      let results = [];
+      // ۱) جستجوی آنی در لیست شهرها و کشورهای داخلی نقشه
+      if (G) {
+        const localC = G.countries.filter((k) => k.n.includes(term) || k.e.toLowerCase().includes(low)).slice(0, 4)
+          .map((k) => ({ name: lang() === "fa" ? k.n : k.e, admin: "", country: k.e, lat: k.ly, lon: k.lx }));
+        const localK = G.cities.filter((ci) => ci.n.toLowerCase().includes(low)).slice(0, 5)
+          .map((ci) => ({ name: ci.n, admin: "", country: ci.c || "", lat: ci.y, lon: ci.x }));
+        results.push(...localK, ...localC);
+      }
+      // ۲) جستجو از سرور
+      try {
+        const sr = await api.get("/api/geo/search?q=" + encodeURIComponent(term));
+        if (sr.results?.length) results = [...sr.results, ...results];
+      } catch {}
+      // ۳) فال‌بک مستقیم از مرورگر (Nominatim — پشتیبانی عالی از فارسی مثل تهران، شیراز، اصفهان)
+      if (results.length < 2) {
+        try {
+          const nr = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=fa,en&q=" + encodeURIComponent(term));
+          if (nr.ok) {
+            const arr = await nr.json();
+            results.push(...arr.map((x) => ({
+              name: (x.display_name || term).split(",")[0].trim(),
+              admin: (x.display_name || "").split(",").slice(1, 3).join("، ").trim(),
+              country: "",
+              lat: parseFloat(x.lat),
+              lon: parseFloat(x.lon),
+            })));
+          }
+        } catch {}
+      }
+      // حذف تکراری‌ها
+      const seen = new Set();
+      results = results.filter((r) => { const k = r.name + Math.round(r.lat * 10); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
+      res.replaceChildren(...(results.length ? results.map((r) => h("button", {
+        type: "button",
+        onclick: () => {
+          pick = { name: r.name, country: r.country || "", lat: r.lat, lon: r.lon };
+          name.value = r.name;
+          chosen.textContent = `📍 ${r.name}${r.country ? " · " + r.country : ""}`;
+          res.replaceChildren();
+        },
+      }, `${r.name}${r.admin ? "، " + r.admin : ""}${r.country ? " · " + r.country : ""}`)) : [h("p", { class: "muted small" }, t("city_none"))]));
+    };
+    const searchBtn = h("button", { type: "button", class: "btn ghost small", onclick: search }, icon("search"), t("search"));
+    const pickOnMapBtn = !at ? h("button", {
+      type: "button", class: "btn ghost small",
+      onclick: () => { s.close(); toast(t("map_hint")); arena.scrollIntoView({ behavior: "smooth", block: "center" }); },
+    }, icon("pin"), t("map_pick_hint")) : null;
     q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); search(); } });
     const kinds = h("div", { class: "tl-chips" }, [["wish", "map_wish_one"], ["been", "map_been_one"]].map(([k, l]) => h("button", { type: "button", class: "chip" + (k === kind ? " on" : ""), onclick: (ev) => { kind = k; emoji = k === "been" ? "📍" : "🌠"; kinds.querySelectorAll(".chip").forEach((b) => b.classList.toggle("on", b === ev.currentTarget)); dateField_.hidden = k !== "been"; } }, t(l))));
     const em = h("div", { class: "sk2-emojis" }, EMO.map((x) => h("button", { type: "button", class: "chip", onclick: (ev) => { emoji = x; em.querySelectorAll(".chip").forEach((b) => b.classList.toggle("on", b === ev.currentTarget)); } }, x)));
@@ -241,7 +291,8 @@ export async function render(el) {
       try { await api.post("/api/places", { name: name.value || pick.name, country: pick.country, lat: pick.lat, lon: pick.lon, kind, emoji, note: note.value, visited_on: kind === "been" ? df.value || null : null });
         s.close(); sfx.success?.(); view = { lon: pick.lon, lat: pick.lat, z: Math.max(view.z, 2.5) }; const r = arena.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + r.height / 2, { n: 18, items: ["📍", "✦", "★"] }); await load(); }
       catch (x) { err.textContent = errMsg(x.code, x.data); }
-    } }, h("div", { class: "field" }, h("label", null, t("map_search")), q), res, chosen, h("div", { class: "field" }, h("label", null, t("map_name")), name), kinds, dateField_, em, h("div", { class: "field" }, note), err,
+    } }, h("div", { class: "field" }, h("label", null, t("map_search")), h("div", { class: "row", style: { gap: "6px" } }, h("div", { class: "grow" }, q), searchBtn)),
+    res, chosen, pickOnMapBtn, h("div", { class: "field" }, h("label", null, t("map_name")), name), kinds, dateField_, em, h("div", { class: "field" }, note), err,
       h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, t("map_pin_it")))));
   }
   function detail(p) {

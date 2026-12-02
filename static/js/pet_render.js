@@ -14,6 +14,14 @@ const DIRT_SPOTS = [
   { x: -22, y: -74, r: 6 }, { x: 20, y: -64, r: 5.5 }, { x: 4, y: -42, r: 7.5 },
 ];
 
+const dirtCountFor = (hyg) => {
+  const h = hyg ?? 100;
+  if (h >= 75) return 0;
+  if (h >= 50) return 2;
+  if (h >= 25) return 4;
+  return DIRT_SPOTS.length;
+};
+
 export function createPetStage(container, initial, onInteract) {
   const cv = document.createElement("canvas");
   cv.className = "pet-cv";
@@ -147,6 +155,28 @@ export function createPetStage(container, initial, onInteract) {
       levelup: ["بزرگ‌تر شدم! 🎉⭐"],
     };
     if (lines[kind] && !st.sleeping) say(lines[kind][Math.floor(Math.random() * lines[kind].length)]);
+  }
+
+  function drawShowerHead(x, y, spraying) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(-0.45);
+    // دسته‌ی فلزی سه‌بعدی (متصل مستقیم به شیلنگ)
+    const hg = c.createLinearGradient(-5, 0, 5, 0);
+    hg.addColorStop(0, "#64748b"); hg.addColorStop(0.5, "#f1f5f9"); hg.addColorStop(1, "#475569");
+    c.fillStyle = hg;
+    c.beginPath(); c.roundRect(-4.5, 0, 9, 28, 4); c.fill();
+    // گردن و سرِ دوش
+    const cg = c.createRadialGradient(-4, -8, 2, 0, -6, 18);
+    cg.addColorStop(0, "#ffffff"); cg.addColorStop(0.55, "#cbd5e1"); cg.addColorStop(1, "#475569");
+    c.fillStyle = cg;
+    c.beginPath(); c.ellipse(0, -6, 16, 10, 0, 0, 6.283); c.fill();
+    // صفحه‌ی خروجی آب + سوراخ‌ها
+    c.fillStyle = spraying ? "#7dd3fc" : "#334155";
+    c.beginPath(); c.ellipse(-2, -1, 12, 5.5, 0, 0, 6.283); c.fill();
+    c.fillStyle = spraying ? "#e0f2fe" : "#94a3b8";
+    for (let i = -2; i <= 2; i++) { c.beginPath(); c.arc(-2 + i * 4.2, -1, 1.1, 0, 6.283); c.fill(); }
+    c.restore();
   }
 
   const sphere = (x, y, rx, ry, hi, base, sh) => {
@@ -456,8 +486,8 @@ export function createPetStage(container, initial, onInteract) {
     c.beginPath(); c.ellipse(24, 10, 9, 5.5, 0, 0, 6.283); c.fill();
     c.globalAlpha = 1;
 
-    const happyEyes = activeAnim === "pet" || activeAnim === "eat" || (!bath && rubbing) || st.mood === "ecstatic";
-    const closedEyes = st.sleeping || blink > 0.55;
+    const happyEyes = !st.sleeping && (activeAnim === "pet" || activeAnim === "eat" || (!bath && rubbing));
+    const closedEyes = st.sleeping || blink > 0.65;
     for (const s of [-1, 1]) {
       const ex = s * 15, ey = -3;
       if (closedEyes) {
@@ -494,13 +524,16 @@ export function createPetStage(container, initial, onInteract) {
     if (!bath) { drawAccessories("face", worn, headR); drawAccessories("head", worn, headR); }
     c.restore();
 
-    const dirtAlpha = bath
-      ? Math.max(0, (1 - bath.soap / 100) * (bath.phase === "soap" ? 0.55 : 0))
-      : Math.max(0, (60 - (st.hygiene ?? 100)) / 65);
-    if (dirtAlpha > 0.05) {
-      const count = Math.min(DIRT_SPOTS.length, Math.ceil(dirtAlpha * DIRT_SPOTS.length));
-      c.fillStyle = `rgba(92, 62, 36, ${Math.min(0.65, dirtAlpha)})`;
-      for (let i = 0; i < count; i++) { const sp = DIRT_SPOTS[i]; c.beginPath(); c.ellipse(sp.x, sp.y, sp.r, sp.r * 0.72, i, 0, 6.283); c.fill(); }
+    if (!bath) {
+      const cnt = dirtCountFor(st.hygiene);
+      if (cnt > 0) {
+        const al = st.hygiene < 25 ? 0.68 : st.hygiene < 50 ? 0.48 : 0.28;
+        c.fillStyle = `rgba(92, 62, 36, ${al})`;
+        for (let i = 0; i < cnt; i++) {
+          const sp = DIRT_SPOTS[i];
+          c.beginPath(); c.ellipse(sp.x, sp.y, sp.r, sp.r * 0.72, i, 0, 6.283); c.fill();
+        }
+      }
     }
     c.restore();
 
@@ -532,8 +565,8 @@ export function createPetStage(container, initial, onInteract) {
       c.beginPath(); c.moveTo(W / 2 - 76 * sc, baseY - 20 * sc); c.quadraticCurveTo(W / 2, baseY - 2 * sc, W / 2 + 76 * sc, baseY - 20 * sc);
       c.lineTo(W / 2 + 62 * sc, baseY + 22 * sc); c.quadraticCurveTo(W / 2, baseY + 34 * sc, W / 2 - 62 * sc, baseY + 22 * sc); c.closePath(); c.fill();
 
-      c.strokeStyle = "#94a3b8"; c.lineWidth = 4; c.lineCap = "round";
-      c.beginPath(); c.moveTo(W - 14, baseY + 4); c.quadraticCurveTo(W - 8, H * 0.52, showerPos.x + 6, showerPos.y + 8); c.stroke();
+      c.strokeStyle = "#94a3b8"; c.lineWidth = 4.5; c.lineCap = "round";
+     c.beginPath(); c.moveTo(W - 14, baseY + 4); c.quadraticCurveTo(W - 4, H * 0.54, showerPos.x + 12, showerPos.y + 24); c.stroke();
       c.fillStyle = "#475569"; c.beginPath(); c.roundRect(showerHook.x - 14, showerHook.y - 16, 28, 32, 10); c.fill();
       c.strokeStyle = bath.tool === "shower" ? "#38bdf8" : "rgba(255,255,255,.3)"; c.lineWidth = 2; c.stroke();
 
@@ -573,7 +606,7 @@ export function createPetStage(container, initial, onInteract) {
         c.font = "26px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
         const spDraw = (bath.tool === "soap" && bath.ptr && rubbing) ? bath.ptr : soapPos;
         c.fillText("🧼", spDraw.x, spDraw.y);
-        c.fillText("🚿", showerPos.x, showerPos.y);
+        drawShowerHead(showerPos.x, showerPos.y, bath.spraying && bath.tool === "shower");
 
         c.fillStyle = "rgba(0,0,0,.64)"; c.beginPath(); c.roundRect(12, 12, W - 24, 32, 16); c.fill();
         c.fillStyle = "#fff"; c.font = "700 12px Vazirmatn,sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
@@ -643,7 +676,11 @@ export function createPetStage(container, initial, onInteract) {
 
   raf = requestAnimationFrame(frame);
   return {
-    update(next) { st = { ...st, ...next }; },
+    update(next) {
+      const woke = st.sleeping && next.sleeping === false;
+      st = { ...st, ...next };
+      if (woke) { blink = 0; nextBlink = performance.now() / 1000 + 3.0; }
+    },
     trigger, say,
     startGame(onDone) { bath = null; ball = null; game = { end: performance.now() + 15000, score: 0, stars: [], onDone }; },
     startBath(onDone) {
@@ -655,7 +692,7 @@ export function createPetStage(container, initial, onInteract) {
         spraying: false,
         soaped: 0,
         suds: [],
-        dirt: DIRT_SPOTS.map((sp) => ({ ox: sp.x * sc0, oy: (sp.y + 42) * sc0, r: sp.r * sc0, hp: 1 })),
+        dirt: DIRT_SPOTS.slice(0, dirtCountFor(st.hygiene)).map((sp) => ({ ox: sp.x * sc0, oy: (sp.y + 42) * sc0, r: sp.r * sc0, hp: 1 })),
         drops: [],
         ptr: null,
         onDone,

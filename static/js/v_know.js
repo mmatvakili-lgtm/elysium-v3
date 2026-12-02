@@ -169,8 +169,8 @@ export async function render(el) {
     return h("div", { class: "stack" }, done.map((r) => {
       const pct = Math.round((r.score / r.total) * 100);
       const subj = r.mine_role === "subject";
-      const ansLabel = subj ? t("know_of") : t("know_guess_of", { name: nameOf(r.subject_id) });
-      const gessLabel = subj ? t("know_guess_of", { name: partnerName() }) : t("know_of");
+      const ansLabel = subj ? t("know_ans_me") : t("know_ans_them", { name: nameOf(r.subject_id) });
+      const gessLabel = subj ? t("know_guess_of", { name: partnerName() }) : t("know_guess_me");
       return h("article", { class: "panel glass kn-card kn-hist" },
         h("div", { class: "kn-head" },
           h("div", { class: "kn-ring", style: { "--p": pct } }, h("b", null, pct + "٪")),

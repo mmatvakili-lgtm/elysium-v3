@@ -39,7 +39,7 @@ SLEEP_ENERGY_GAIN = 30.0      # شارژ سریع‌تر در خواب (هر س�
 SLEEP_FULLNESS_DECAY = 0.5
 
 # زمان انتظار بین اکشن‌ها (ثانیه) تا رشد تدریجی و واقعی باشد
-COOLDOWNS = {"pet": 1200, "play": 2700, "bath": 3600, "game": 2700}
+COOLDOWNS = {"pet": 300, "play": 600, "bath": 900, "game": 600}
 
 MAX_NAME = 24
 

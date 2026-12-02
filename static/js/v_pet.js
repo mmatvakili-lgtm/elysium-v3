@@ -153,10 +153,17 @@ export async function render(el) {
       sleepTimer = setInterval(updateSleep, 4000);
     }
 
-    const actBtn = (id, em, cd) => h("button", {
-      class: "pet-act" + (id === "sleep" && p.sleeping ? " on" : ""),
-      disabled: id !== "sleep" && (p.sleeping || cd > 0 || (id === "play" && p.energy < 15)),
+    const lockReason = (id, cd) => {
+      if (id !== "sleep" && p.sleeping) return t("pet_lock_sleep");
+      if (cd > 0) return t("pet_lock_cd", { n: num(Math.ceil(cd / 60)) });
+      if ((id === "play" && p.energy < 15) || (id === "game" && p.energy < 12)) return t("pet_lock_energy");
+      return null;
+    };
+
+    const actBtn = (id, em, cd) => { const why = lockReason(id, cd); return h("button", {
+      class: "pet-act" + (id === "sleep" && p.sleeping ? " on" : "") + (why && id !== "sleep" ? " is-locked" : ""),
       onclick: (e) => {
+        if (why && id !== "sleep") return toast(why, true);
         if (id === "bath") {
           toast(t("pet_bath_hint"));
           stageCtrl?.startBath(() => call("/api/pet/act", { action: "bath" }, null, ["🫧", "✨"], "bath"));
@@ -170,12 +177,13 @@ export async function render(el) {
         call("/api/pet/act", { action: id }, e, [em, "✦"], id === "sleep" ? null : id);
       },
     }, h("span", { class: "em" }, em), h("b", null, t("pet_act_" + (id === "sleep" && p.sleeping ? "wake" : id))),
-      cd > 0 ? h("small", null, num(Math.ceil(cd / 60)) + "m") : null);
+      cd > 0 ? h("small", null, num(Math.ceil(cd / 60)) + "m") : null); };
 
+    const gameWhy = lockReason("game", p.cooldowns.game);
     const gameBtn = h("button", {
-      class: "pet-act",
-      disabled: p.sleeping || p.cooldowns.game > 0 || p.energy < 12,
+      class: "pet-act" + (gameWhy ? " is-locked" : ""),
       onclick: () => {
+        if (gameWhy) return toast(gameWhy, true);
         toast(t("pet_game_hint"));
         stageCtrl?.startGame(async (score) => {
           try {
