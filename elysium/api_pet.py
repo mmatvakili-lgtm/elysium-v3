@@ -225,15 +225,15 @@ def pet_act():
         st["happiness"] = _clamp(st["happiness"] + 14)
         xp = max(1, int(round(8 * mul)))
     elif act == "play":
-        if st["energy"] < 14:
+        if st["energy"] < 8:
             return sec.err("pet_tired", 409)
-        st["happiness"] = _clamp(st["happiness"] + 24)
-        st["energy"] = _clamp(st["energy"] - 12)
-        st["hygiene"] = _clamp(st["hygiene"] - 10)
-        st["fullness"] = _clamp(st["fullness"] - 6)
-        xp = max(1, int(round(16 * mul)))
+        st["happiness"] = _clamp(st["happiness"] + 20)
+        st["energy"] = _clamp(st["energy"] - 4)
+        st["hygiene"] = _clamp(st["hygiene"] - 6)
+        st["fullness"] = _clamp(st["fullness"] - 4)
+        xp = max(1, int(round(12 * mul)))
     else:  # bath
-        if st["hygiene"] >= 90:
+        if st["hygiene"] > 70:
             return sec.err("pet_already_clean", 409)
         st["hygiene"] = 100.0
         st["happiness"] = _clamp(st["happiness"] + 12)

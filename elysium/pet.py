@@ -40,7 +40,7 @@ SLEEP_ENERGY_GAIN = 18.0       # هر ساعت خواب = +۱۸٪ انرژی (ش
 SLEEP_FULLNESS_DECAY = 0.65
 
 # کول‌داون خیلی کوتاه فقط برای جلوگیری از اسپم؛ محدودیت واقعیِ بازی، انرژی است
-COOLDOWNS = {"pet": 20, "play": 30, "bath": 120, "game": 30}
+COOLDOWNS = {"pet": 0, "play": 0, "bath": 0, "game": 90}
 
 MAX_NAME = 24
 
