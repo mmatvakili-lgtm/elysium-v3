@@ -11,6 +11,12 @@ const ACC_EMOJI = {
   bow: "🎀", hat: "🎩", crown: "👑", flower: "🌸", headphones: "🎧", glasses: "🕶️", scarf: "🧣", cape: "🧥",
   room_cozy: "🛋️", room_garden: "🌿", room_beach: "🏖️", room_space: "🌌",
 };
+const STAGE_FOOD_EMOJI = {
+  baby:   { daily: "🍼", snack: "🥛", treat: "🥣", feast: "🍯", cake: "✨" },
+  young:  { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍗", cake: "🧁" },
+  grown:  { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍖", cake: "🎂" },
+  legend: { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍖", cake: "🎂" },
+};
 const FOOD_EMOJI = { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍖", cake: "🎂" };
 const TUT_ICONS = ["🐾", "🌱", "🫧", "🌙", "⭐"];
 
@@ -154,36 +160,40 @@ export async function render(el) {
     }
 
     const lockReason = (id, cd) => {
-      if (id !== "sleep" && p.sleeping) return t("pet_lock_sleep");
-      if (cd > 0) return t("pet_lock_cd", { n: num(Math.ceil(cd / 60)) });
-      if ((id === "play" && p.energy < 15) || (id === "game" && p.energy < 12)) return t("pet_lock_energy");
-      return null;
+      if (id !== "sleep" && p.sleeping) return t("e_pet_sleeping");
+      if (id === "bath" && p.hygiene >= 90) return t("e_pet_already_clean");
+      if ((id === "play" && p.energy < 14) || (id === "game" && p.energy < 12)) return t("e_pet_tired");
+      if (cd > 0) return t("e_pet_cooldown", { seconds: num(cd) });
+      return "";
     };
 
-    const actBtn = (id, em, cd) => { const why = lockReason(id, cd); return h("button", {
-      class: "pet-act" + (id === "sleep" && p.sleeping ? " on" : "") + (why && id !== "sleep" ? " is-locked" : ""),
-      onclick: (e) => {
-        if (why && id !== "sleep") return toast(why, true);
-        if (id === "bath") {
-          toast(t("pet_bath_hint"));
-          stageCtrl?.startBath(() => call("/api/pet/act", { action: "bath" }, null, ["🫧", "✨"], "bath"));
-          return;
-        }
-        if (id === "play") {
-          toast(t("pet_play_hint"));
-          stageCtrl?.startBall(() => call("/api/pet/act", { action: "play" }, null, ["⚽", "💛"], "play"));
-          return;
-        }
-        call("/api/pet/act", { action: id }, e, [em, "✦"], id === "sleep" ? null : id);
-      },
-    }, h("span", { class: "em" }, em), h("b", null, t("pet_act_" + (id === "sleep" && p.sleeping ? "wake" : id))),
-      cd > 0 ? h("small", null, num(Math.ceil(cd / 60)) + "m") : null); };
+    const actBtn = (id, em, cd) => {
+      const reason = lockReason(id, cd);
+      return h("button", {
+        class: "pet-act" + (id === "sleep" && p.sleeping ? " on" : "") + (reason ? " is-locked" : ""),
+        onclick: (e) => {
+          if (reason) { toast(reason, true); return; }
+          if (id === "bath") {
+            toast(t("pet_bath_hint"));
+            stageCtrl?.startBath(() => call("/api/pet/act", { action: "bath" }, null, ["🫧", "✨"], "bath"));
+            return;
+          }
+          if (id === "play") {
+            toast(t("pet_play_hint"));
+            stageCtrl?.startBall(() => call("/api/pet/act", { action: "play" }, null, ["⚽", "💛"], "play"));
+            return;
+          }
+          call("/api/pet/act", { action: id }, e, [em, "✦"], id === "sleep" ? null : id);
+        },
+      }, h("span", { class: "em" }, em), h("b", null, t("pet_act_" + (id === "sleep" && p.sleeping ? "wake" : id))),
+        cd > 0 ? h("small", null, num(cd) + "s") : null);
+    };
 
-    const gameWhy = lockReason("game", p.cooldowns.game);
+    const gReason = lockReason("game", p.cooldowns.game);
     const gameBtn = h("button", {
-      class: "pet-act" + (gameWhy ? " is-locked" : ""),
+      class: "pet-act" + (gReason ? " is-locked" : ""),
       onclick: () => {
-        if (gameWhy) return toast(gameWhy, true);
+        if (gReason) { toast(gReason, true); return; }
         toast(t("pet_game_hint"));
         stageCtrl?.startGame(async (score) => {
           try {
@@ -194,7 +204,7 @@ export async function render(el) {
         });
       },
     }, h("span", { class: "em" }, "⭐"), h("b", null, t("pet_act_game")),
-      p.cooldowns.game > 0 ? h("small", null, num(Math.ceil(p.cooldowns.game / 60)) + "m") : null);
+      p.cooldowns.game > 0 ? h("small", null, num(p.cooldowns.game) + "s") : null);
 
     const actions = h("div", { class: "pet-actions" },
       actBtn("pet", "🤗", p.cooldowns.pet),
@@ -211,13 +221,21 @@ export async function render(el) {
 
     let bodySec;
     if (tab === "care") {
+      const fMap = STAGE_FOOD_EMOJI[p.stage] || FOOD_EMOJI;
+      const lblKey = (fid) => (p.stage === "baby" ? "pet_bfood_" : "pet_food_") + fid;
       bodySec = h("section", { class: "panel glass stack" },
-        h("h3", null, t("pet_feed")),
+        h("h3", null, p.stage === "baby" ? t("pet_feed_baby") : t("pet_feed")),
         h("div", { class: "pet-grid" }, D.foods.map((f) => {
           const free = f.cost === 0, off = free ? p.fed_today : D.balance < f.cost;
-          return h("button", { class: "pet-card", disabled: off, onclick: (e) => call("/api/pet/feed", { food: f.id }, e, ["❤", FOOD_EMOJI[f.id], "✦"], "eat") },
-            h("span", { class: "em" }, FOOD_EMOJI[f.id]),
-            h("b", null, t("pet_food_" + f.id)),
+          return h("button", {
+            class: "pet-card" + (p.fullness >= 95 && !off ? " is-locked" : ""),
+            disabled: off,
+            onclick: (e) => {
+              if (p.fullness >= 95) { toast(t("e_pet_already_full"), true); return; }
+              call("/api/pet/feed", { food: f.id }, e, ["❤", fMap[f.id], "✦"], "eat");
+            },
+          }, h("span", { class: "em" }, fMap[f.id]),
+            h("b", null, t(lblKey(f.id))),
             h("small", null, free ? (p.fed_today ? t("pet_fed_today") : t("pet_free")) : t("pet_cost", { n: num(f.cost) })));
         })));
     } else if (tab === "shop") {

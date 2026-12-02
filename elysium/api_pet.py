@@ -1,6 +1,5 @@
-"""پت مشترک پیشرفته: ۴ نیاز به‌هم‌پیوسته، ضریب مراقبت XP، شارژ زنده‌ی خواب، مینی‌بازی و دفترچه."""
+"""پت مشترک پیشرفته: محاسبه‌ی دقیق خواب با parse_iso، نیازهای به‌هم‌پیوسته، محدودیت‌های منطقی سیری/تمیزی و رشد تدریجی."""
 import json
-from datetime import datetime, timezone
 
 from flask import Blueprint, g, jsonify
 
@@ -13,22 +12,18 @@ from .notify import notify
 bp = Blueprint("pet", __name__, url_prefix="/api")
 
 
-def _now():
-    return datetime.now(timezone.utc)
-
-
 def _hours_since(ts):
     dt = util.parse_iso(ts)
     if not dt:
         return 0.0
-    return max(0.0, (_now() - dt).total_seconds() / 3600.0)
+    return max(0.0, (util.now() - dt).total_seconds() / 3600.0)
 
 
 def _secs_left(ts, cd):
     dt = util.parse_iso(ts)
     if not dt:
         return 0
-    elapsed = (_now() - dt).total_seconds()
+    elapsed = (util.now() - dt).total_seconds()
     return max(0, int(cd - elapsed))
 
 
@@ -37,17 +32,20 @@ def _clamp(v):
 
 
 def _live_stats(row):
-    """محاسبه‌ی لحظه‌ای ۴ نیاز (گرسنگی و کثیفی روی سرعت افت شادی و انرژی اثر می‌گذارند)"""
+    """محاسبه‌ی لحظه‌ای ۴ نیاز (نوزاد کمی سریع‌تر خسته و گرسنه می‌شود)"""
     ref = row["updated_at"] or row["fed_at"]
     hrs = _hours_since(ref)
     sleeping = bool(row["sleeping"])
-    full_decay = P.SLEEP_FULLNESS_DECAY if sleeping else P.DECAY_FULLNESS
+    _, stage, _, _ = P.level_info(row["xp"])
+    baby_mul = 1.15 if stage == "baby" else 1.0
+
+    full_decay = P.SLEEP_FULLNESS_DECAY if sleeping else P.DECAY_FULLNESS * baby_mul
     fullness = _clamp(row["fullness"] - hrs * full_decay)
-    hygiene = _clamp(row["hygiene"] - hrs * (P.DECAY_HYGIENE * (0.35 if sleeping else 1.0)))
-    hungry_mul = 1.5 if fullness < 20 else 1.0
-    dirty_mul = 1.4 if hygiene < 25 else 1.0
-    happiness = _clamp(row["happiness"] - hrs * P.DECAY_HAPPINESS * (0.4 if sleeping else hungry_mul * dirty_mul))
-    energy = _clamp(row["energy"] + hrs * P.SLEEP_ENERGY_GAIN) if sleeping else _clamp(row["energy"] - hrs * P.DECAY_ENERGY * hungry_mul)
+    hygiene = _clamp(row["hygiene"] - hrs * (P.DECAY_HYGIENE * (0.3 if sleeping else 1.0)))
+    hungry_mul = 1.45 if fullness < 20 else 1.0
+    dirty_mul = 1.35 if hygiene < 25 else 1.0
+    happiness = _clamp(row["happiness"] - hrs * P.DECAY_HAPPINESS * (0.35 if sleeping else hungry_mul * dirty_mul))
+    energy = _clamp(row["energy"] + hrs * P.SLEEP_ENERGY_GAIN) if sleeping else _clamp(row["energy"] - hrs * P.DECAY_ENERGY * baby_mul * hungry_mul)
     if sleeping and energy >= 100.0:
         sleeping = False
     return {"fullness": fullness, "happiness": happiness, "energy": energy, "hygiene": hygiene, "sleeping": sleeping}
@@ -181,6 +179,8 @@ def pet_feed():
     elif _balance(sid)[0] < cost:
         return sec.err("pet_no_points", 402)
     st = _live_stats(row)
+    if st["fullness"] >= 95:
+        return sec.err("pet_already_full", 409)
     xp = max(1, int(round(base_xp * P.care_multiplier(st))))
     st["sleeping"] = False
     st["fullness"] = _clamp(st["fullness"] + gain)
@@ -222,20 +222,22 @@ def pet_act():
 
     mul = P.care_multiplier(st)
     if act == "pet":
-        st["happiness"] = _clamp(st["happiness"] + 16)
-        xp = max(1, int(round(10 * mul)))
+        st["happiness"] = _clamp(st["happiness"] + 14)
+        xp = max(1, int(round(8 * mul)))
     elif act == "play":
-        if st["energy"] < 15:
+        if st["energy"] < 14:
             return sec.err("pet_tired", 409)
-        st["happiness"] = _clamp(st["happiness"] + 26)
-        st["energy"] = _clamp(st["energy"] - 10)
+        st["happiness"] = _clamp(st["happiness"] + 24)
+        st["energy"] = _clamp(st["energy"] - 12)
         st["hygiene"] = _clamp(st["hygiene"] - 10)
-        st["fullness"] = _clamp(st["fullness"] - 7)
-        xp = max(1, int(round(18 * mul)))
+        st["fullness"] = _clamp(st["fullness"] - 6)
+        xp = max(1, int(round(16 * mul)))
     else:  # bath
+        if st["hygiene"] >= 90:
+            return sec.err("pet_already_clean", 409)
         st["hygiene"] = 100.0
         st["happiness"] = _clamp(st["happiness"] + 12)
-        xp = max(1, int(round(20 * mul)))
+        xp = max(1, int(round(18 * mul)))
 
     _save_stats(sid, st, f", {col}=?, xp=xp+?", (now, xp))
     _log(sid, me, act)
@@ -264,7 +266,7 @@ def pet_game():
     xp = max(1, int(round((5 + score * 2) * P.care_multiplier(st))))
     st["happiness"] = _clamp(st["happiness"] + 10 + score * 1.4)
     st["energy"] = _clamp(st["energy"] - 10)
-    st["fullness"] = _clamp(st["fullness"] - 6)
+    st["fullness"] = _clamp(st["fullness"] - 5)
     now = util.iso()
     _save_stats(sid, st, ", last_game_at=?, xp=xp+?", (now, xp))
     _log(sid, me, "game", str(score))
