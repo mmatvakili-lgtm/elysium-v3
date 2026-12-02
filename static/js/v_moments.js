@@ -1,11 +1,12 @@
 import { brushPicker } from "./brush.js";
-import { h, icon, iconBtn, empty, toast, confirmBox, ago, fmtDateTime } from "./ui.js";
+import { h, icon, iconBtn, empty, toast, confirmBox, sheet, ago, fmtDateTime, pick, shrinkImage } from "./ui.js";
 import { t, errMsg } from "./i18n.js";
 import { api, S } from "./api.js";
 import { sfx, vibrate } from "./sfx.js";
-import { pick, shrinkImage } from "./ui.js";
 
 const who = (mine) => (mine ? S.user : S.partner) || S.user;
+const fmtSec = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const D_REACTS = ["❤️", "🥰", "😍", "😂", "🔥", "🥹", "✨", "👏"];
 
 export async function render(el, arg) {
   const tab = arg === "doodle" ? "doodle" : "echo"; let stop = null;
@@ -19,61 +20,180 @@ export async function render(el, arg) {
   return () => stop?.();
 }
 
-// یک پنل بدون نوار تب (برای بخش «احساس»): kind = "echo" | "doodle"
 export async function renderPane(el, kind) {
   const body = h("div"); el.replaceChildren(body);
   return await (kind === "doodle" ? doodles(body) : echoes(body));
 }
 
-// ---------------------------------------------------------------- پژواک
+// --- پلیر ویس اختصاصی هماهنگ با تم Elysium
+let activeAudio = null;
+function voicePlayer(url) {
+  const a = h("audio", { src: url, preload: "metadata", hidden: true });
+  const btn = h("button", { type: "button", class: "vp-play", "aria-label": t("play") }, icon("play"));
+  const fill = h("i");
+  const bar = h("div", { class: "vp-bar", onclick: (e) => {
+    if (!a.duration) return;
+    const r = bar.getBoundingClientRect();
+    const frac = document.dir === "rtl" ? (r.right - e.clientX) / r.width : (e.clientX - r.left) / r.width;
+    a.currentTime = Math.max(0, Math.min(1, frac)) * a.duration;
+  } }, fill);
+  const tm = h("small", { class: "vp-time ltr" }, "0:00");
+  const sync = () => {
+    btn.replaceChildren(icon(a.paused ? "play" : "pause"));
+    const d = a.duration || 0;
+    fill.style.inlineSize = d ? (a.currentTime / d) * 100 + "%" : "0%";
+    tm.textContent = a.paused && !a.currentTime ? fmtSec(d) : fmtSec(a.currentTime) + (d ? " / " + fmtSec(d) : "");
+  };
+  btn.onclick = () => {
+    if (a.paused) { if (activeAudio && activeAudio !== a) activeAudio.pause(); activeAudio = a; a.play().catch(() => {}); }
+    else a.pause();
+  };
+  a.addEventListener("play", sync); a.addEventListener("pause", sync);
+  a.addEventListener("timeupdate", sync); a.addEventListener("loadedmetadata", sync); a.addEventListener("ended", sync);
+  return h("div", { class: "vp" }, a, btn, bar, tm);
+}
+
+// ---------------------------------------------------------------- پژواک پیشرفته
 async function echoes(box) {
-  const chat = h("div", { class: "chat", role: "log" });
+  const chat = h("div", { class: "chat ec-chat", role: "log" });
   const text = h("textarea", { rows: 1, maxlength: 600, placeholder: t("echo_ph"), "aria-label": t("echo_ph") });
-  let rec = null, chunks = [], recTimer = null;
+  const sendBtn = h("button", { class: "icon-btn", type: "button", "aria-label": t("send"), style: { color: "var(--me)" } }, icon("send"));
   const mic = h("button", { class: "icon-btn", type: "button", "aria-label": t("record") }, icon("mic"));
-  const send = async () => { const v = text.value.trim(); if (!v) return; text.value = ""; try { await api.post("/api/echoes", { body: v }); load(); } catch (e) { toast(errMsg(e.code), true); text.value = v; } };
-  text.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+  const recBar = h("div", { class: "ec-recbar", hidden: true });
+  const jumpBtn = h("button", { type: "button", class: "ec-jump", hidden: true, "aria-label": "↓", onclick: () => scrollEnd(true) }, "↓");
+
+  let rec = null, chunks = [], recTimer = null, recTick = 0, recSecs = 0, sending = false, pendingBlob = null, lastCount = 0;
+
+  const scrollEnd = (smooth = false) => {
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+  };
+  const onScroll = () => {
+    const far = document.documentElement.scrollHeight - (window.scrollY + window.innerHeight) > 220;
+    jumpBtn.hidden = !far;
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+
+  const sendText = async () => {
+    if (sending) return;
+    const v = text.value.trim(); if (!v) return;
+    sending = true; sendBtn.disabled = true; text.value = "";
+    try { await api.post("/api/echoes", { body: v }); await load(true); }
+    catch (e) { toast(errMsg(e.code), true); text.value = v; }
+    finally { sending = false; sendBtn.disabled = false; }
+  };
+  sendBtn.onclick = sendText;
+  text.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendText(); } });
+
+  const clearPending = () => { pendingBlob = null; recBar.hidden = true; recBar.replaceChildren(); };
+  const sendVoice = async () => {
+    if (!pendingBlob || sending) return;
+    sending = true;
+    const blob = pendingBlob;
+    recBar.replaceChildren(h("span", { class: "muted small" }, t("uploading")));
+    const fd = new FormData();
+    fd.append("file", new File([blob], "voice." + (blob.type.includes("mp4") ? "m4a" : "webm"), { type: blob.type }));
+    try { await api.form("/api/echoes", fd); sfx.success(); clearPending(); await load(true); }
+    catch (e) { toast(errMsg(e.code), true); clearPending(); }
+    finally { sending = false; }
+  };
+
   mic.onclick = async () => {
+    if (sending) return;
     if (rec) { rec.stop(); return; }
+    clearPending();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mt = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((m) => MediaRecorder.isTypeSupported?.(m));
-      rec = new MediaRecorder(stream, mt ? { mimeType: mt } : undefined); chunks = [];
-      rec.ondataavailable = (e) => chunks.push(e.data);
-      rec.onstop = async () => {
-        stream.getTracks().forEach((x) => x.stop()); clearTimeout(recTimer); mic.classList.remove("rec");
-        const blob = new Blob(chunks, { type: rec.mimeType }); rec = null;
-        if (blob.size < 1500) return;
-        const fd = new FormData(); fd.append("file", new File([blob], "voice." + (blob.type.includes("mp4") ? "m4a" : "webm"), { type: blob.type }));
-        try { await api.form("/api/echoes", fd); load(); } catch (e) { toast(errMsg(e.code), true); }
+      rec = new MediaRecorder(stream, mt ? { mimeType: mt } : undefined); chunks = []; recSecs = 0;
+      const timerEl = h("b", { class: "ltr" }, "0:00");
+      recBar.hidden = false;
+      recBar.replaceChildren(h("i", { class: "ec-recdot" }), h("span", null, t("recording")), timerEl,
+        h("button", { type: "button", class: "btn small", onclick: () => rec?.stop() }, t("stop")));
+      recTick = setInterval(() => { recSecs++; timerEl.textContent = fmtSec(recSecs); }, 1000);
+      rec.ondataavailable = (e) => e.data?.size && chunks.push(e.data);
+      rec.onstop = () => {
+        stream.getTracks().forEach((x) => x.stop()); clearTimeout(recTimer); clearInterval(recTick);
+        mic.classList.remove("rec");
+        const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" }); rec = null;
+        if (blob.size < 1200) { clearPending(); return; }
+        pendingBlob = blob;
+        const prevUrl = URL.createObjectURL(blob);
+        recBar.hidden = false;
+        recBar.replaceChildren(voicePlayer(prevUrl),
+          h("div", { class: "row", style: { gap: "6px" } },
+            h("button", { type: "button", class: "btn small", onclick: sendVoice }, icon("send"), t("send")),
+            iconBtn("trash", t("cancel"), clearPending)));
       };
       rec.start(); mic.classList.add("rec"); recTimer = setTimeout(() => rec?.stop(), 120000);
     } catch { toast(t("mic_denied"), true); }
   };
-  const load = async () => {
-    const { echoes: list } = await api.get("/api/echoes?mark=1");
-    const atBottom = window.innerHeight + scrollY >= document.body.scrollHeight - 80;
-    chat.replaceChildren(...(list.length ? [...list].reverse().map((e) => h("div", { class: "bubble" + (e.mine ? " mine" : ""), style: { "--c": who(e.mine).color } },
-      e.kind === "voice" ? h("audio", { src: e.url, controls: true, preload: "none" }) : e.body,
-      h("span", { class: "time" }, ago(e.created_at) + (e.mine && e.read_at ? " ✓✓" : ""), e.mine ? h("button", { class: "icon-btn", style: { "inline-size": "22px", "block-size": "22px" }, "aria-label": t("delete"), onclick: async () => { await api.del("/api/echoes/" + e.id); load(); } }, icon("x")) : null))) : [empty(t("echo_empty"))]));
-    if (atBottom) window.scrollTo(0, document.body.scrollHeight);
+
+  const editEcho = (e) => {
+    const inp = h("textarea", { maxlength: 600, style: { "min-block-size": "90px" } }); inp.value = e.body || "";
+    const s = sheet(t("edit"), h("form", { class: "stack", onsubmit: async (ev) => {
+      ev.preventDefault();
+      try { await api.patch("/api/echoes/" + e.id, { body: inp.value }); s.close(); load(); }
+      catch (x) { toast(errMsg(x.code), true); }
+    } }, inp, h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, t("save")))));
   };
-  box.replaceChildren(chat, h("div", { class: "composer" }, mic, h("div", { class: "grow" }, text), h("button", { class: "icon-btn", "aria-label": t("send"), onclick: send, style: { color: "var(--me)" } }, icon("send"))));
-  await load(); window.scrollTo(0, document.body.scrollHeight);
-  const timer = setInterval(() => { if (!document.hidden) load().catch(() => {}); }, 12000);   // خطای شبکه‌ی موقت بی‌صدا
-  return () => { clearInterval(timer); rec?.stop(); };
+
+  const load = async (forceScroll = false) => {
+    const { echoes: list } = await api.get("/api/echoes?mark=1");
+    const nearBottom = forceScroll || !lastCount || (document.documentElement.scrollHeight - (window.scrollY + window.innerHeight) < 140);
+    lastCount = list.length;
+    chat.replaceChildren(...(list.length ? [...list].reverse().map((e) => h("div", { class: "bubble" + (e.mine ? " mine" : ""), style: { "--c": who(e.mine).color } },
+      e.kind === "voice" ? voicePlayer(e.url) : h("div", { class: "ec-txt" }, e.body),
+      h("span", { class: "time" }, ago(e.created_at) + (e.mine && e.read_at ? " ✓✓" : ""),
+        e.mine && e.kind !== "voice" ? h("button", { class: "icon-btn ec-mini", "aria-label": t("edit"), onclick: () => editEcho(e) }, icon("edit")) : null,
+        e.mine ? h("button", { class: "icon-btn ec-mini", "aria-label": t("delete"), onclick: async () => { if (await confirmBox(t("delete_q"))) { await api.del("/api/echoes/" + e.id); load(); } } }, icon("x")) : null)))
+      : [empty(t("echo_empty"))]));
+    if (nearBottom) requestAnimationFrame(() => scrollEnd(false));
+  };
+
+  const compWrap = h("div", { class: "ec-composer-wrap" }, recBar, h("div", { class: "composer" }, mic, h("div", { class: "grow" }, text), sendBtn));
+  box.replaceChildren(h("div", { class: "ec-wrap" }, chat, jumpBtn, compWrap));
+  await load(true);
+  const timer = setInterval(() => { if (!document.hidden) load(false).catch(() => {}); }, 10000);
+  return () => { clearInterval(timer); clearInterval(recTick); window.removeEventListener("scroll", onScroll); rec?.stop(); };
 }
 
-// ---------------------------------------------------------------- بوم (نقاشی، عکس، ویدیو)
+// ---------------------------------------------------------------- بوم (نقاشی، عکس، ویدیو) با نمایشگر، دانلود، ریاکشن و ویرایش
 async function doodles(box) {
   let mode = "draw";
   const hist = h("div", { class: "grid" }), pane = h("div"), modes = h("div", { class: "seg", role: "tablist" });
   const drawModes = () => modes.replaceChildren(...["draw", "photo", "video"].map((k) => h("button", { role: "tab", "aria-selected": String(mode === k), onclick: () => { mode = k; drawModes(); paintPane(); } }, t("dm_" + k))));
+
+  function openDoodle(d) {
+    const rxList = h("div", { class: "fl-chips" });
+    const drawRx = (rxs) => rxList.replaceChildren(...(rxs || []).map((r) => h("span", { class: "chip" }, `${r.emoji} ${r.who}${r.note ? ": " + r.note : ""}`)));
+    drawRx(d.reactions);
+    const rxNote = h("input", { type: "text", maxlength: 140, placeholder: t("rx_note_ph") });
+    const sendRx = async (em) => {
+      try { const res = await api.post(`/api/doodles/${d.id}/react`, { emoji: em, note: rxNote.value.trim() }); d.reactions = res.reactions; drawRx(d.reactions); rxNote.value = ""; toast(em); loadHist(); }
+      catch (x) { toast(errMsg(x.code), true); }
+    };
+    const s = sheet(d.caption || t("doodle"), h("div", { class: "stack" },
+      d.kind === "video" ? h("video", { src: d.url, controls: true, playsinline: true, style: { "max-block-size": "52dvh", "border-radius": "16px", margin: "auto", "inline-size": "100%" } })
+        : h("img", { src: d.url, alt: d.caption || "", style: { "max-block-size": "52dvh", "border-radius": "16px", margin: "auto", "object-fit": "contain" } }),
+      rxList,
+      h("div", { class: "fl-chips" }, D_REACTS.map((em) => h("button", { type: "button", class: "fl-emoji", onclick: () => sendRx(em) }, em))),
+      rxNote,
+      h("div", { class: "row wrap", style: { gap: "8px" } },
+        h("a", { class: "btn ghost small", href: d.url, download: "elysium-" + d.id }, icon("download"), t("download")),
+        d.mine ? h("button", { class: "btn ghost small", onclick: () => {
+          const cap = h("input", { type: "text", maxlength: 200, value: d.caption || "" });
+          const es = sheet(t("edit"), h("form", { class: "stack", onsubmit: async (ev) => { ev.preventDefault(); await api.patch("/api/doodles/" + d.id, { caption: cap.value }); es.close(); s.close(); loadHist(); } }, cap, h("button", { class: "btn", type: "submit" }, t("save"))));
+        } }, icon("edit"), t("edit")) : null,
+        d.mine ? h("button", { class: "btn danger small", onclick: async () => { if (await confirmBox(t("delete_q"))) { await api.del("/api/doodles/" + d.id); s.close(); loadHist(); } } }, icon("trash"), t("delete")) : null)));
+  }
+
   const loadHist = async () => {
     const { doodles: list } = await api.get("/api/doodles");
-    hist.replaceChildren(...list.map((d) => h("div", { class: "tile", style: { background: d.kind === "drawing" ? "#14122b" : "var(--glass)" } },
-      d.kind === "video" ? h("video", { src: d.url, controls: true, playsinline: true, preload: "metadata" }) : h("img", { src: d.url, alt: d.caption || t("doodle"), loading: "lazy" }),
-      d.mine ? h("button", { class: "icon-btn fav", "aria-label": t("delete"), onclick: async () => { if (await confirmBox(t("delete_q"))) { await api.del("/api/doodles/" + d.id); loadHist(); } } }, icon("trash")) : h("span", { class: "dot kind", style: { "--c": S.partner?.color || "var(--them)" } }))));
+    hist.replaceChildren(...list.map((d) => h("div", { class: "tile dd-tile", style: { background: d.kind === "drawing" ? "#14122b" : "var(--glass)", cursor: "pointer" }, onclick: () => openDoodle(d) },
+      d.kind === "video" ? h("video", { src: d.url, playsinline: true, preload: "metadata", muted: true }) : h("img", { src: d.url, alt: d.caption || t("doodle"), loading: "lazy" }),
+      (d.reactions && d.reactions.length) ? h("span", { class: "dd-rxbadge" }, d.reactions.map((r) => r.emoji).join("")) : null,
+      d.mine ? h("button", { class: "icon-btn fav", "aria-label": t("delete"), onclick: async (ev) => { ev.stopPropagation(); if (await confirmBox(t("delete_q"))) { await api.del("/api/doodles/" + d.id); loadHist(); } } }, icon("trash"))
+        : h("span", { class: "dot kind", style: { "--c": S.partner?.color || "var(--them)" } }))));
   };
   const send = async (file, caption, kind) => {
     const fd = new FormData(); fd.append("file", file); fd.append("caption", caption); fd.append("kind", kind);
@@ -107,7 +227,7 @@ async function doodles(box) {
     const go = h("button", { class: "btn", disabled: true, onclick: async () => { go.disabled = true; if (await send(file, caption.value, kind)) { file = null; prev.replaceChildren(); caption.value = ""; } else go.disabled = false; } }, icon("send"), t("send"));
     const choose = async () => {
       [file] = await pick(kind === "photo" ? "image/*" : "video/*"); if (!file) return;
-      if (kind === "photo") file = await shrinkImage(file, 1800);
+      if (kind === "photo") { try { file = await shrinkImage(file, 1800); } catch {} }
       if (file.size > 24 * 1024 * 1024) { file = null; return toast(t("e_too_big"), true); }
       const url = URL.createObjectURL(file); prev.replaceChildren(kind === "photo" ? h("img", { src: url, alt: "", style: { "max-block-size": "46dvh", "border-radius": "18px", margin: "auto" } }) : h("video", { src: url, controls: true, playsinline: true, style: { "max-block-size": "46dvh", "border-radius": "18px", margin: "auto" } })); go.disabled = false;
     };

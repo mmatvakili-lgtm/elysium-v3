@@ -28,9 +28,16 @@ export async function render(el) {
   const list = h("div");
   const hero = h("section", { class: "panel glass reveal vlt-hero" }, door("closed"), h("div", { class: "vlt-hero-t" }, h("h2", null, t("nav_vault")), h("p", { class: "muted" }, t("vault_intro")),
     h("button", { class: "btn", onclick: () => editor(null) }, icon("plus"), t("vault_new"))));
-  const load = async () => {
-    const { items } = await api.get("/api/vault");
+  let all = [], filter = "all";
+  const seg = h("div", { class: "seg", role: "tablist" });
+  const FILTERS = { all: () => true, locked: (v) => !v.opened, opened: (v) => v.opened, mine: (v) => v.mine };
+  const paint = () => {
+    seg.replaceChildren(...Object.keys(FILTERS).map((k) => h("button", { role: "tab", type: "button", "aria-selected": String(filter === k), onclick: () => { filter = k; paint(); } }, t("vault_f_" + k))));
+    const items = all.filter(FILTERS[filter]);
     list.replaceChildren(items.length ? h("div", { class: "vlt-grid" }, items.map(card)) : empty(t("vault_empty")));
+  };
+  const load = async () => {
+    all = (await api.get("/api/vault")).items; paint();
   };
   const card = (v) => {
     const locked = !v.mine && !v.opened && v.locked_until;
@@ -110,6 +117,6 @@ export async function render(el) {
     } }, dots, ...panes, err, h("div", { class: "actions" }, back, next, save)));
     go(0);
   }
-  el.replaceChildren(h("div", { class: "stack" }, hero, list));
+  el.replaceChildren(h("div", { class: "stack" }, hero, seg, list));
   await load();
 }

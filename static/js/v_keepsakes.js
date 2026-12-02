@@ -51,6 +51,14 @@ async function reasons(box) {
       h("form", { class: "row wrap", style: { margin: "14px 0" }, onsubmit: async (e) => { e.preventDefault(); await api.post("/api/reasons", { emoji: em.value, title: ti.value, body: bo.value }); load(); } }, em, h("div", { class: "grow" }, ti), h("button", { class: "btn small", type: "submit" }, icon("plus"), t("add"))), h("div", { class: "row" }, bo),
       h("div", { class: "section-title" }, h("h3", null, t("reasons_mine", { n: d.mine.length }))),
       d.mine.length ? h("div", { class: "list" }, d.mine.map((r) => h("div", { class: "item" }, h("span", null, r.emoji), h("div", { class: "grow" }, h("div", { class: "t" }, r.title), h("div", { class: "s" }, r.revealed ? t("revealed") : t("not_revealed"))),
+        iconBtn("edit", t("edit"), () => {
+          const em2 = h("input", { type: "text", maxlength: 4, value: r.emoji || "💗", style: { "max-inline-size": "70px" } });
+          const ti2 = h("input", { type: "text", maxlength: 120, value: r.title, required: true });
+          const bo2 = h("textarea", { maxlength: 1500, style: { "min-block-size": "80px" } }); bo2.value = r.body || "";
+          const es = sheet(t("edit"), h("form", { class: "stack", onsubmit: async (ev) => { ev.preventDefault();
+            try { await api.put("/api/reasons/" + r.id, { emoji: em2.value, title: ti2.value, body: bo2.value }); es.close(); load(); } catch (x) { toast(errMsg(x.code, x.data), true); } } },
+            em2, ti2, bo2, h("button", { class: "btn", type: "submit" }, t("save"))));
+        }),
         iconBtn("trash", t("delete"), async () => { await api.del("/api/reasons/" + r.id); load(); })))) : empty(t("reasons_empty")),
       d.received.length ? h("div", null, h("div", { class: "section-title" }, h("h3", null, t("reasons_received", { name: S.partner?.display_name || "" }))), h("div", { class: "list" }, d.received.map((r) => h("div", { class: "item" }, h("span", null, r.emoji), h("div", { class: "grow" }, h("div", { class: "t" }, r.title), r.body ? h("div", { class: "s" }, r.body) : null))))) : document.createComment(""));
   };

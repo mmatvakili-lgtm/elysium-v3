@@ -248,6 +248,14 @@ export async function render(el) {
     const sh = sheet(p.emoji + " " + p.name, h("div", { class: "stack" }, h("p", { class: "muted small" }, [p.country, p.kind === "been" ? t("map_been_one") + (p.visited_on ? " · " + fmtDate(p.visited_on, { dateStyle: "medium" }) : "") : t("map_wish_one"), p.who].filter(Boolean).join(" · ")),
       p.note ? h("p", null, p.note) : null,
       h("div", { class: "actions" }, p.kind === "wish" ? h("button", { class: "btn", onclick: async () => { await api.put("/api/places/" + p.id, { kind: "been", visited_on: new Date().toISOString().slice(0, 10) }); sh.close(); sfx.success?.(); const r = arena.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + r.height / 2, { n: 30, items: ["🎉", "✦", "★"] }); load(); } }, icon("check"), t("map_we_went")) : null,
+        p.mine ? h("button", { class: "btn ghost", onclick: () => {
+          const em = h("input", { type: "text", maxlength: 4, value: p.emoji || "📍", style: { "max-inline-size": "70px" } });
+          const nm = h("input", { type: "text", maxlength: 80, value: p.name });
+          const nt = h("textarea", { maxlength: 500, style: { "min-block-size": "80px" } }); nt.value = p.note || "";
+          const es = sheet(t("edit"), h("form", { class: "stack", onsubmit: async (ev) => { ev.preventDefault();
+            try { await api.put("/api/places/" + p.id, { emoji: em.value, name: nm.value, note: nt.value }); es.close(); sh.close(); load(); } catch (x) { toast(errMsg(x.code, x.data), true); } } },
+            em, nm, nt, h("button", { class: "btn", type: "submit" }, t("save"))));
+        } }, icon("edit"), t("edit")) : null,
         p.mine ? h("button", { class: "btn danger", onclick: async () => { if (!(await confirmBox(t("map_del_q")))) return; await api.del("/api/places/" + p.id); sh.close(); load(); } }, icon("trash"), t("delete")) : null)));
   }
   ro.observe(arena); size(); raf = requestAnimationFrame(frame);

@@ -305,7 +305,7 @@ def memory_edit(mid):
 @sec.in_space
 def memory_delete(mid):
     m = _mem(mid)
-    if not m or m["author_id"] != g.user["id"]:
+    if not m:
         return sec.err("not_found", 404)
     run("DELETE FROM memories WHERE id=?", (mid,))
     files.delete_files(g.user["space_id"], m["file"], m["thumb"])
@@ -557,6 +557,18 @@ def reason_create():
               (g.user["space_id"], g.user["id"], util.clean(d.get("emoji"), 8) or "💗", title,
                util.clean(d.get("body"), 1500, multiline=True), util.iso()))
     return ok(id=rid)
+
+
+@bp.put("/reasons/<int:rid>")
+@sec.in_space
+def reason_edit(rid):
+    d = body()
+    title = util.clean(d.get("title"), 120)
+    if not title:
+        return sec.err("empty_reason")
+    run("UPDATE reasons SET emoji=COALESCE(NULLIF(?,''),emoji), title=?, body=? WHERE id=? AND space_id=? AND author_id=?",
+        (util.clean(d.get("emoji"), 8), title, util.clean(d.get("body"), 1500, multiline=True), rid, g.user["space_id"], g.user["id"]))
+    return ok()
 
 
 @bp.delete("/reasons/<int:rid>")

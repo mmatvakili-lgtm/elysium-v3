@@ -1,5 +1,5 @@
 // «چقدر منو می‌شناسی؟»: یکی به سؤال‌های درباره‌ی خودش جواب می‌دهد، دیگری حدس می‌زند؛ نتیجه برای جواب‌دهنده نمایش داده می‌شود.
-import { h, icon, iconBtn, empty, toast, confirmBox, num } from "./ui.js";
+import { h, icon, iconBtn, empty, toast, confirmBox, num, sheet } from "./ui.js";
 import { t, errMsg } from "./i18n.js";
 import { api, S } from "./api.js";
 import { burst } from "./fx.js";
@@ -145,6 +145,13 @@ export async function render(el) {
       h("span", { class: "tag" }, c.mine ? t("know_custom_mine") : t("know_custom_theirs")),
       h("h4", null, c.text),
       h("div", { class: "kn-opts" }, c.options.map((o, i) => h("span", { class: "kn-opt static" }, h("span", { class: "kn-letter" }, LETTERS[i] || i + 1), h("span", null, o)))),
+      c.mine ? h("button", { class: "btn ghost small", onclick: () => {
+        const tx = h("input", { type: "text", maxlength: 200, value: c.text });
+        const ins = c.options.map((o, i) => h("input", { type: "text", maxlength: 80, value: o, placeholder: t("know_custom_opt_ph", { n: i + 1 }) }));
+        const es = sheet(t("edit"), h("form", { class: "stack", onsubmit: async (ev) => { ev.preventDefault();
+          try { await api.put("/api/know/custom/" + c.id, { text: tx.value, options: ins.map((x) => x.value.trim()).filter(Boolean) }); es.close(); await load(); tab = "custom"; paint(); } catch (x) { toast(errMsg(x.code, x.data), true); } } },
+          tx, ...ins, h("button", { class: "btn", type: "submit" }, t("save"))));
+      } }, icon("edit"), t("edit")) : null,
       c.mine ? h("button", { class: "btn ghost small", onclick: async () => { if (await confirmBox(t("know_custom_delete_q"))) { await api.del("/api/know/custom/" + c.id); await load(); tab = "custom"; paint(); } } }, icon("trash"), t("delete")) : null)))
       : empty(t("know_custom_none"));
     return h("div", { class: "stack" },

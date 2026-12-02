@@ -18,22 +18,18 @@ def _now():
 
 
 def _hours_since(ts):
-    if not ts:
+    dt = util.parse_iso(ts)
+    if not dt:
         return 0.0
-    try:
-        return max(0.0, (_now() - datetime.fromisoformat(ts)).total_seconds() / 3600.0)
-    except ValueError:
-        return 0.0
+    return max(0.0, (_now() - dt).total_seconds() / 3600.0)
 
 
 def _secs_left(ts, cd):
-    if not ts:
+    dt = util.parse_iso(ts)
+    if not dt:
         return 0
-    try:
-        elapsed = (_now() - datetime.fromisoformat(ts)).total_seconds()
-        return max(0, int(cd - elapsed))
-    except ValueError:
-        return 0
+    elapsed = (_now() - dt).total_seconds()
+    return max(0, int(cd - elapsed))
 
 
 def _clamp(v):
@@ -232,7 +228,7 @@ def pet_act():
         if st["energy"] < 15:
             return sec.err("pet_tired", 409)
         st["happiness"] = _clamp(st["happiness"] + 26)
-        st["energy"] = _clamp(st["energy"] - 16)
+        st["energy"] = _clamp(st["energy"] - 10)
         st["hygiene"] = _clamp(st["hygiene"] - 10)
         st["fullness"] = _clamp(st["fullness"] - 7)
         xp = max(1, int(round(18 * mul)))
@@ -267,7 +263,7 @@ def pet_game():
         score = 0
     xp = max(1, int(round((5 + score * 2) * P.care_multiplier(st))))
     st["happiness"] = _clamp(st["happiness"] + 10 + score * 1.4)
-    st["energy"] = _clamp(st["energy"] - 14)
+    st["energy"] = _clamp(st["energy"] - 10)
     st["fullness"] = _clamp(st["fullness"] - 6)
     now = util.iso()
     _save_stats(sid, st, ", last_game_at=?, xp=xp+?", (now, xp))

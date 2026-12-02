@@ -11,7 +11,7 @@ export const perfPref = () => { try { return localStorage.getItem("elysium_perf"
 export function isLite() {
   const p = perfPref(); if (p !== "auto") return p === "lite";
   const c = navigator.connection || {};
-  return (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || !!c.saveData;
+  return coarse || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || !!c.saveData;
 }
 export function applyPerf() { document.documentElement.classList.toggle("lite", isLite()); dispatchEvent(new Event("resize")); }
 
@@ -25,9 +25,11 @@ function starfield(canvas) {
   };
   const col = (k) => (k < 0.62 ? palette.t : k < 0.85 ? palette.a : palette.g);
   let last = 0;
+  let scrolling = false, scT = 0;
+  addEventListener("scroll", () => { scrolling = true; clearTimeout(scT); scT = setTimeout(() => { scrolling = false; }, 160); }, { passive: true });
   const frame = (t) => {
     raf = requestAnimationFrame(frame);
-    if (document.hidden || t - last < (coarse ? 33 : 16)) return;
+    if (document.hidden || scrolling || t - last < (coarse ? 50 : 20)) return;
     const dt = t - last; last = t; c.clearRect(0, 0, W, H);
     const ox = (P.x - W / 2) / W, oy = (P.y - H / 2) / H;
     for (const s of stars) {
@@ -64,9 +66,6 @@ function lighting() {
     if (b && !reduce) { const r = b.getBoundingClientRect(), s = Math.max(r.width, r.height) * 2, sp = document.createElement("span"); sp.className = "fx-ripple"; sp.style.cssText = `width:${s}px;height:${s}px;left:${e.clientX - r.left - s / 2}px;top:${e.clientY - r.top - s / 2}px`; if (getComputedStyle(b).position === "static") b.style.position = "relative"; b.append(sp); setTimeout(() => sp.remove(), 750); }
   }, { passive: true });
   addEventListener("pointerout", (e) => { const t = e.target.closest?.("[data-tilt]"); if (t && !t.contains(e.relatedTarget)) { t.classList.remove("tilting"); t.style.transform = ""; } }, { passive: true });
-  if (coarse && !reduce) {                       // لمسی: نور آرام به‌صورت خودکار می‌چرخد
-    let a = 0; setInterval(() => { if (document.hidden || performance.now() - P.last < 5000) return; a += 0.02; P.x = innerWidth * (0.5 + 0.35 * Math.cos(a)); P.y = innerHeight * (0.35 + 0.2 * Math.sin(a * 1.3)); root.setProperty("--mx", P.x + "px"); root.setProperty("--my", P.y + "px"); }, 60);
-  }
 }
 
 // ---------------------------------------------------------------- نمایش تدریجی
@@ -183,9 +182,12 @@ export function initFx() {
   autoReveal();
   const bg = document.createElement("div"); bg.id = "fx-bg"; const cv = document.createElement("canvas"); bg.append(cv);
   const neb = document.createElement("div"); neb.className = "nebula"; nebEl = neb;
-  const cl = document.createElement("div"); cl.className = "cursor-light";
-  const vg = document.createElement("div"); vg.className = "vignette"; const gr = document.createElement("div"); gr.className = "grain";
-  document.body.prepend(gr); document.body.prepend(vg); document.body.prepend(cl); document.body.prepend(bg); document.body.prepend(neb);
+  const vg = document.createElement("div"); vg.className = "vignette";
+  document.body.prepend(vg); document.body.prepend(bg); document.body.prepend(neb);
+  if (!coarse) {                                  // موبایل: grain و cursor-light ساخته نمی‌شوند
+    const cl = document.createElement("div"); cl.className = "cursor-light"; const gr = document.createElement("div"); gr.className = "grain";
+    document.body.prepend(gr); document.body.prepend(cl);
+  }
   document.documentElement.classList.toggle("lite", isLite());
   refreshPalette(); starfield(cv); lighting();
 }
