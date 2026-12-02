@@ -1060,7 +1060,7 @@ class T(unittest.TestCase):
         self.assertEqual((w["temp"], w["kind"]), (16, "cloud"))
         cur.update({"precipitation_icon_global": 0.5})        # اکثر مدل‌ها بارش دیدند
         self.assertEqual(sky.parse_current(cur)["kind"], "drizzle")
-        self.assertEqual(sky.parse_current({"temperature_2m": 0.5, "precipitation": 1.2})["kind"], "snow")
+        self.assertEqual(sky.parse_current({"temperature_2m": 0.5, "precipitation": 1.2, "weather_code": 71})["kind"], "snow")
         self.assertEqual(sky.parse_current({"temperature_2m": 25, "precipitation": 0, "cloud_cover": 10})["kind"], "clear")
         self.assertIsNone(sky.parse_current({"temperature_2m": None}))
 
