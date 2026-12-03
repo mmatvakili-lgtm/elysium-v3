@@ -20,8 +20,9 @@ shutil.copytree(root / "static", dist / "static")
     f"/hooks/*  {backend}/hooks/:splat  200\n"
     "/sw.js    /static/sw.js         200\n", encoding="utf-8")
 (dist / "_headers").write_text(
-    "/static/*\n  Cache-Control: public, max-age=3600\n"
-    # فایل‌های سنگین و بی‌تغییر (داده‌ی شهرها/کشورها، آیکون، فونت و صدا) یک هفته کش می‌شوند؛ JS و CSS همان ۱ ساعت می‌مانند تا بعد از هر دیپلوی نسخه‌ها نامتناسب نشوند
+    "/static/js/*\n  Cache-Control: public, max-age=0, must-revalidate\n"
+    "/static/app.css\n  Cache-Control: public, max-age=0, must-revalidate\n"
+    # فایل‌های سنگین و بی‌تغییر (داده‌ی شهرها/کشورها، آیکون، فونت و صدا) یک هفته کش می‌شوند؛ JS و CSS همیشه با سرور تطبیق داده می‌شوند (ETag؛ سبک و سریع) تا بعد از هر دیپلوی فوراً نسخه‌ی جدید بیاید
     "/static/data/*\n  Cache-Control: public, max-age=604800\n"
     "/static/fonts/*\n  Cache-Control: public, max-age=604800\n"
     "/static/audio/*\n  Cache-Control: public, max-age=604800\n"
