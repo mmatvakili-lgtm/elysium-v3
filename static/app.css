@@ -9516,6 +9516,28 @@ button.lt-seal:hover {
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
     0 14px 34px -16px rgba(0, 0, 0, 0.5) !important;
 }
+/* کادرِ داخل کادر (گروه «امروز»): شیشه‌ی دوم نمی‌سازد؛ همه‌ی ردیف‌ها یک کادر شیشه‌ای واحد می‌مانند */
+:root:not([data-theme="light"]) .today > :is(.glass, .panel) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+/* لکه‌ی نورِ دنبال‌کننده‌ی ماوس روی کادرها حذف شد؛ کادر شیشه‌ای همیشه یک‌رنگ و شفاف می‌ماند */
+.glass::before,
+.panel::before,
+.keep::before,
+.glass:hover::before,
+.panel:hover::before,
+.keep:hover::before {
+  opacity: 0 !important;
+  display: none !important;
+}
+/* منوی کنار: کمی مات‌تر تا متن‌ها روی تصویر پشت خوانا باشند */
+:root:not([data-theme="light"]) .side {
+  background: color-mix(in srgb, var(--bg-2, #0e0a07) 42%, rgba(255, 255, 255, 0.04)) !important;
+}
 :root[data-theme="light"] :is(.glass, .panel, .sheet, .side, .menu-pop) {
   backdrop-filter: blur(12px) saturate(170%) !important;
   -webkit-backdrop-filter: blur(12px) saturate(170%) !important;
