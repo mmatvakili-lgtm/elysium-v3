@@ -23,8 +23,8 @@ export async function render(el) {
   const rgb = (hx) => { const m = /^#?([0-9a-f]{6})$/i.exec(hx || ""); if (!m) return null; const n = parseInt(m[1], 16); return `${n >> 16},${(n >> 8) & 255},${n & 255}`; };
   import("./v7.js").then(({ Art, Cosmos, Slide }) => {
     if (dead) return;
-    Art.nebula(nebEl, { seed: 11, pal: "ember", w: 480, h: 240, dens: 1, stars: 0, bright: .6 });
-    planetEl.append(Cosmos.planet({ kind: "ember", size: 170, seed: 5, tilt: -14 , speed: 1.5}));
+    const th = document.documentElement.dataset.theme; Art.nebula(nebEl, { seed: 11, pal: th === "moon" ? "moon" : "ember", w: 480, h: 240, dens: 1, stars: 0, bright: .6 });
+    planetEl.append(Cosmos.planet({ kind: th === "moon" ? "azure" : "ember", size: 170, seed: 5, tilt: -14 , speed: 1.5}));
     Slide(slideEl, { labels: [[...(S.user.display_name || "ا")][0], [...(p?.display_name || "س")][0]], colors: [rgb(S.user.color) || "249,123,34", rgb(p?.color) || "168,201,154"] });
     slideEl.setState(S.partner?.online ? "together" : "offline");
     stops.push(() => slideEl.stop?.());

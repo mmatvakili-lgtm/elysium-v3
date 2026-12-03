@@ -133,6 +133,7 @@ export async function render(el) {
     });
   }
 
+  const accentColor = () => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#f97b22";
   function applyTiles() {
     if (!map || !window.L) return;
     if (activeLayer) { map.removeLayer(activeLayer); activeLayer = null; }
@@ -153,11 +154,10 @@ export async function render(el) {
       const dark = styleMode !== "day";
       const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap", className: dark ? "elysium-dark-tiles" : "" });
       const carto = () => L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? "dark_all" : "rastertiles/voyager"}/{z}/{x}/{y}{r}.png`, { maxZoom: 19, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO" });
-      // اول نقشه‌ی OSM؛ اگر OSM بلاک بود (۴۰۳، مثلاً روی بعضی VPNها) خودکار روی CARTO می‌رود
-      let ok = false, bad = 0;
-      osm.on("tileload", () => { ok = true; });
-      osm.on("tileerror", () => {
-        if (ok || ++bad < 3 || activeLayer !== osm) return;
+      // اول نقشه‌ی OSM. وقتی OSM بلاک است، تصویر «Access blocked» با وضعیت ۴۰۳ هم مثل تایل عادی لود می‌شود (tileerror نمی‌دهد)؛
+      // پس با یک درخواست آزمایشی وضعیت را می‌خوانیم و فقط در صورت بلاک بودن روی CARTO می‌رویم.
+      fetch("https://tile.openstreetmap.org/0/0/0.png", { cache: "no-store" }).then((r) => r.ok, () => false).then((ok) => {
+        if (ok || activeLayer !== osm) return;
         map.removeLayer(osm); activeLayer = carto().addTo(map);
       });
       activeLayer = osm.addTo(map);
@@ -227,12 +227,12 @@ export async function render(el) {
           const p = slerp(bs[i - 1], bs[i], k / 30);
           return [p.lat, p.lon];
         });
-        L.polyline(pts, { color: "#f97b22", weight: 2, dashArray: "6 6", opacity: 0.75 }).addTo(linesLayer);
+        L.polyline(pts, { color: accentColor(), weight: 2, dashArray: "6 6", opacity: 0.75 }).addTo(linesLayer);
       }
     }
 
     D.places.forEach((p) => {
-      const bg = p.kind === "been" ? "#f97b22" : "#3b82f6";
+      const bg = p.kind === "been" ? accentColor() : "#3b82f6";
       const m = L.marker([p.lat, p.lon], { icon: makePinIcon(L, p.emoji, bg) }).addTo(pinsLayer);
       const pop = h("div", { class: "stack", style: { gap: "6px", "min-inline-size": "185px" } },
         h("b", null, `${p.emoji} ${p.name}`),
