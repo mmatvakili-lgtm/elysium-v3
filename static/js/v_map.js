@@ -152,14 +152,7 @@ export async function render(el) {
       activeLayer = L.layerGroup([img, roads, labels]).addTo(map);
     } else {
       const dark = styleMode !== "day";
-      const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap", className: dark ? "elysium-dark-tiles" : "" });
-      const carto = () => L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? "dark_all" : "rastertiles/voyager"}/{z}/{x}/{y}{r}.png`, { maxZoom: 19, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO" });
-      // اول نقشه‌ی OSM. وقتی OSM بلاک است، تصویر «Access blocked» با وضعیت ۴۰۳ هم مثل تایل عادی لود می‌شود (tileerror نمی‌دهد)؛
-      // پس با یک درخواست آزمایشی وضعیت را می‌خوانیم و فقط در صورت بلاک بودن روی CARTO می‌رویم.
-      fetch("https://tile.openstreetmap.org/0/0/0.png", { cache: "no-store" }).then((r) => r.ok, () => false).then((ok) => {
-        if (ok || activeLayer !== osm) return;
-        map.removeLayer(osm); activeLayer = carto().addTo(map);
-      });
+      const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap", className: dark ? "elysium-dark-tiles" : "", referrerPolicy: "origin" });
       activeLayer = osm.addTo(map);
     }
   }
