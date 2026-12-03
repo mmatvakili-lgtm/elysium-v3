@@ -1,4 +1,5 @@
 """نقشه‌ی مشترک: مکان‌های رفته (been)، آرزوها (wish)، موقعیت دقیق خانه‌ی هر نفر (home) و استخراج لینک نشان/بلد/گوگل‌مپ."""
+import html as _html
 import re
 from urllib.parse import unquote, urlparse
 
@@ -38,15 +39,16 @@ def _f(v, lo, hi):
     return x if lo <= x <= hi else None
 
 
-def _extract_coords(url_text):
-    u = unquote(url_text or "")
+def _extract_coords(text):
+    u = _html.unescape(unquote(text or ""))
     patterns = [
         r"@(-?\d+\.\d+),\s*(-?\d+\.\d+)",
         r"!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)",
-        r"[?&](?:q|ll|center|destination|origin)=(-?\d+\.\d+),\s*(-?\d+\.\d+)",
-        r"[?&#/](?:lat|latitude)=(-?\d+\.\d+)[^0-9-]+(?:lon|lng|longitude)=(-?\d+\.\d+)",
+        r"(?:center|q|ll|destination|origin|query)=(-?\d+\.\d+)(?:,|%2C|\s)+(-?\d+\.\d+)",
+        r'["\']?(?:lat|latitude)["\']?\s*[:=]\s*["\']?(-?\d+\.\d+)["\']?[^0-9-]{1,40}["\']?(?:lon|lng|longitude)["\']?\s*[:=]\s*["\']?(-?\d+\.\d+)',
         r"#\d+(?:\.\d+)?/(-?\d+\.\d+)/(-?\d+\.\d+)",
         r"/(-?\d+\.\d+),\s*(-?\d+\.\d+)",
+        r"^\s*(-?\d+\.\d+)\s*[,،\s]\s*(-?\d+\.\d+)\s*$",
     ]
     for pat in patterns:
         m = re.search(pat, u)
@@ -61,6 +63,11 @@ def _extract_coords(url_text):
 @sec.in_space
 def geo_resolve():
     raw = str(body().get("url") or "").strip()
+    # ۱) اگر کاربر مختصات مستقیم (مثلاً 35.6892, 51.3890) یا لینک کامل حاوی مختصات پیست کرده باشد
+    lat, lon = _extract_coords(raw)
+    if lat is not None and lon is not None:
+        return ok(lat=round(lat, 6), lon=round(lon, 6), url=raw)
+
     m = re.search(r"https?://[^\s]+", raw)
     if not m:
         return sec.err("bad_place")
@@ -69,17 +76,35 @@ def geo_resolve():
     if not any(host == h or host.endswith("." + h) for h in ALLOWED_LINK_HOSTS):
         return sec.err("bad_place")
 
-    lat, lon = _extract_coords(target)
     final_url = target
-    if lat is None:
-        try:
-            r = requests.get(target, allow_redirects=True, timeout=(5, 8), headers={"User-Agent": "Mozilla/5.0"})
-            final_url = r.url or target
-            lat, lon = _extract_coords(final_url)
-            if lat is None and r.text:
-                lat, lon = _extract_coords(r.text[:12000])
-        except Exception:
-            pass
+    try:
+        r = requests.get(
+            target,
+            allow_redirects=True,
+            timeout=(6, 10),
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                "Accept-Language": "en-US,en;q=0.9,fa;q=0.8",
+            },
+            cookies={
+                "CONSENT": "YES+cb.20210328-17-p0.en+FX+667",
+                "SOCS": "CAESHAgBEhJnd3NfMjAyMzA4MTAtMF9SQzIaAmVuIAEaBgiA_LyaBg",
+            },
+        )
+        final_url = r.url or target
+        # ۲) بررسی تمام لینک‌های زنجیره‌ی ریدایرکت (قبل از صفحه‌ی Consent)
+        for hop in list(r.history) + [r]:
+            for cand in (hop.headers.get("Location"), hop.url):
+                if cand:
+                    lat, lon = _extract_coords(cand)
+                    if lat is not None:
+                        return ok(lat=round(lat, 6), lon=round(lon, 6), url=cand)
+        # ۳) بررسی محتوای HTML (تگ staticmap گوگل‌مپ و JSON نشان/بلد)
+        if r.text:
+            lat, lon = _extract_coords(r.text[:150000])
+    except Exception:
+        pass
+
     if lat is None or lon is None:
         return sec.err("bad_place")
     return ok(lat=round(lat, 6), lon=round(lon, 6), url=final_url)

@@ -282,7 +282,7 @@ export async function render(el) {
     let kind = kind0, emoji = kind0 === "home" ? "🏠" : kind0 === "been" ? "📍" : "🌠";
     let pick = at ? { name: at.name || "", country: at.country || "", lat: at.lat, lon: at.lon } : null;
 
-    const linkIn = h("input", { type: "url", placeholder: t("map_link_ph"), dir: "ltr" });
+    const linkIn = h("input", { type: "text", placeholder: t("map_link_ph"), dir: "ltr" });
     const q = h("input", { type: "search", placeholder: t("map_search_ph"), autocomplete: "off" });
     const res = h("div", { class: "geo-results" });
     const name = h("input", { type: "text", maxlength: 80, value: pick?.name || "", placeholder: kind === "home" ? t("map_home_name_ph") : t("map_name_ph") });
@@ -376,7 +376,8 @@ export async function render(el) {
     },
       h("div", { class: "field" },
         h("label", null, t("map_link_label")),
-        h("div", { class: "row", style: { gap: "6px" } }, h("div", { class: "grow" }, linkIn), h("button", { type: "button", class: "btn ghost small", onclick: resolveLink }, t("map_link_btn")))),
+        h("div", { class: "row", style: { gap: "6px" } }, h("div", { class: "grow" }, linkIn), h("button", { type: "button", class: "btn ghost small", onclick: resolveLink }, t("map_link_btn"))),
+        h("small", { class: "muted", style: { "line-height": "1.6", "margin-block-start": "4px" } }, t("map_link_help"))),
       h("button", { type: "button", class: "btn ghost small", onclick: useGps }, "🎯 ", t("map_use_gps")),
       h("div", { class: "field" }, h("label", null, t("map_search")), q),
       res,
@@ -432,9 +433,11 @@ export async function render(el) {
   map.on("click", (e) => showTapSelection(e.latlng.lat, e.latlng.lng));
 
   await load();
-  if (D?.homes?.length) {
-    const bounds = L.latLngBounds(D.homes.map((x) => [x.lat, x.lon]));
-    map.fitBounds(bounds.pad(0.35), { maxZoom: 12 });
+  const myHome = (D?.homes || []).find((x) => x.mine);
+  if (myHome) {
+    map.setView([myHome.lat, myHome.lon], 14);
+  } else if (S.user?.lat != null && S.user?.lon != null) {
+    map.setView([S.user.lat, S.user.lon], 11);
   }
   return () => { map?.remove(); map = null; };
 }
