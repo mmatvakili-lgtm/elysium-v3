@@ -35,7 +35,7 @@ ACTIONS = ("pet", "play", "bath", "sleep")
 DECAY_FULLNESS = 1.9
 DECAY_HAPPINESS = 1.4
 DECAY_ENERGY = 1.1
-DECAY_HYGIENE = 1.25
+DECAY_HYGIENE = 2.0
 SLEEP_ENERGY_GAIN = 18.0       # هر ساعت خواب = +۱۸٪ انرژی (شارژ کامل واقعی در چند ساعت)
 SLEEP_FULLNESS_DECAY = 0.65
 
