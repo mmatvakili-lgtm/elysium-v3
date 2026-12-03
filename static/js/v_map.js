@@ -149,15 +149,18 @@ export async function render(el) {
         maxZoom: 18,
       });
       activeLayer = L.layerGroup([img, roads, labels]).addTo(map);
-    } else if (styleMode === "day") {
-      activeLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-        maxZoom: 19, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO",
-      }).addTo(map);
     } else {
-      // حالت شب: نقشه‌ی تیره‌ی CARTO (بدون نیاز به کلید؛ Referer لازم ندارد)
-      activeLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-        maxZoom: 19, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO",
-      }).addTo(map);
+      const dark = styleMode !== "day";
+      const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap", className: dark ? "elysium-dark-tiles" : "" });
+      const carto = () => L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? "dark_all" : "rastertiles/voyager"}/{z}/{x}/{y}{r}.png`, { maxZoom: 19, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO" });
+      // اول نقشه‌ی OSM؛ اگر OSM بلاک بود (۴۰۳، مثلاً روی بعضی VPNها) خودکار روی CARTO می‌رود
+      let ok = false, bad = 0;
+      osm.on("tileload", () => { ok = true; });
+      osm.on("tileerror", () => {
+        if (ok || ++bad < 3 || activeLayer !== osm) return;
+        map.removeLayer(osm); activeLayer = carto().addTo(map);
+      });
+      activeLayer = osm.addTo(map);
     }
   }
 

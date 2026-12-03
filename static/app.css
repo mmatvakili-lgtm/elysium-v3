@@ -9437,8 +9437,14 @@ button.lt-seal:hover {
 .map-arena.map-real {
   background: #14121d;
 }
+.map-arena.map-real.is-dark .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(85%);
+}
 
 /* ===== نقشه: حالت شب بدون API Key + دکمه‌های نشان/بلد/گوگل‌مپ ===== */
+.elysium-dark-tiles {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(85%);
+}
 .map-apps {
   display: flex;
   flex-wrap: wrap;
@@ -9517,6 +9523,16 @@ button.lt-seal:hover {
   box-shadow: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+/* لکه‌ی نورِ دنبال‌کننده‌ی ماوس روی کادرها حذف شد؛ کادر شیشه‌ای همیشه یک‌رنگ و شفاف می‌ماند */
+.glass::before,
+.panel::before,
+.keep::before,
+.glass:hover::before,
+.panel:hover::before,
+.keep:hover::before {
+  opacity: 0 !important;
+  display: none !important;
 }
 /* منوی کنار: کمی مات‌تر تا متن‌ها روی تصویر پشت خوانا باشند */
 :root:not([data-theme="light"]) .side {
