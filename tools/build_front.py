@@ -8,7 +8,8 @@ from pathlib import Path
 root = Path(__file__).resolve().parent.parent
 dist = root / "dist"
 backend = os.environ.get("ELYSIUM_BACKEND", "").strip().rstrip("/")
-if not backend.startswith("https://"):
+cf = os.environ.get("CF_PAGES") or os.environ.get("WORKERS_CI")             # Cloudflare: پروکسی را worker.js انجام می‌دهد
+if not backend.startswith("https://") and not cf:
     sys.exit("ELYSIUM_BACKEND must be set to https://YOURNAME.pythonanywhere.com")
 if dist.exists():
     shutil.rmtree(dist)
@@ -22,9 +23,8 @@ badge = f'<div id="build-stamp" style="position:fixed;bottom:1px;left:4px;z-inde
 (dist / "index.html").write_text(html.replace("</body>", badge + "</body>", 1), encoding="utf-8")
 (dist / "version.txt").write_text(ver + "\n", encoding="utf-8")
 (dist / "_redirects").write_text(
-    f"/api/*    {backend}/api/:splat    200\n"
-    f"/hooks/*  {backend}/hooks/:splat  200\n"
-    "/sw.js    /static/sw.js         200\n", encoding="utf-8")
+    ("" if cf else f"/api/*    {backend}/api/:splat    200\n/hooks/*  {backend}/hooks/:splat  200\n")
+    + "/sw.js    /static/sw.js         200\n", encoding="utf-8")
 (dist / "_headers").write_text(
     "/\n  Cache-Control: public, max-age=0, must-revalidate\n"
     "/index.html\n  Cache-Control: public, max-age=0, must-revalidate\n"
