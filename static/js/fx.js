@@ -11,7 +11,7 @@ export const perfPref = () => { try { return localStorage.getItem("elysium_perf"
 export function isLite() {
   const p = perfPref(); if (p !== "auto") return p === "lite";
   const c = navigator.connection || {};
-  return (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || !!c.saveData;
+  return !!c.saveData;
 }
 export function applyPerf() { document.documentElement.classList.toggle("lite", isLite()); dispatchEvent(new Event("resize")); }
 
@@ -135,7 +135,7 @@ export function weatherScene(canvas, kind = "clear", isDay = true) {
 let rainStop = null;
 export function rainOverlay(kind) {                               // مثل «rain-effect» نسخه‌ی قبلی: باران روی کل صفحه
   rainStop?.(); rainStop = null; document.querySelector(".rain-overlay")?.remove();
-  if (!kind || reduce || !["rain", "storm", "drizzle"].includes(kind)) return;
+  if (!kind || !["rain", "storm", "drizzle"].includes(kind)) return;
   const cv = document.createElement("canvas"); cv.className = "rain-overlay"; document.body.append(cv);
   const c = cv.getContext("2d"); let W = (cv.width = innerWidth), H = (cv.height = innerHeight), alive = true;
   const drops = Array.from({ length: kind === "drizzle" ? 70 : 150 }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 9 + Math.random() * 10 }));
