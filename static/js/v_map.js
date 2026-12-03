@@ -150,13 +150,13 @@ export async function render(el) {
       });
       activeLayer = L.layerGroup([img, roads, labels]).addTo(map);
     } else if (styleMode === "day") {
-      activeLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19, attribution: "© OpenStreetMap",
+      activeLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+        maxZoom: 19, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO",
       }).addTo(map);
     } else {
-      // حالت شب: تایل رسمی OSM با فیلتر شب اختصاصی (هرگز API KEY REQUIRED نمی‌دهد)
-      activeLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19, attribution: "© OpenStreetMap", className: "elysium-dark-tiles",
+      // حالت شب: نقشه‌ی تیره‌ی CARTO (بدون نیاز به کلید؛ Referer لازم ندارد)
+      activeLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+        maxZoom: 19, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO",
       }).addTo(map);
     }
   }

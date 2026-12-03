@@ -9437,14 +9437,8 @@ button.lt-seal:hover {
 .map-arena.map-real {
   background: #14121d;
 }
-.map-arena.map-real.is-dark .leaflet-tile-pane {
-  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(85%);
-}
 
 /* ===== نقشه: حالت شب بدون API Key + دکمه‌های نشان/بلد/گوگل‌مپ ===== */
-.elysium-dark-tiles {
-  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(85%);
-}
 .map-apps {
   display: flex;
   flex-wrap: wrap;
@@ -9515,6 +9509,18 @@ button.lt-seal:hover {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
     0 14px 34px -16px rgba(0, 0, 0, 0.5) !important;
+}
+/* کادرِ داخل کادر (گروه «امروز»): شیشه‌ی دوم نمی‌سازد؛ همه‌ی ردیف‌ها یک کادر شیشه‌ای واحد می‌مانند */
+:root:not([data-theme="light"]) .today > :is(.glass, .panel) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+/* منوی کنار: کمی مات‌تر تا متن‌ها روی تصویر پشت خوانا باشند */
+:root:not([data-theme="light"]) .side {
+  background: color-mix(in srgb, var(--bg-2, #0e0a07) 42%, rgba(255, 255, 255, 0.04)) !important;
 }
 :root[data-theme="light"] :is(.glass, .panel, .sheet, .side, .menu-pop) {
   backdrop-filter: blur(12px) saturate(170%) !important;
