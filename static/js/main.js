@@ -143,8 +143,8 @@ async function checkSky() {
   try {
     if (localStorage.getItem("elysium_rain") === "0") return rainOverlay(null);
     const d = await (await import("./skyfetch.js")).skyData(); S.sky = d;
-    const myKind = d.me?.weather?.kind;
-    rainOverlay(["storm", "rain", "drizzle"].includes(myKind) ? myKind : null);
+    const kinds = [d.me?.weather?.kind, d.partner?.weather?.kind].filter(Boolean);
+    rainOverlay(["storm", "rain", "drizzle"].find((k) => kinds.includes(k)) || null);
   } catch { /* بی‌صدا */ }
 }
 function startTimers() { stopTimers(); wasOnline = !!S.partner?.online; pulseTimer = setInterval(pulse, 20000); skyTimer = setInterval(checkSky, 15 * 60 * 1000); pulse(); checkSky(); }

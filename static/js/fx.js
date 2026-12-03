@@ -11,7 +11,7 @@ export const perfPref = () => { try { return localStorage.getItem("elysium_perf"
 export function isLite() {
   const p = perfPref(); if (p !== "auto") return p === "lite";
   const c = navigator.connection || {};
-  return coarse || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || !!c.saveData;
+  return (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || !!c.saveData;
 }
 export function applyPerf() { document.documentElement.classList.toggle("lite", isLite()); dispatchEvent(new Event("resize")); }
 
