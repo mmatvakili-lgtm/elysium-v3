@@ -2,7 +2,7 @@
 """Netlify build: copies index.html + static/ into dist/ and writes dist/_redirects that
 proxies /api/* and /hooks/* to the Python server (PythonAnywhere). The browser only ever sees the Netlify address.
 Backend address: env ELYSIUM_BACKEND (Netlify -> Site settings -> Environment variables), e.g. https://rico6.pythonanywhere.com"""
-import os, shutil, sys
+import os, shutil, subprocess, sys, time
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
@@ -15,11 +15,21 @@ if dist.exists():
 dist.mkdir()
 shutil.copy(root / "index.html", dist / "index.html")
 shutil.copytree(root / "static", dist / "static")
+ver = (os.environ.get("COMMIT_REF") or "")[:7] or subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip() or "dev"
+ver += time.strftime("-%m%d-%H%M", time.gmtime())
+html = (dist / "index.html").read_text(encoding="utf-8")
+badge = f'<div id="build-stamp" style="position:fixed;bottom:1px;left:4px;z-index:2147483647;font:10px monospace;color:#fff;opacity:.55;pointer-events:none;direction:ltr">v{ver}</div>'
+(dist / "index.html").write_text(html.replace("</body>", badge + "</body>", 1), encoding="utf-8")
+(dist / "version.txt").write_text(ver + "\n", encoding="utf-8")
 (dist / "_redirects").write_text(
     f"/api/*    {backend}/api/:splat    200\n"
     f"/hooks/*  {backend}/hooks/:splat  200\n"
     "/sw.js    /static/sw.js         200\n", encoding="utf-8")
 (dist / "_headers").write_text(
+    "/\n  Cache-Control: public, max-age=0, must-revalidate\n"
+    "/index.html\n  Cache-Control: public, max-age=0, must-revalidate\n"
+    "/sw.js\n  Cache-Control: public, max-age=0, must-revalidate\n"
+    "/static/sw.js\n  Cache-Control: public, max-age=0, must-revalidate\n"
     "/static/js/*\n  Cache-Control: public, max-age=0, must-revalidate\n"
     "/static/app.css\n  Cache-Control: public, max-age=0, must-revalidate\n"
     # فایل‌های سنگین و بی‌تغییر (داده‌ی شهرها/کشورها، آیکون، فونت و صدا) یک هفته کش می‌شوند؛ JS و CSS همیشه با سرور تطبیق داده می‌شوند (ETag؛ سبک و سریع) تا بعد از هر دیپلوی فوراً نسخه‌ی جدید بیاید
