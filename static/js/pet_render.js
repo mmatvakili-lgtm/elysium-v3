@@ -77,7 +77,7 @@ export function createPetStage(container, initial, onInteract) {
   let lookX = 0, lookY = 0, tx = 0, ty = 0, blink = 0, nextBlink = 2.5;
   let anim = { kind: null, until: 0, start: 0 };
   let rub = 0, rubbing = false, lastPt = null, rubCd = 0;
-  let petGeo = null, touch = null, tapLog = [], ripples = [], holdLook = 0, tickleUntil = 0, hopUntil = 0, tailBoost = 0, curious = false;
+  let petGeo = null, touch = null, tapLog = [], ripples = [], holdLook = 0, tickleUntil = 0, hopUntil = 0, tailBoost = 0, curious = false, purrCd = 0;
   let posX = 0, targetX = 0, nextWalk = 3.2, walkPhase = 0;
   let bubble = { text: "", until: 0 };
   let game = null, bath = null, ball = null;
@@ -829,6 +829,14 @@ export function createPetStage(container, initial, onInteract) {
     if (holdLook && now > holdLook) { holdLook = 0; if (!touch) { tx = 0; ty = 0; } }
     if (touch && touch.zone && !touch.stroke && !game && !ball && !bath && now - touch.t0 > 650 && lastPt && zoneAt(lastPt)) {   // نگه داشتن انگشت = ناز آرام
       rubbing = true; petProgress(2.4); if (Math.random() < 0.05) spawn("💖", lastPt.x, lastPt.y, 1, 14);
+    }
+    if (touch && !touch.zone && !game && !ball && !bath && !st.sleeping && now - touch.t0 > 350 && lastPt) {   // نگه داشتن انگشت در اتاق: پت دنبالش می‌آید
+      const rg = Math.min(STAGE_SPEC[st.stage]?.roam || 80, W * 0.26);
+      targetX = Math.max(-rg, Math.min(rg, lastPt.x - W / 2)); nextWalk = t + 3; curious = false; idle.kind = null; lookAt(lastPt);
+    }
+    if (rubbing && !bath && !st.sleeping) {             // خرخر هنگام نوازش
+      sqY += Math.sin(now / 22) * 0.006; sqX -= Math.sin(now / 22) * 0.004;
+      if (now > purrCd) { purrCd = now + 1500; onInteract?.("idle:purr"); }
     }
     if (now < tickleUntil) { const k = (tickleUntil - now) / 800; sqX += Math.sin(now / 38) * 0.035 * k; sqY -= Math.sin(now / 38) * 0.035 * k; tilt += Math.sin(now / 55) * 0.05 * k; }
     if (now < hopUntil) jumpY -= Math.abs(Math.sin((hopUntil - now) / 160)) * 14;
