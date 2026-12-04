@@ -22,13 +22,33 @@ const STAGE_FOOD_EMOJI = {
 const FOOD_EMOJI = { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍖", cake: "🎂" };
 const TUT_ICONS = ["🐾", "🌱", "🫧", "🌙", "⭐"];
 
+const TRAITS = ["playful", "shy", "energetic", "sleepy"];
+// شخصیت ثابت هر پت (از اسم و نوعش ساخته می‌شود؛ نیازی به ذخیره‌ی جدید نیست)
+const traitOf = (p) => { let x = 7; for (const ch of (p.name || "") + p.kind) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return TRAITS[x % TRAITS.length]; };
+const TRAIT_EMOJI = { playful: "😜", shy: "🙈", energetic: "⚡", sleepy: "😴" };
+const REACT_ACTS = new Set(["feed", "pet", "play", "bath", "game", "claim"]);
 const skyKind = () => S.sky?.me?.weather?.kind || "clear";   // آب‌وهوای واقعی شهر (همان داده‌ی آیینه‌ی آسمان)
 
 export async function render(el) {
   el.replaceChildren(h("div", { class: "center" }, spinner()));
-  let D, picked = "dog", tab = "care", stageCtrl = null, sleepTimer = 0, fetchedAt = Date.now();
+  let D, picked = "dog", tab = "care", stageCtrl = null, sleepTimer = 0, fetchedAt = Date.now(), pollTimer = 0, seenLog = null, lastSig = "", welcomed = false;
+  const stageState = (p) => ({ ...p, weather: skyKind(), trait: traitOf(p), headWorn: (p.worn || []).some((w) => D.items.find((i) => i.id === w)?.slot === "head") });
+  const markSeen = () => { try { localStorage.setItem("elysium_pet_seen", String(Date.now())); } catch {} };
+  const sigOf = (d) => { const p = d.pet; return p ? JSON.stringify([p.logs[0]?.id, p.fullness, p.happiness, p.energy, p.hygiene, p.sleeping, p.level, p.missions.map((m) => m.done + "" + m.claimed), d.balance]) : ""; };
 
-  const stopAll = () => { stageCtrl?.stop?.(); stageCtrl = null; clearInterval(sleepTimer); sleepTimer = 0; };
+  const stopAll = () => { markSeen(); stageCtrl?.stop?.(); stageCtrl = null; clearInterval(sleepTimer); sleepTimer = 0; clearInterval(pollTimer); pollTimer = 0; };
+
+  // هر ۲۰ ثانیه چک می‌کند شریک کاری برای پت کرده یا نه و پت واکنش نشان می‌دهد
+  const poll = async () => {
+    if (document.hidden || !D?.pet || stageCtrl?.busy?.()) return;
+    try {
+      const d = await api.get("/api/pet");
+      const lg = d.pet?.logs?.[0];
+      if (lg && seenLog != null && lg.id > seenLog && !lg.mine && REACT_ACTS.has(lg.action)) stageCtrl?.react(lg.action, lg.who);
+      if (lg) seenLog = lg.id;
+      if (sigOf(d) !== lastSig) { D = d; fetchedAt = Date.now(); paint(); }
+    } catch {}
+  };
 
   function openTutorial() {
     let step = 0;
@@ -54,6 +74,7 @@ export async function render(el) {
   const load = async (d, anim) => {
     try { D = d || await api.get("/api/pet"); fetchedAt = Date.now(); }
     catch (e) { el.replaceChildren(empty(errMsg(e.code, e.data), h("button", { class: "btn", onclick: () => load() }, t("retry")))); return; }
+    if (D.pet) { seenLog = D.pet.logs[0]?.id ?? 0; lastSig = sigOf(D); if (!pollTimer) pollTimer = setInterval(poll, 20000); }
     paint(anim);
     if (D.pet && !localStorage.getItem("elysium_pet_tut")) {
       try { localStorage.setItem("elysium_pet_tut", "1"); } catch {}
@@ -116,19 +137,25 @@ export async function render(el) {
     if (!stageBox || !stageCtrl) {
       stageCtrl?.stop?.();
       stageBox = h("div", { class: "pet-canvas-wrap" });
-      stageCtrl = createPetStage(stageBox, { ...p, weather: skyKind() }, (kind) => {
+      stageCtrl = createPetStage(stageBox, stageState(p), (kind) => {
         if (kind === "pet" && !p.sleeping && p.cooldowns.pet === 0) { sfx.petVoice?.("purr"); call("/api/pet/act", { action: "pet" }, null, null, "pet"); }
         else if (kind?.startsWith?.("idle:")) sfx.petVoice?.(kind.slice(5));
         else if (kind === "tap") sfx.pop?.();
       });
     } else {
-      stageCtrl.update({ ...p, weather: skyKind() });
+      stageCtrl.update(stageState(p));
+    }
+    if (!welcomed) {                                    // دلتنگی: بعد از چند ساعت غیبت پت ذوق می‌کند
+      welcomed = true;
+      let seen = 0; try { seen = +localStorage.getItem("elysium_pet_seen") || 0; } catch {}
+      if (seen && Date.now() - seen > 6 * 3600000) setTimeout(() => stageCtrl?.react("welcome"), 1000);
+      markSeen();
     }
     if (anim) stageCtrl.trigger(anim);
 
     const head = h("div", { class: "pet-head" },
       h("div", null,
-        h("h2", { class: "pet-name" }, p.name, " ", h("span", { class: "chip pet-lvl" }, t("pet_lvl", { n: num(p.level) }) + " · " + t("pet_st_" + p.stage))),
+        h("h2", { class: "pet-name" }, p.name, " ", h("span", { class: "chip pet-lvl" }, t("pet_lvl", { n: num(p.level) }) + " · " + t("pet_st_" + p.stage)), " ", h("span", { class: "chip" }, TRAIT_EMOJI[traitOf(p)] + " " + t("pet_trait_" + traitOf(p)))),
         h("p", { class: "pet-say" }, t("pet_say_" + p.mood, { name: S.partner?.display_name || "" }))),
       h("div", { class: "row", style: { gap: "6px" } },
         h("button", { type: "button", class: "chip pet-tut-btn", onclick: openTutorial }, "❓ " + t("pet_tut_btn")),

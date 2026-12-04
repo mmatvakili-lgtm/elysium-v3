@@ -1115,6 +1115,12 @@ class T(unittest.TestCase):
         self.assertEqual(B.post("/api/pet/mission", {"id": "duo"}).json["balance"], 6)
         self.assertEqual(A.post("/api/pet/buy", {"item": "halo"}).status_code, 402)          # ۹ امتیاز لازم، ۶ داریم
         self.assertEqual(A.post("/api/pet/buy", {"item": "bowtie"}).json["pet"]["worn"], ["bowtie"])
+        # مناسبت امروز → پت جشن می‌گیرد؛ لاگ‌ها شناسه دارند تا واکنش به کار شریک ممکن باشد
+        self.assertIsNone(A.get("/api/pet").json["pet"]["occasion"])
+        today = util.local_today("Asia/Tehran").isoformat()
+        A.post("/api/events", {"title": "Anniversary", "date": today, "recurring": 0, "emoji": "💍"})
+        self.assertEqual(A.get("/api/pet").json["pet"]["occasion"]["title"], "Anniversary")
+        self.assertIn("id", A.get("/api/pet").json["pet"]["logs"][0])
 
     def test_together_missions_dreams_journal(self):
         from elysium import missions as M

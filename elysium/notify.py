@@ -46,7 +46,7 @@ def tg(method, json=None, files=None, data=None, timeout=12):
 ROUTES = {
     "n_capsule": "letters", "n_letter": "letters", "n_unlocked": "letters", "n_reaction": "letters", "n_reaction_note": "letters",
     "n_echo": "feelings/echo", "n_echo_voice": "feelings/echo", "n_doodle": "feelings/draw", "n_doodle_react": "feelings/draw",
-    "n_feeling": "feelings", "n_memory": "gallery", "n_reason": "keepsakes/reasons", "n_event_soon": "timeline/upcoming",
+    "n_feeling": "feelings", "n_memory": "gallery", "n_reason": "keepsakes/reasons", "n_event_soon": "timeline/upcoming", "n_event_today": "timeline/upcoming", "n_event_tomorrow": "timeline/upcoming",
     "n_pigeon_sent": "pigeon", "n_pigeon_arrived": "pigeon", "n_pigeon_arrived_sender": "pigeon", "n_pigeon_lost": "pigeon", "n_pigeon_lost_to": "pigeon",
     "n_vault_open": "vault", "n_star": "constellation", "n_place": "map", "n_pet": "pet", "n_pet_hungry": "pet",
     "n_mission": "missions", "n_dream": "missions", "n_dream_done": "missions", "n_know_ready": "know", "n_know_done": "know",
