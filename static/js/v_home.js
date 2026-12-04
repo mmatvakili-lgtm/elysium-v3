@@ -1,3 +1,4 @@
+import { installBanner } from "./install.js";
 import { h, icon, empty, num, fmtDate, elapsedText, copyText, countdown } from "./ui.js";
 import { t } from "./i18n.js";
 import { api, S } from "./api.js";
@@ -37,6 +38,7 @@ export async function render(el) {
   if (d.milestone) parts.push(h("div", { class: "reveal" }, h("p", { class: "since glowtext" }, t("together_for", { time: elapsedText(d.milestone.elapsed) })), h("p", { class: "muted small" }, `${d.milestone.emoji || ""} ${d.milestone.title} · ${fmtDate(d.milestone.date)}`)));
   if (S.space.streak > 0) parts.push(h("div", { class: "row wrap reveal", style: { "margin-block-start": "12px" } }, h("span", { class: "chip" }, "🔥 " + t("streak_n", { n: num(S.space.streak) })), h("span", { class: "key-badge" }, h("span", { class: "kb-ico", "aria-hidden": "true" }, "🔑"), num(S.space.keys))));
 
+  const pwa = installBanner(); if (pwa) parts.push(pwa);
   const rows = [];                                  // «امروز»: یک پنل با ردیف‌های جدا، نه کارت‌های پراکنده
   rows.push(h("button", { class: "jar-card glass reveal", "data-tilt": "5", onclick: openJar }, jarSvg(), h("span", { class: "grow" }, h("span", { class: "t", style: { display: "block", "font-weight": "700", "font-size": "17px" } }, t("jar_title")), h("span", { class: "muted small" }, t("jar_sub")))));
 

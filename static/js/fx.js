@@ -164,8 +164,9 @@ function paintArt() {
   const todo = []; for (const [sel, pal, seed] of ART) document.querySelectorAll(sel + ":not([data-art])").forEach((el) => todo.push([el, pal, seed]));
   if (!todo.length) return;
   import("./v7.js").then(({ Art }) => {
-    for (const [el, pal, seed] of todo) {
+    for (const [el, pal0, seed] of todo) {
       if (el.dataset.art) continue; el.dataset.art = "1";
+      const th = document.documentElement.dataset.theme, pal = th === "moon" ? "moon" : pal0;   // تم ماه: کارت‌های سحابی هم آبی
       let src = artCache.get(pal + seed);
       if (!src) { const tmp = document.createElement("div"); Art.nebula(tmp, { seed, pal, w: 360, h: 180, dens: 1.15, stars: 40, bright: 1.25 }); src = tmp.firstChild; artCache.set(pal + seed, src); }
       const c = document.createElement("canvas"); c.width = 360; c.height = 180; c.className = "art-bg"; c.setAttribute("aria-hidden", "true"); c.getContext("2d").drawImage(src, 0, 0);
