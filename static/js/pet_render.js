@@ -78,6 +78,7 @@ export function createPetStage(container, initial, onInteract) {
   let anim = { kind: null, until: 0, start: 0 };
   let rub = 0, rubbing = false, lastPt = null, rubCd = 0;
   let petGeo = null, touch = null, tapLog = [], ripples = [], holdLook = 0, tickleUntil = 0, hopUntil = 0, tailBoost = 0, curious = false, purrCd = 0;
+  let lampOff = false, toy = null, occShown = false;
   let posX = 0, targetX = 0, nextWalk = 3.2, walkPhase = 0;
   let bubble = { text: "", until: 0 };
   let game = null, bath = null, ball = null;
@@ -130,8 +131,8 @@ export function createPetStage(container, initial, onInteract) {
     const now = performance.now();
     if (st.sleeping) { trigger("poke"); spawn("💤", p.x, p.y - 10, 3, 28); onInteract?.("tap"); return; }
     tapLog = tapLog.filter((x) => now - x < 1800); tapLog.push(now);
-    if (tapLog.length >= 5) {                      // زیادی اذیتش کردی
-      tapLog = []; spawn("💢", p.x, p.y - 14, 2, 22); say("اذیت نکن دیگه! 😤", 2200);
+    if (tapLog.length >= (st.trait === "shy" ? 3 : 5)) {                      // زیادی اذیتش کردی (خجالتی‌ها زودتر)
+      tapLog = []; spawn(st.trait === "shy" ? "🙈" : "💢", p.x, p.y - 14, 2, 22); say(st.trait === "shy" ? "خجالت می‌کشم… 🙈" : "اذیت نکن دیگه! 😤", 2200);
       targetX = (Math.random() < 0.5 ? -1 : 1) * Math.min(STAGE_SPEC[st.stage]?.roam || 80, W * 0.26); nextWalk = now / 1000 + 4; hopUntil = now + 500;
       onInteract?.("idle:sigh"); return;
     }
@@ -141,11 +142,42 @@ export function createPetStage(container, initial, onInteract) {
     else if (zone === "feet") { hopUntil = now + 520; spawn("🐾", p.x, p.y, 2, 18); if (Math.random() < 0.5) say("پاهام! 🐾", 1500); }
     else if (zone === "tail") { tailBoost = now + 1600; spawn("💫", p.x, p.y - 8, 3, 22); say("دُمم! 😆", 1600); }
   }
+  // اشیای قابل لمس اتاق (ساعت، پنجره، لامپ، قاب عکس، شومینه، کتاب‌ها)
+  const WX_LINE = { clear: "هوا آفتابیه ☀️", cloud: "هوا ابریه ☁️", rain: "بارون میاد 🌧️ خوبه تو خونه‌ایم", drizzle: "نم‌نم بارونه 🌦️", storm: "رعد و برقه! بغلم کن 😨", snow: "برف میاد ❄️ بریم بازی؟", fog: "هوا مه‌آلوده‌ست 🌫️" };
+  function objectAt(p) {
+    const rk = (st.worn || []).find((w) => w.startsWith("room_")) || "room_cozy";
+    const inR = (x, y, w, h) => p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
+    if (rk === "room_cozy") {
+      if (Math.hypot(p.x - W * 0.5, p.y - H * 0.15) < 18) return "clock";
+      if (inR(W * 0.08, H * 0.14, 62, 68)) return "window";
+      if (inR(W * 0.88 - 20, H * 0.32, 40, H * 0.44)) return "lamp";
+      if (inR(W * 0.74, H * 0.17, 44, 34)) return "picture";
+    } else if (rk === "room_winter") {
+      if (inR(W * 0.07, H * 0.12, 78, 82)) return "window";
+      if (inR(W * 0.64, H * 0.3, W * 0.29, H * 0.44)) return "fire";
+    } else if (rk === "room_library") {
+      if (inR(W * 0.36, H * 0.14, W * 0.28, H * 0.34)) return "window";
+      if (inR(W * 0.03, H * 0.07, W * 0.25, H * 0.66) || inR(W * 0.72, H * 0.07, W * 0.25, H * 0.66)) return "books";
+    }
+    return null;
+  }
+  function useObject(id, p) {
+    const hr = new Date().getHours();
+    if (id === "clock") { say("ساعت الان " + new Date().toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" }) + " ⏰", 2600); }
+    else if (id === "window") { say((hr >= 20 || hr < 6) && (!st.weather || st.weather === "clear") ? "شبه و آسمون پر از ستاره‌ست 🌙" : WX_LINE[st.weather] || WX_LINE.clear, 2800); }
+    else if (id === "lamp") { lampOff = !lampOff; say(lampOff ? "ااای تاریک شد! 🌑" : "آخیش، روشن شد 💡", 2200); onInteract?.("idle:hop"); }
+    else if (id === "picture") { spawn("💗", p.x, p.y, 5, 26); say("عکس ماست… عاشقتم 💗", 2600); }
+    else if (id === "fire") { spawn("🔥", p.x, p.y, 2, 16); say("چقدر گرمه اینجا 🔥", 2400); }
+    else if (id === "books") { spawn("📚", p.x, p.y, 2, 16); say("بیا یه داستان بخونیم 📖", 2400); }
+  }
+
   // لمس جای دیگر اتاق: پت نگاه می‌کند و می‌رود همان‌جا
   function onTapRoom(p) {
     const now = performance.now();
     ripples.push({ x: p.x, y: p.y, t0: now });
     if (ripples.length > 4) ripples.shift();
+    const obj = objectAt(p);
+    if (obj) { useObject(obj, p); onInteract?.("tap"); if (!st.sleeping) { lookAt(p); holdLook = now + 2200; } return; }
     if (st.sleeping) return;
     lookAt(p); holdLook = now + 2200;
     const range = Math.min(STAGE_SPEC[st.stage]?.roam || 80, W * 0.26);
@@ -664,8 +696,9 @@ export function createPetStage(container, initial, onInteract) {
         if (warm > 0.2) { c.fillStyle = `rgba(255,140,70,${0.08 * warm})`; c.fillRect(0, 0, W, H); }
       }
       const lg = c.createRadialGradient(W * 0.88, H * 0.44, 4, W * 0.88, H * 0.44, 110);
-      lg.addColorStop(0, st.sleeping ? "rgba(255,214,130,.08)" : `rgba(255,214,130,${0.2 + 0.2 * (1 - light)})`); lg.addColorStop(1, "transparent");
+      lg.addColorStop(0, st.sleeping || lampOff ? "rgba(255,214,130,0)" : `rgba(255,214,130,${0.2 + 0.2 * (1 - light)})`); lg.addColorStop(1, "transparent");
       c.fillStyle = lg; c.fillRect(0, 0, W, H);
+      if (lampOff && !st.sleeping) { c.fillStyle = "rgba(6,8,30,.36)"; c.fillRect(0, 0, W, H); }
       {                                                    // ریسه‌ی نور بالای اتاق
         const on = !st.sleeping && light < 0.7, n = 9;
         c.strokeStyle = "rgba(40,30,30,.7)"; c.lineWidth = 1.2; c.beginPath();
@@ -718,6 +751,11 @@ export function createPetStage(container, initial, onInteract) {
         c.lineTo(0, -headR - 22); c.lineTo(8, -headR - 7); c.lineTo(22, -headR - 17); c.lineTo(18, -headR + 3); c.closePath(); c.fill();
         c.fillStyle = "#ff5c77"; c.beginPath(); c.arc(0, -headR - 6, 3, 0, 6.283); c.fill();
       }
+      if (st.occasion && !st.headWorn) {
+        c.fillStyle = "#ff7a98"; c.beginPath(); c.moveTo(-15, -headR + 5); c.lineTo(0, -headR - 34); c.lineTo(15, -headR + 5); c.closePath(); c.fill();
+        c.fillStyle = "#ffd76a"; c.beginPath(); c.moveTo(-9, -headR - 8); c.lineTo(9, -headR - 8); c.lineTo(11.5, -headR - 1); c.lineTo(-11.5, -headR - 1); c.closePath(); c.fill();
+        c.fillStyle = "#7ad7ff"; c.beginPath(); c.arc(0, -headR - 34, 4, 0, 6.283); c.fill();
+      }
       if (worn.includes("halo")) {
         const hb = Math.sin(performance.now() / 420) * 1.6;
         c.strokeStyle = "rgba(255,226,122,.3)"; c.lineWidth = 9; c.beginPath(); c.ellipse(0, -headR - 12 + hb, 19, 5.6, 0, 0, 6.283); c.stroke();
@@ -758,11 +796,18 @@ export function createPetStage(container, initial, onInteract) {
     hungry: ["rumble", "rumble", "sniff", "look"], tired: ["yawn", "yawn", "nod", "stretch"], sad: ["sigh", "sigh", "look"],
     dirty: ["scratch", "shake", "sniff"], ecstatic: ["hop", "hum", "hop", "wiggle", "stretch"], happy: ["hum", "look", "stretch", "sniff", "wiggle", "hop"], ok: ["look", "sniff", "stretch", "yawn"],
   };
-  const IDLE_DUR = { yawn: 1.9, stretch: 1.6, look: 3.2, nod: 2.4, sigh: 1.9, rumble: 2.1, scratch: 1.7, shake: 1.1, hop: 0.9, hum: 2.8, sniff: 1.9, wiggle: 1.3 };
+  const IDLE_DUR = { yawn: 1.9, stretch: 1.6, look: 3.2, nod: 2.4, sigh: 1.9, rumble: 2.1, scratch: 1.7, shake: 1.1, hop: 0.9, hum: 2.8, sniff: 1.9, wiggle: 1.3, toy: 9 };
   const IDLE_SAY = { yawn: "اَه‌ه‌ه… خوابم میاد 🥱", stretch: "آخیش، کش‌وقوس ✨", sigh: "دلم یه نوازش می‌خواد 🥺", rumble: "قاروقور… گرسنمه 🍖", scratch: "خارش گرفتم… بریم حموم؟ 🫧", shake: "بوو… تمیز نیستم 💨", sniff: "بوی چی میاد؟ 👃" };
   function startIdle(t, force) {
     const pool = IDLE_POOL[st.mood] || IDLE_POOL.ok;
-    const kind = force || ((st.energy < 30 && Math.random() < 0.5) ? "yawn" : pool[Math.floor(Math.random() * pool.length)]);
+    let kind = force || ((st.energy < 30 && Math.random() < 0.5) ? "yawn" : pool[Math.floor(Math.random() * pool.length)]);
+    if (!force) {                                   // شخصیت پت روی رفتارهای خودجوش اثر می‌گذارد
+      const tr = st.trait, r = Math.random();
+      if (tr === "sleepy" && r < 0.3) kind = "yawn";
+      else if (tr === "energetic" && r < 0.25) kind = "hop";
+      else if (!toy && !LOW_END && (st.mood === "happy" || st.mood === "ecstatic") && r < (tr === "playful" ? 0.3 : 0.08)) kind = "toy";
+    }
+    if (kind === "toy") toy = { x: W * (0.3 + Math.random() * 0.4), vx: 0, until: t + IDLE_DUR.toy, kickCd: 0 };
     idle = { kind, start: t, until: t + IDLE_DUR[kind] };
     const px = W / 2 + posX, py = H * 0.4, nowMs = performance.now();
     if (kind === "rumble") thought = { e: "🍖", until: nowMs + 2600 };
@@ -797,11 +842,12 @@ export function createPetStage(container, initial, onInteract) {
       if (t > nextWalk && !idle.kind) {
         const range = Math.min(spc.roam, W * 0.26);
         targetX = (Math.random() - 0.5) * range * 2;
-        nextWalk = t + (stage === "baby" ? 5.5 : stage === "young" ? 3.0 : 4.5) + Math.random() * 3.5;
+        nextWalk = (t + (stage === "baby" ? 5.5 : stage === "young" ? 3.0 : 4.5) + Math.random() * 3.5) * 1;
+        if (st.trait === "energetic") nextWalk = t + (nextWalk - t) * 0.6; else if (st.trait === "sleepy") nextWalk = t + (nextWalk - t) * 1.4;
       }
       const dx = targetX - posX;
       if (Math.abs(dx) > 1.8) {
-        const spd = stage === "baby" ? 0.011 : stage === "young" ? 0.025 : 0.018;
+        const spd = (stage === "baby" ? 0.011 : stage === "young" ? 0.025 : 0.018) * (st.trait === "energetic" ? 1.4 : st.trait === "sleepy" ? 0.8 : 1);
         posX += dx * spd;
         walkPhase += stage === "baby" ? 0.12 : stage === "young" ? 0.22 : 0.16;
         if (stage === "baby") { walkBob = Math.abs(Math.sin(walkPhase)) * 2.4; waddle = Math.sin(walkPhase) * 0.11; }
@@ -826,6 +872,18 @@ export function createPetStage(container, initial, onInteract) {
       sqX = 1.05 + Math.sin(t * 12) * 0.02; sqY = 0.95; tilt = Math.sin(t * 7) * 0.08;
     } else if (activeAnim === "bath") { tilt = Math.sin(t * 20) * 0.12; }
 
+    if (toy) {
+      toy.x += toy.vx * 0.016; toy.vx *= 0.987;
+      if (toy.x < W * 0.12) { toy.x = W * 0.12; toy.vx = Math.abs(toy.vx) * 0.7; } else if (toy.x > W * 0.88) { toy.x = W * 0.88; toy.vx = -Math.abs(toy.vx) * 0.7; }
+      if (t > toy.until || st.sleeping || bath || ball || game) toy = null;
+      else if (idle.kind === "toy") {
+        const rg = Math.min(spc.roam, W * 0.26);
+        targetX = Math.max(-rg, Math.min(rg, toy.x - W / 2)); nextWalk = t + 2;
+        if (Math.abs(W / 2 + posX - toy.x) < 30 && t > toy.kickCd) {
+          toy.vx = (toy.x >= W / 2 + posX ? 1 : -1) * (120 + Math.random() * 120); toy.kickCd = t + 0.9; hopUntil = now + 380; spawn("✨", toy.x, H * 0.82, 2, 14);
+        }
+      }
+    }
     if (holdLook && now > holdLook) { holdLook = 0; if (!touch) { tx = 0; ty = 0; } }
     if (touch && touch.zone && !touch.stroke && !game && !ball && !bath && now - touch.t0 > 650 && lastPt && zoneAt(lastPt)) {   // نگه داشتن انگشت = ناز آرام
       rubbing = true; petProgress(2.4); if (Math.random() < 0.05) spawn("💖", lastPt.x, lastPt.y, 1, 14);
@@ -1230,6 +1288,21 @@ export function createPetStage(container, initial, onInteract) {
       c.fillText(p.e, p.x, p.y); c.restore();
     }
 
+    if (toy) {
+      c.fillStyle = "rgba(0,0,0,.28)"; c.beginPath(); c.ellipse(toy.x, H * 0.885, 9, 3, 0, 0, 6.283); c.fill();
+      c.save(); c.translate(toy.x, H * 0.85); c.rotate(toy.x / 9);
+      const tg = c.createRadialGradient(-3, -3, 1, 0, 0, 10); tg.addColorStop(0, "#ffb3c8"); tg.addColorStop(1, "#e0446f");
+      c.fillStyle = tg; c.beginPath(); c.arc(0, 0, 9, 0, 6.283); c.fill();
+      c.strokeStyle = "rgba(255,255,255,.7)"; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 5.5, 0.4, 2.4); c.stroke();
+      c.restore();
+    }
+    if (st.occasion) {                                    // جشن مناسبت امروز
+      const n = LOW_END ? 8 : 18, cols = ["#ffd76a", "#ff7a98", "#7ad7ff", "#9bf58a", "#c8a2ff"];
+      for (let i = 0; i < n; i++) {
+        const fx = (i * 53.7 + Math.sin(t * 0.8 + i) * 12 + W) % W, fy = ((t * 38 + i * 41) % (H + 20)) - 10;
+        c.save(); c.translate(fx, fy); c.rotate(t * 2 + i); c.fillStyle = cols[i % 5]; c.fillRect(-3, -1.5, 6, 3); c.restore();
+      }
+    }
     if (ripples.length) {
       ripples = ripples.filter((r) => now - r.t0 < 700);
       for (const r of ripples) {
@@ -1282,10 +1355,25 @@ export function createPetStage(container, initial, onInteract) {
     update(next) {
       const woke = st.sleeping && next && next.sleeping === false;
       st = { ...st, ...next };
+      if (st.occasion && !occShown) { occShown = true; setTimeout(() => { if (alive && !st.sleeping) say(`امروز ${st.occasion.title} ${st.occasion.emoji}`, 4200); }, 700); }
       if (next?.sleeping === true) { bath = null; ball = null; game = null; }
       if (woke) { blink = 0; nextBlink = performance.now() / 1000 + 2.5; }
     },
     trigger, say,
+    busy() { return !!(game || ball || bath); },
+    // واکنش پت به کاری که شریک (یا خودش) انجام داده؛ who = اسم شریک
+    react(kind, who) {
+      if (st.sleeping || game || ball || bath) return;
+      const nm = who || "";
+      const L = {
+        feed: [`${nm} بهم غذا داد 🥹`, "mp"], pet: [`${nm} نازم کرد 💖`, "pet"], play: [`${nm} باهام بازی کرد ⚽`, "play"],
+        bath: [`${nm} حمومم داد 🫧`, "bath"], game: [`${nm} باهام ستاره جمع کرد ⭐`, "poke"], claim: ["جایزه‌ی امروز رو گرفتید 🎁", "poke"],
+        welcome: ["دلم برات تنگ شده بود! 🥹", "pet"],
+      }[kind];
+      if (!L) return;
+      trigger(L[1] === "mp" ? "poke" : L[1]); say(L[0], 3400); hopUntil = performance.now() + 520;
+      spawn(kind === "feed" ? "🍖" : "💗", W / 2 + posX, H * 0.4, 4, 40); onInteract?.("idle:hop");
+    },
     startGame(onDone) { bath = null; ball = null; game = { end: performance.now() + 15000, score: 0, streak: 0, stars: [], onDone }; },
     startBath(onDone) {
       game = null; ball = null;

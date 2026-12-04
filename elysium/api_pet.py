@@ -97,6 +97,18 @@ def _missions(sid):
     return [{"id": k, "done": done[k], "claimed": k in claimed, "pts": v[0], "xp": v[1]} for k, v in P.DAILY.items()], len(who)
 
 
+def _occasion(sid):
+    """اگر امروز یکی از مناسبت‌های فضای شما باشد (تولد، سالگرد…)، پت جشن می‌گیرد"""
+    sp = one("SELECT tz, calendar FROM spaces WHERE id=?", (sid,))
+    if not sp:
+        return None
+    today = util.local_today(sp["tz"])
+    for row in q("SELECT * FROM events WHERE space_id=?", (sid,)):
+        if util.event_view(row, today, sp["calendar"])["today"]:
+            return {"title": row["title"], "emoji": row["emoji"] or "🎉"}
+    return None
+
+
 def _view():
     sid, me = g.user["space_id"], g.user["id"]
     row = one("SELECT * FROM pets WHERE space_id=?", (sid,))
@@ -111,7 +123,7 @@ def _view():
         st = _live_stats(row)
         lvl, stage, xp_cur, xp_need = P.level_info(row["xp"])
         names = {u["id"]: u["display_name"] for u in services.members(get_db(), sid)}
-        logs = [{"action": r["action"], "detail": r["detail"], "who": names.get(r["user_id"], ""), "mine": r["user_id"] == me, "at": r["created_at"]}
+        logs = [{"id": r["id"], "action": r["action"], "detail": r["detail"], "who": names.get(r["user_id"], ""), "mine": r["user_id"] == me, "at": r["created_at"]}
                 for r in q("SELECT * FROM pet_logs WHERE space_id=? ORDER BY id DESC LIMIT 12", (sid,))]
         worn = [w for w in json.loads(row["worn"] or "[]") if w in P.ITEMS]
         out["pet"] = {
@@ -133,6 +145,7 @@ def _view():
             "logs": logs, "created_at": row["created_at"],
         }
         out["pet"]["missions"], out["pet"]["carers_today"] = _missions(sid)
+        out["pet"]["occasion"] = _occasion(sid)
     return out
 
 
