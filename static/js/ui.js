@@ -12,6 +12,7 @@ export function h(tag, props, ...kids) {
     else if (v === true) el.setAttribute(k, "");
     else el.setAttribute(k, v);
   }
+  if (tag === "img") { if (!el.hasAttribute("loading")) el.loading = "lazy"; el.decoding = "async"; }   // تصاویر خارج از دید دیرتر لود شوند
   const add = (c) => {
     if (c == null || c === false) return;
     if (Array.isArray(c)) return c.forEach(add);

@@ -4,6 +4,7 @@ import { api, S, refreshMe } from "./api.js";
 import { colorPicker, recoveryList } from "./auth.js";
 import { THEMES } from "./nav.js";
 import { sfx } from "./sfx.js";
+import { installGuide, isStandalone } from "./install.js";
 import { reveal, perfPref, applyPerf } from "./fx.js";
 import { dateField } from "./cal.js";
 import { logout, reload, changeTheme, checkSky } from "./main.js";
@@ -136,7 +137,7 @@ export async function render(el, arg) {
     const left = (await api.get("/api/recovery/remaining")).remaining;
     box.append(h("div", { class: "row spread" }, h("div", null, h("div", { class: "t" }, t("recovery_title")), h("div", { class: "hint" }, t("recovery_left", { n: left }))),
       h("button", { class: "btn ghost small", onclick: () => guarded(async (pw) => { const r = await api.post("/api/recovery/regenerate", { password: pw }); sheet(t("recovery_title"), h("div", { class: "stack" }, h("p", { class: "muted" }, t("recovery_blurb")), recoveryList(r.recovery_codes))); draw(); }) }, t("regenerate"))));
-    if (window.__pwa) box.append(h("div", { class: "row spread" }, h("div", null, h("div", { class: "t" }, t("pwa_install")), h("div", { class: "hint" }, t("pwa_hint"))), h("button", { class: "btn small", onclick: async () => { const e = window.__pwa; window.__pwa = null; e.prompt(); await e.userChoice; draw(); } }, t("pwa_install"))));
+    if (!isStandalone()) box.append(h("div", { class: "row spread" }, h("div", null, h("div", { class: "t" }, t("pwa_install")), h("div", { class: "hint" }, t("pwa_hint"))), h("button", { class: "btn small", onclick: installGuide }, t("pwa_install"))));
     // قفل برنامه (PIN روی همین دستگاه)
     box.append(h("hr", { style: { border: 0, "border-block-start": "1px solid var(--line)" } }), await pinSection());
     // نشست‌ها
