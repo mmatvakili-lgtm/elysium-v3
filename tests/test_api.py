@@ -1096,6 +1096,26 @@ class T(unittest.TestCase):
         self.assertEqual(A.post("/api/pet/wear", {"item": "crown"}).status_code, 400)        # نخریده
         self.assertEqual(A.post("/api/pet/feed", {"food": "feast"}).status_code, 402)
 
+    def test_pet_daily_missions(self):
+        A, B = self.pair("pma", "pmb")
+        A.post("/api/pet", {"kind": "fox", "name": "Luna"})
+        ms = {m["id"]: m for m in A.get("/api/pet").json["pet"]["missions"]}
+        self.assertFalse(any(m["done"] for m in ms.values()))
+        self.assertEqual(A.post("/api/pet/mission", {"id": "feed"}).status_code, 409)       # هنوز تموم نشده
+        self.assertEqual(A.post("/api/pet/mission", {"id": "nope"}).status_code, 400)
+        A.post("/api/pet/feed", {"food": "daily"})
+        r = A.post("/api/pet/mission", {"id": "feed"})
+        self.assertEqual((r.status_code, r.json["mission_pts"], r.json["balance"]), (200, 2, 2))
+        self.assertEqual(B.post("/api/pet/mission", {"id": "feed"}).status_code, 409)       # برای هر دو نفر یک بار
+        self.assertTrue({m["id"]: m for m in B.get("/api/pet").json["pet"]["missions"]}["feed"]["claimed"])
+        self.assertFalse({m["id"]: m for m in A.get("/api/pet").json["pet"]["missions"]}["duo"]["done"])
+        B.post("/api/pet/act", {"action": "pet"})
+        p = A.get("/api/pet").json["pet"]
+        self.assertTrue({m["id"]: m for m in p["missions"]}["duo"]["done"]); self.assertEqual(p["carers_today"], 2)
+        self.assertEqual(B.post("/api/pet/mission", {"id": "duo"}).json["balance"], 6)
+        self.assertEqual(A.post("/api/pet/buy", {"item": "halo"}).status_code, 402)          # ۹ امتیاز لازم، ۶ داریم
+        self.assertEqual(A.post("/api/pet/buy", {"item": "bowtie"}).json["pet"]["worn"], ["bowtie"])
+
     def test_together_missions_dreams_journal(self):
         from elysium import missions as M
         A, B = self.pair("toa", "tob")

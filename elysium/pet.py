@@ -22,13 +22,22 @@ ITEMS = {
     "glasses": (4, "face"),
     "scarf": (5, "neck"),
     "cape": (10, "neck"),
+    "bowtie": (4, "neck"),
+    "halo": (9, "head"),
+    "wizard": (8, "head"),
     "room_cozy": (0, "room"),
     "room_garden": (6, "room"),
     "room_beach": (8, "room"),
     "room_space": (10, "room"),
+    "room_winter": (9, "room"),
+    "room_library": (10, "room"),
 }
 
 FREE_ITEMS = ("room_cozy",)
+
+# ماموریت‌های روزانه‌ی پت: (پاداش امتیاز، پاداش XP) — هر ماموریت برای هر دو نفر یک بار در روز
+DAILY = {"feed": (2, 12), "play": (2, 12), "care": (1, 10), "duo": (4, 30)}
+CARE_ACTS = ("feed", "pet", "play", "bath", "game")
 ACTIONS = ("pet", "play", "bath", "sleep")
 
 # نرخ تغییر در ساعت (فقط خواب پروسه‌ی طولانی و واقعی دارد)

@@ -54,6 +54,18 @@ export const sfx = {
   open() { play(() => noise(0.7, { freq: 300, q: 0.6, gain: 0.1, sweepTo: 2600 })); },
   key() { if (enabled && file("magic")) return; play(() => { [392, 523.25, 659.25, 783.99, 1046.5, 1568].forEach((f, i) => tone(f, i * 0.11, 1.8, { type: "triangle", gain: 0.13 })); tone(130.8, 0, 2.4, { gain: 0.1 }); }); },
   shrine() { if (enabled && file("shrine")) return; play(() => { tone(196, 0, 3, { gain: 0.16 }); tone(392.7, 0, 2.4, { gain: 0.07 }); tone(588, 0.02, 1.8, { gain: 0.04 }); }); },
+  // صدای حالت‌های پت (خیلی ملایم؛ فقط بعد از اولین تعامل کاربر پخش می‌شود)
+  petVoice(kind) {
+    if (!ctx) return;
+    play(() => {
+      if (kind === "yawn") tone(320, 0, 0.9, { gain: 0.05, to: 150 });
+      else if (kind === "rumble") tone(72, 0, 0.7, { type: "triangle", gain: 0.1, to: 52 });
+      else if (kind === "hop") tone(420, 0, 0.12, { gain: 0.07, to: 760 });
+      else if (kind === "sigh") tone(260, 0, 0.8, { gain: 0.045, to: 190 });
+      else if (kind === "hum") [523.25, 587.33, 659.25].forEach((f, i) => tone(f, i * 0.28, 0.4, { gain: 0.035 }));
+      else if (kind === "purr") for (let i = 0; i < 10; i++) tone(95 + (i % 2) * 12, i * 0.07, 0.1, { type: "sawtooth", gain: 0.03 });
+    });
+  },
   success() { play(() => [659.25, 880, 1174.7].forEach((f, i) => tone(f, i * 0.12, 0.6, { type: "triangle", gain: 0.12 }))); },
   ambient(on) {                                  // پدِ گرم و آرام برای خواندن نامه (یا relax.mp3 اگر گذاشته باشی)
     if (assets.relax) {
