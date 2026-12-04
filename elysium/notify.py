@@ -42,7 +42,27 @@ def tg(method, json=None, files=None, data=None, timeout=12):
     return {"ok": False, "description": "network"}
 
 
+# مقصد دکمه‌ی «باز کردن سایت» برای هر اعلان (به‌جای صفحه‌ی خانه، مستقیم به بخش مربوط می‌رود)
+ROUTES = {
+    "n_capsule": "letters", "n_letter": "letters", "n_unlocked": "letters", "n_reaction": "letters", "n_reaction_note": "letters",
+    "n_echo": "feelings/echo", "n_echo_voice": "feelings/echo", "n_doodle": "feelings/draw", "n_doodle_react": "feelings/draw",
+    "n_feeling": "feelings", "n_memory": "gallery", "n_reason": "keepsakes/reasons", "n_event_soon": "timeline/upcoming",
+    "n_pigeon_sent": "pigeon", "n_pigeon_arrived": "pigeon", "n_pigeon_arrived_sender": "pigeon", "n_pigeon_lost": "pigeon", "n_pigeon_lost_to": "pigeon",
+    "n_vault_open": "vault", "n_star": "constellation", "n_place": "map", "n_pet": "pet", "n_pet_hungry": "pet",
+    "n_mission": "missions", "n_dream": "missions", "n_dream_done": "missions", "n_know_ready": "know", "n_know_done": "know",
+    "n_mood": "home", "n_duo": "home", "n_key": "home",
+}
+
+
+def route_for(key):
+    if key in ROUTES:
+        return ROUTES[key]
+    return "cycle" if key.startswith("n_cycle_") else "home"
+
+
 def site_markup(label, path=""):
+    if path and not path.startswith("/#/"):
+        path = "/#/" + path.lstrip("/#")
     return {"inline_keyboard": [[{"text": label, "url": Config.BASE_URL + path}]]}
 
 
@@ -74,13 +94,13 @@ def background(fn, *a):
         fn(*a)
 
 
-def notify(user, key, markup="site", **kw):
+def notify(user, key, markup="site", path=None, **kw):
     """اعلان به یک کاربر (ردیف users) با زبان خودش. اگر ربات وصل نیست، بی‌صدا رد می‌شود."""
     if not user or not user["tg_chat_id"] or not user["tg_notify"]:
         return False
     text = tr(user["lang"], key, **kw)
     if markup == "site":
-        markup = site_markup(tr(user["lang"], "open_site"))
+        markup = site_markup(tr(user["lang"], "open_site"), path or route_for(key))
     if enabled():
         background(_task, user["tg_chat_id"], text, markup)
     else:
@@ -103,13 +123,13 @@ def _photo_task(chat_id, path, text, markup):
     _drop_chat_if_blocked(chat_id, res)
 
 
-def notify_photo(user, key, path, markup="site", **kw):
+def notify_photo(user, key, path, markup="site", route=None, **kw):
     """مثل notify، ولی عکس (کارت احساس) هم همراه پیام می‌رود. اگر عکس نرفت، متن تنها فرستاده می‌شود."""
     if not user or not user["tg_chat_id"] or not user["tg_notify"]:
         return False
     text = tr(user["lang"], key, **kw)
     if markup == "site":
-        markup = site_markup(tr(user["lang"], "open_site"))
+        markup = site_markup(tr(user["lang"], "open_site"), route or route_for(key))
     if enabled():
         background(_photo_task, user["tg_chat_id"], str(path), text, markup)
     else:
