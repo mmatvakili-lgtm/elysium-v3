@@ -77,6 +77,7 @@ export function createPetStage(container, initial, onInteract) {
   let lookX = 0, lookY = 0, tx = 0, ty = 0, blink = 0, nextBlink = 2.5;
   let anim = { kind: null, until: 0, start: 0 };
   let rub = 0, rubbing = false, lastPt = null, rubCd = 0;
+  let petGeo = null, touch = null, tapLog = [], ripples = [], holdLook = 0, tickleUntil = 0, hopUntil = 0, tailBoost = 0, curious = false;
   let posX = 0, targetX = 0, nextWalk = 3.2, walkPhase = 0;
   let bubble = { text: "", until: 0 };
   let game = null, bath = null, ball = null;
@@ -106,6 +107,54 @@ export function createPetStage(container, initial, onInteract) {
   const ro = new ResizeObserver(resize); ro.observe(container);
 
   const rel = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+
+  // بدن پت: سر، شکم، پاها و دم؛ لمس بیرون از این ناحیه‌ها فقط به اتاق می‌رسد
+  const zoneAt = (p) => {
+    const g = petGeo; if (!g) return null;
+    if (Math.hypot(p.x - g.cx, p.y - g.headY) < g.headR) return "head";
+    const bx = (p.x - g.cx) / g.bodyRx, by = (p.y - g.bodyY) / g.bodyRy;
+    if (bx * bx + by * by < 1) return by > 0.45 ? "feet" : "belly";
+    if (g.tail && Math.hypot(p.x - g.tailX, p.y - g.tailY) < g.tailR) return "tail";
+    return null;
+  };
+  const petProgress = (amount) => {
+    rub += amount;
+    if (rub > 135 && performance.now() > rubCd) { rub = 0; rubCd = performance.now() + 2400; trigger("pet"); onInteract?.("pet"); }
+  };
+  const lookAt = (p) => {
+    tx = Math.max(-1, Math.min(1, (p.x - (W / 2 + posX)) / (W * 0.35)));
+    ty = Math.max(-1, Math.min(1, (p.y - H * 0.48) / (H * 0.35)));
+  };
+  // ضربه‌ی سریع روی پت (با نوازش فرق دارد): واکنش بسته به بخش بدن
+  function onTapPet(p, zone) {
+    const now = performance.now();
+    if (st.sleeping) { trigger("poke"); spawn("💤", p.x, p.y - 10, 3, 28); onInteract?.("tap"); return; }
+    tapLog = tapLog.filter((x) => now - x < 1800); tapLog.push(now);
+    if (tapLog.length >= 5) {                      // زیادی اذیتش کردی
+      tapLog = []; spawn("💢", p.x, p.y - 14, 2, 22); say("اذیت نکن دیگه! 😤", 2200);
+      targetX = (Math.random() < 0.5 ? -1 : 1) * Math.min(STAGE_SPEC[st.stage]?.roam || 80, W * 0.26); nextWalk = now / 1000 + 4; hopUntil = now + 500;
+      onInteract?.("idle:sigh"); return;
+    }
+    onInteract?.("tap");
+    if (zone === "head") { trigger("poke"); spawn("💫", p.x, p.y - 12, 3, 22); if (Math.random() < 0.6) say(["بوپ! 😳", "هی! سرمه 🙈", "چیه؟ 👀"][Math.floor(Math.random() * 3)], 1800); }
+    else if (zone === "belly") { tickleUntil = now + 800; spawn("🤭", p.x, p.y - 12, 2, 22); say(["هه‌هه قلقلکم میاد! 🤭", "نکن نکن! 😂"][Math.floor(Math.random() * 2)], 1800); }
+    else if (zone === "feet") { hopUntil = now + 520; spawn("🐾", p.x, p.y, 2, 18); if (Math.random() < 0.5) say("پاهام! 🐾", 1500); }
+    else if (zone === "tail") { tailBoost = now + 1600; spawn("💫", p.x, p.y - 8, 3, 22); say("دُمم! 😆", 1600); }
+  }
+  // لمس جای دیگر اتاق: پت نگاه می‌کند و می‌رود همان‌جا
+  function onTapRoom(p) {
+    const now = performance.now();
+    ripples.push({ x: p.x, y: p.y, t0: now });
+    if (ripples.length > 4) ripples.shift();
+    if (st.sleeping) return;
+    lookAt(p); holdLook = now + 2200;
+    const range = Math.min(STAGE_SPEC[st.stage]?.roam || 80, W * 0.26);
+    targetX = Math.max(-range, Math.min(range, p.x - W / 2));
+    nextWalk = now / 1000 + 5; idle.kind = null; curious = Math.abs(targetX - posX) > 14;
+    spawn("🐾", p.x, p.y, 1, 8);
+    if (Math.random() < 0.3) say(["اومدم! 🐾", "چی اونجاست؟ 👀", "بریم ببینیم 🐾"][Math.floor(Math.random() * 3)], 1800);
+    onInteract?.("tap");
+  }
 
   cv.addEventListener("pointermove", (e) => {
     const p = rel(e);
@@ -140,13 +189,15 @@ export function createPetStage(container, initial, onInteract) {
       return;
     }
 
-    if (!game && !ball && rubbing && lastPt) {
+    if (!game && !ball && touch && lastPt) {
       const dist = Math.hypot(p.x - lastPt.x, p.y - lastPt.y);
-      rub += dist; lastPt = p;
-      if (Math.random() < 0.22) spawn("💖", p.x, p.y, 1, 14);
-      if (rub > 135 && performance.now() > rubCd) {
-        rub = 0; rubCd = performance.now() + 2400;
-        trigger("pet"); onInteract?.("pet");
+      touch.moved += dist; lastPt = p;
+      const inside = !!zoneAt(p);
+      rubbing = inside && touch.moved > 8;
+      if (rubbing) {
+        touch.stroke = true;
+        if (Math.random() < 0.22) spawn("💖", p.x, p.y, 1, 14);
+        petProgress(dist);
       }
     }
   });
@@ -197,13 +248,18 @@ export function createPetStage(container, initial, onInteract) {
       bath.ptr = p; bath.draggingTool = bath.tool; bath.spraying = bath.tool === "shower";
       return;
     }
-    if (Math.hypot(p.x - (W / 2 + posX), p.y - H * 0.54) < 88) {
-      trigger("poke");
-      spawn(st.sleeping ? "💤" : "✨", p.x, p.y - 10, 3, 28);
-    }
+    const zone = zoneAt(p);
+    touch = { p0: p, t0: performance.now(), zone, moved: 0, stroke: false };
+    rubbing = false; lastPt = p; rub = 0;
+    if (!zone) lookAt(p);
   });
 
-  const endRub = () => {
+  const endRub = (e) => {
+    if (touch && e && e.type === "pointerup" && !game && !ball && !bath) {
+      const dtp = performance.now() - touch.t0;
+      if (touch.moved < 14 && dtp < 450) { if (touch.zone) onTapPet(touch.p0, touch.zone); else onTapRoom(touch.p0); }
+    }
+    touch = null;
     rubbing = false; lastPt = null;
     if (bath) { bath.draggingTool = null; bath.spraying = false; }
     if (ball && ball.dragging) {
@@ -211,9 +267,9 @@ export function createPetStage(container, initial, onInteract) {
       ball.thrown = true;
       trigger("play");
     }
-  };;
+  };
   cv.addEventListener("pointerup", endRub);
-  cv.addEventListener("pointerleave", () => { endRub(); tx = 0; ty = 0; if (bath) bath.ptr = null; });
+  cv.addEventListener("pointerleave", () => { endRub(); if (!holdLook) { tx = 0; ty = 0; } if (bath) bath.ptr = null; });
 
   function trigger(kind) {
     const now = performance.now();
@@ -704,9 +760,9 @@ export function createPetStage(container, initial, onInteract) {
   };
   const IDLE_DUR = { yawn: 1.9, stretch: 1.6, look: 3.2, nod: 2.4, sigh: 1.9, rumble: 2.1, scratch: 1.7, shake: 1.1, hop: 0.9, hum: 2.8, sniff: 1.9, wiggle: 1.3 };
   const IDLE_SAY = { yawn: "اَه‌ه‌ه… خوابم میاد 🥱", stretch: "آخیش، کش‌وقوس ✨", sigh: "دلم یه نوازش می‌خواد 🥺", rumble: "قاروقور… گرسنمه 🍖", scratch: "خارش گرفتم… بریم حموم؟ 🫧", shake: "بوو… تمیز نیستم 💨", sniff: "بوی چی میاد؟ 👃" };
-  function startIdle(t) {
+  function startIdle(t, force) {
     const pool = IDLE_POOL[st.mood] || IDLE_POOL.ok;
-    const kind = (st.energy < 30 && Math.random() < 0.5) ? "yawn" : pool[Math.floor(Math.random() * pool.length)];
+    const kind = force || ((st.energy < 30 && Math.random() < 0.5) ? "yawn" : pool[Math.floor(Math.random() * pool.length)]);
     idle = { kind, start: t, until: t + IDLE_DUR[kind] };
     const px = W / 2 + posX, py = H * 0.4, nowMs = performance.now();
     if (kind === "rumble") thought = { e: "🍖", until: nowMs + 2600 };
@@ -770,7 +826,14 @@ export function createPetStage(container, initial, onInteract) {
       sqX = 1.05 + Math.sin(t * 12) * 0.02; sqY = 0.95; tilt = Math.sin(t * 7) * 0.08;
     } else if (activeAnim === "bath") { tilt = Math.sin(t * 20) * 0.12; }
 
-    const hardBusy = bath || ball || game || st.sleeping || activeAnim || rubbing;
+    if (holdLook && now > holdLook) { holdLook = 0; if (!touch) { tx = 0; ty = 0; } }
+    if (touch && touch.zone && !touch.stroke && !game && !ball && !bath && now - touch.t0 > 650 && lastPt && zoneAt(lastPt)) {   // نگه داشتن انگشت = ناز آرام
+      rubbing = true; petProgress(2.4); if (Math.random() < 0.05) spawn("💖", lastPt.x, lastPt.y, 1, 14);
+    }
+    if (now < tickleUntil) { const k = (tickleUntil - now) / 800; sqX += Math.sin(now / 38) * 0.035 * k; sqY -= Math.sin(now / 38) * 0.035 * k; tilt += Math.sin(now / 55) * 0.05 * k; }
+    if (now < hopUntil) jumpY -= Math.abs(Math.sin((hopUntil - now) / 160)) * 14;
+    const hardBusy = bath || ball || game || st.sleeping || activeAnim || rubbing || now < tickleUntil;
+    if (curious && Math.abs(targetX - posX) < 8 && !hardBusy) { curious = false; startIdle(t, "sniff"); }
     if (hardBusy) { if (idle.kind) { idle.kind = null; tx = 0; ty = 0; } if (t > nextIdle) nextIdle = t + 4; }
     else if (!idle.kind && t > nextIdle && Math.abs(targetX - posX) < 6) startIdle(t);
     else if (idle.kind && t > idle.until) { idle.kind = null; tx = 0; ty = 0; nextIdle = t + (LOW_END ? 9 : 6) + Math.random() * 8; }
@@ -817,9 +880,10 @@ export function createPetStage(container, initial, onInteract) {
       c.beginPath(); c.ellipse(cx, baseY + 8 * sc, 46 * sc * shScale, 11 * sc * shScale, 0, 0, 6.283); c.fill();
     }
 
+    petGeo = { cx, headY: baseY + jumpY + spc.headY * sc, headR: spc.headR * sc * 1.08, bodyY: baseY + jumpY - spc.bodyRy * sc * 0.95, bodyRx: (spc.bodyRx + 10) * sc, bodyRy: (spc.bodyRy + 6) * sc, tail: st.kind !== "bird", tailX: cx + (spc.bodyRx + 12) * sc, tailY: baseY + jumpY - 34 * sc, tailR: 22 * sc };
     c.save(); c.translate(cx, baseY + jumpY); c.scale(sc * sqX, sc * sqY);
 
-    const wagSpeed = (activeAnim === "pet" || ball || st.mood === "ecstatic" || st.mood === "happy") ? 9.5 : (st.mood === "hungry" || st.mood === "sad" ? 1.5 : 4.2);
+    const wagSpeed = (now < tailBoost) ? 24 : (activeAnim === "pet" || ball || st.mood === "ecstatic" || st.mood === "happy") ? 9.5 : (st.mood === "hungry" || st.mood === "sad" ? 1.5 : 4.2);
     const wag = st.sleeping ? 0.08 : Math.sin(t * wagSpeed) * 0.35;
     if (st.kind !== "bird") {
       c.save(); c.translate(spc.bodyRx - 4, -20); c.rotate(wag);
@@ -934,7 +998,7 @@ export function createPetStage(container, initial, onInteract) {
     c.beginPath(); c.ellipse(24, 10, 9, 5.5, 0, 0, 6.283); c.fill();
     c.globalAlpha = 1;
 
-    const happyEyes = activeAnim === "pet" || activeAnim === "eat" || (!bath && rubbing);
+    const happyEyes = activeAnim === "pet" || activeAnim === "eat" || (!bath && rubbing) || now < tickleUntil;
     const closedEyes = st.sleeping || blink > 0.55 || (idle.kind === "yawn" && ie > 0.35) || (idle.kind === "nod" && ie > 0.7) || (idle.kind === "stretch" && ie > 0.45);
     const eyeR = stage === "baby" ? 8.6 : 7.6;
     for (const s of [-1, 1]) {
@@ -1158,6 +1222,13 @@ export function createPetStage(container, initial, onInteract) {
       c.fillText(p.e, p.x, p.y); c.restore();
     }
 
+    if (ripples.length) {
+      ripples = ripples.filter((r) => now - r.t0 < 700);
+      for (const r of ripples) {
+        const k = (now - r.t0) / 700;
+        c.strokeStyle = `rgba(255,255,255,${0.55 * (1 - k)})`; c.lineWidth = 2; c.beginPath(); c.arc(r.x, r.y, 6 + k * 26, 0, 6.283); c.stroke();
+      }
+    }
     if (thought.e && now < thought.until && !game && !bath && !ball && !(bubble.text && now < bubble.until)) {
       const al = Math.min(1, (thought.until - now) / 300), bx = Math.min(W - 24, cx + 54 * sc), by3 = Math.max(26, baseY - 118 * sc);
       c.save(); c.globalAlpha = al; c.fillStyle = "rgba(255,255,255,.92)";

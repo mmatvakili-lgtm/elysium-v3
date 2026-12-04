@@ -119,6 +119,7 @@ export async function render(el) {
       stageCtrl = createPetStage(stageBox, { ...p, weather: skyKind() }, (kind) => {
         if (kind === "pet" && !p.sleeping && p.cooldowns.pet === 0) { sfx.petVoice?.("purr"); call("/api/pet/act", { action: "pet" }, null, null, "pet"); }
         else if (kind?.startsWith?.("idle:")) sfx.petVoice?.(kind.slice(5));
+        else if (kind === "tap") sfx.pop?.();
       });
     } else {
       stageCtrl.update({ ...p, weather: skyKind() });
