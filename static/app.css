@@ -9619,3 +9619,10 @@ button.lt-seal:hover {
 :root[data-theme="dawn"] .sky7 .caption {
   color: #fee8b0;
 }
+
+/* ماموریت‌های روزانه‌ی پت */
+.pet-mission { gap: 10px; align-items: center; }
+.pet-mission.done { border-color: rgba(255, 215, 106, .45); }
+.pet-mission .btn.small[disabled] { opacity: .45; }
+.pet-mission .grow { min-inline-size: 0; }
+.pet-mission .btn { white-space: nowrap; flex: none; }

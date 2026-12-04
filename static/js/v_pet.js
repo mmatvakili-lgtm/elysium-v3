@@ -9,8 +9,10 @@ import { createPetStage } from "./pet_render.js";
 const KIND_EMOJI = { dog: "🐶", cat: "🐱", rabbit: "🐰", bird: "🐦", fox: "🦊", panda: "🐼" };
 const ACC_EMOJI = {
   bow: "🎀", hat: "🎩", crown: "👑", flower: "🌸", headphones: "🎧", glasses: "🕶️", scarf: "🧣", cape: "🧥",
-  room_cozy: "🛋️", room_garden: "🌿", room_beach: "🏖️", room_space: "🌌",
+  bowtie: "👔", halo: "😇", wizard: "🧙",
+  room_cozy: "🛋️", room_garden: "🌿", room_beach: "🏖️", room_space: "🌌", room_winter: "❄️", room_library: "📚",
 };
+const MISSION_EMOJI = { feed: "🍖", play: "⚽", care: "🤗", duo: "💞" };
 const STAGE_FOOD_EMOJI = {
   baby:   { daily: "🍼", snack: "🥛", treat: "🥣", feast: "🍯", cake: "✨" },
   young:  { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍗", cake: "🧁" },
@@ -19,6 +21,8 @@ const STAGE_FOOD_EMOJI = {
 };
 const FOOD_EMOJI = { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍖", cake: "🎂" };
 const TUT_ICONS = ["🐾", "🌱", "🫧", "🌙", "⭐"];
+
+const skyKind = () => S.sky?.me?.weather?.kind || "clear";   // آب‌وهوای واقعی شهر (همان داده‌ی آیینه‌ی آسمان)
 
 export async function render(el) {
   el.replaceChildren(h("div", { class: "center" }, spinner()));
@@ -112,11 +116,12 @@ export async function render(el) {
     if (!stageBox || !stageCtrl) {
       stageCtrl?.stop?.();
       stageBox = h("div", { class: "pet-canvas-wrap" });
-      stageCtrl = createPetStage(stageBox, p, (kind) => {
-        if (kind === "pet" && !p.sleeping && p.cooldowns.pet === 0) call("/api/pet/act", { action: "pet" }, null, null, "pet");
+      stageCtrl = createPetStage(stageBox, { ...p, weather: skyKind() }, (kind) => {
+        if (kind === "pet" && !p.sleeping && p.cooldowns.pet === 0) { sfx.petVoice?.("purr"); call("/api/pet/act", { action: "pet" }, null, null, "pet"); }
+        else if (kind?.startsWith?.("idle:")) sfx.petVoice?.(kind.slice(5));
       });
     } else {
-      stageCtrl.update(p);
+      stageCtrl.update({ ...p, weather: skyKind() });
     }
     if (anim) stageCtrl.trigger(anim);
 
@@ -226,7 +231,25 @@ export async function render(el) {
     if (tab === "care") {
       const fMap = STAGE_FOOD_EMOJI[p.stage] || FOOD_EMOJI;
       const lblKey = (fid) => (p.stage === "baby" ? "pet_bfood_" : "pet_food_") + fid;
-      bodySec = h("section", { class: "panel glass stack" },
+      const claim = async (m, ev) => {
+        try {
+          const res = await api.post("/api/pet/mission", { id: m.id });
+          try { sfx.success?.(); vibrate(25); } catch {}
+          toast(t("pet_m_got", { pts: num(res.mission_pts), xp: num(res.mission_xp) }));
+          load(res, "levelup");
+        } catch (x) { toast(errMsg(x.code, x.data), true); }
+      };
+      const missionsSec = h("section", { class: "panel glass stack" },
+        h("h3", null, t("pet_missions")),
+        h("div", { class: "list" }, p.missions.map((m) =>
+          h("div", { class: "item pet-mission" + (m.done ? " done" : "") },
+            h("span", { class: "grow" }, h("b", null, MISSION_EMOJI[m.id] + " " + t("pet_m_" + m.id)),
+              h("small", { class: "muted", style: { display: "block" } }, `${num(m.pts)}⭐ + ${num(m.xp)} XP`),
+              m.id === "duo" && !m.done ? h("small", { class: "muted", style: { display: "block" } }, t("pet_carers", { n: num(p.carers_today) })) : null),
+            m.claimed
+              ? h("span", { class: "chip ok" }, t("pet_m_claimed"))
+              : h("button", { type: "button", class: "btn small", disabled: !m.done, onclick: (e) => claim(m, e) }, t("pet_m_claim"))))));
+      bodySec = h("div", { class: "stack" }, missionsSec, h("section", { class: "panel glass stack" },
         h("h3", null, p.stage === "baby" ? t("pet_feed_baby") : t("pet_feed")),
         h("div", { class: "pet-grid" }, D.foods.map((f) => {
           const free = f.cost === 0, off = free ? p.fed_today : D.balance < f.cost;
@@ -240,7 +263,7 @@ export async function render(el) {
           }, h("span", { class: "em" }, fMap[f.id]),
             h("b", null, t(lblKey(f.id))),
             h("small", null, free ? (p.fed_today ? t("pet_fed_today") : t("pet_free")) : t("pet_cost", { n: num(f.cost) })));
-        })));
+        }))));
     } else if (tab === "shop") {
       const owned = new Set(p.owned), worn = new Set(p.worn);
       const gear = D.items.filter((i) => i.slot !== "room");

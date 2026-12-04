@@ -87,6 +87,16 @@ def _log(sid, uid, action, detail=""):
     run("INSERT INTO pet_logs(space_id,user_id,action,detail,created_at) VALUES(?,?,?,?,?)", (sid, uid, action, detail, util.iso()))
 
 
+def _missions(sid):
+    """ماموریت‌های امروز از روی دفترچه‌ی پت؛ «duo» یعنی هر دو نفر امروز مراقبت کرده‌اند (بدون جدول جدید)"""
+    rows = q("SELECT user_id, action, detail FROM pet_logs WHERE space_id=? AND created_at>=?", (sid, util.iso()[:10]))
+    acts = {r["action"] for r in rows}
+    who = {r["user_id"] for r in rows if r["action"] in P.CARE_ACTS and r["user_id"]}
+    claimed = {r["detail"] for r in rows if r["action"] == "claim"}
+    done = {"feed": "feed" in acts, "play": bool(acts & {"play", "game"}), "care": bool(acts & {"pet", "bath"}), "duo": len(who) >= 2}
+    return [{"id": k, "done": done[k], "claimed": k in claimed, "pts": v[0], "xp": v[1]} for k, v in P.DAILY.items()], len(who)
+
+
 def _view():
     sid, me = g.user["space_id"], g.user["id"]
     row = one("SELECT * FROM pets WHERE space_id=?", (sid,))
@@ -122,6 +132,7 @@ def _view():
             },
             "logs": logs, "created_at": row["created_at"],
         }
+        out["pet"]["missions"], out["pet"]["carers_today"] = _missions(sid)
     return out
 
 
@@ -312,3 +323,28 @@ def _wear(sid, item, on):
         worn = [w for w in worn if P.ITEMS[w][1] != P.ITEMS[item][1]] + [item]
     run("UPDATE pets SET worn=? WHERE space_id=?", (json.dumps(worn), sid))
     return jsonify(_view())
+
+
+@bp.post("/pet/mission")
+@sec.in_space
+def pet_mission():
+    sid, me = g.user["space_id"], g.user["id"]
+    if not one("SELECT 1 FROM pets WHERE space_id=?", (sid,)):
+        return sec.err("no_pet", 404)
+    mid = body().get("id")
+    if mid not in P.DAILY:
+        return sec.err("bad_pet", 400)
+    m = next(x for x in _missions(sid)[0] if x["id"] == mid)
+    if not m["done"]:
+        return sec.err("pet_mission_open", 409)
+    day = util.iso()[:10]
+    cur = get_db().execute(
+        "INSERT INTO pet_logs(space_id,user_id,action,detail,created_at) SELECT ?,?,'claim',?,? "
+        "WHERE NOT EXISTS (SELECT 1 FROM pet_logs WHERE space_id=? AND action='claim' AND detail=? AND created_at>=?)",
+        (sid, me, mid, util.iso(), sid, mid, day))
+    if cur.rowcount != 1:
+        return sec.err("pet_mission_claimed", 409)
+    pts, xp = P.DAILY[mid]
+    run("UPDATE pets SET xp=xp+? WHERE space_id=?", (xp, sid))
+    run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, me, "reward:" + mid, -pts, util.iso()))
+    return jsonify({**_view(), "mission_pts": pts, "mission_xp": xp})
