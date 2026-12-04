@@ -43,8 +43,8 @@ def resolve(db, p):
         if st == "delivered":
             db.execute("UPDATE letters SET notified=1 WHERE id=?", (p["letter_id"],))
             title = (db.execute("SELECT title FROM letters WHERE id=?", (p["letter_id"],)).fetchone() or {"title": ""})["title"]
-            notify(rcpt, "n_pigeon_arrived", name=sender["display_name"], title=title)
-            notify(sender, "n_pigeon_arrived_sender", pname=_pname(sender, p["name_i"]), city_to=p["to_city"] or "")
+            notify(rcpt, "n_pigeon_arrived", path=f"pigeon/{p['id']}", name=sender["display_name"], title=title)
+            notify(sender, "n_pigeon_arrived_sender", path=f"pigeon/{p['id']}", pname=_pname(sender, p["name_i"]), city_to=p["to_city"] or "")
         else:
             notify(sender, "n_pigeon_lost", pname=_pname(sender, p["name_i"]), city_to=p["to_city"] or "")
             notify(rcpt, "n_pigeon_lost_to", name=sender["display_name"])
