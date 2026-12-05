@@ -1196,6 +1196,34 @@ class T(unittest.TestCase):
         self.assertEqual(winner.post("/api/pet/claim", {"id": "crown:ball"}).status_code, 200)
         self.assertEqual(winner.post("/api/pet/claim", {"id": "crown:ball"}).status_code, 409)
 
+    def test_pet_life_path_decor_memory(self):
+        A, B = self.pair("plf_a", "plf_b")
+        A.post("/api/pet", {"kind": "fox", "name": "Foxy"})
+        p = A.get("/api/pet").json["pet"]
+        self.assertFalse(p["sick"]); self.assertFalse(p["path"]["open"])                # بچه‌ست: هنوز مسیری نیست
+        self.assertEqual(A.post("/api/pet/path", {"choice": "sun"}).status_code, 400)
+        with self.app.app_context():
+            from elysium.db import get_db
+            db = get_db(); db.execute("UPDATE pets SET xp=6000 WHERE name='Foxy'"); db.commit()
+        p = A.get("/api/pet").json["pet"]; self.assertNotEqual(p["stage"], "baby"); self.assertTrue(p["path"]["open"])
+        self.assertEqual(A.post("/api/pet/path", {"choice": "nope"}).status_code, 400)
+        self.assertEqual(B.post("/api/pet/path", {"choice": "moon"}).status_code, 200)
+        self.assertEqual(A.post("/api/pet/path", {"choice": "sun"}).status_code, 409)   # این مرحله قبلاً انتخاب شده
+        self.assertEqual(A.get("/api/pet").json["pet"]["path"]["aura"], "moon")
+        self.assertEqual(A.post("/api/pet/decor", {"id": "plant", "action": "place", "x": .5, "y": .5}).status_code, 400)  # نخریده
+        self.assertEqual(A.post("/api/pet/decor", {"id": "aquarium", "action": "buy"}).status_code, 402)
+        with self.app.app_context():
+            from elysium.db import get_db
+            db = get_db(); sid = db.execute("SELECT space_id FROM pets WHERE name='Foxy'").fetchone()[0]
+            db.execute("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, 1, "reward:x", -20, "2026-01-01T00:00:00Z")); db.commit()
+        self.assertEqual(A.post("/api/pet/decor", {"id": "plant", "action": "buy"}).status_code, 200)
+        d = A.post("/api/pet/decor", {"id": "plant", "action": "place", "x": 9, "y": 0}).json["pet"]["decor"]
+        self.assertEqual(d["placed"], [{"id": "plant", "x": 0.95, "y": 0.3}])                      # به محدوده‌ی اتاق کلمپ می‌شود
+        self.assertEqual(A.post("/api/pet/decor", {"id": "plant", "action": "buy"}).status_code, 409)
+        self.assertEqual(A.post("/api/pet/decor", {"id": "plant", "action": "remove"}).json["pet"]["decor"]["placed"], [])
+        A.post("/api/pet/feed", {"food": "daily"})
+        self.assertEqual(A.get("/api/pet").json["pet"]["memory"]["fav_food"], "daily")
+
     def test_together_missions_dreams_journal(self):
         from elysium import missions as M
         A, B = self.pair("toa", "tob")

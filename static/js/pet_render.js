@@ -193,6 +193,7 @@ export function createPetStage(container, initial, onInteract) {
     tx = Math.max(-1, Math.min(1, (p.x - (W / 2 + posX)) / (W * 0.35)));
     ty = Math.max(-1, Math.min(1, (p.y - H * 0.48) / (H * 0.35)));
 
+    if (decorEdit?.drag) { decorEdit.drag.x = Math.max(0.05, Math.min(0.95, p.x / W)); decorEdit.drag.y = Math.max(0.3, Math.min(0.95, p.y / H)); return; }
     if (mini && mini.drag) { mini.drag.h.push({ x: p.x, y: p.y, t: performance.now() }); if (mini.drag.h.length > 8) mini.drag.h.shift(); }
     if (ball && ball.dragging) {
       const now = performance.now();
@@ -234,6 +235,53 @@ export function createPetStage(container, initial, onInteract) {
       }
     }
   });
+
+  // ── دکور اتاق، آورای مسیر رشد، فصل‌ها ──
+  let decorEdit = null, sickSay = 0;
+  const DECOR_EMOJI = { plant: "🪴", frame: "🖼️", lamp: "🪔", toybox: "🧸", tree: "🌳" };
+  const decorAt = (p) => { const L = st.decor || []; for (let i = L.length - 1; i >= 0; i--) if (Math.hypot(p.x - L[i].x * W, p.y - L[i].y * H) < 30) return L[i]; return null; };
+  function drawDecor(t) {
+    const L = st.decor; if (!L || !L.length) return;
+    const night = st.sleeping || new Date().getHours() >= 20 || new Date().getHours() < 6;
+    c.save(); c.textAlign = "center"; c.textBaseline = "middle";
+    for (const d of L.slice().sort((a, b) => (a.id === "rug" ? -1 : 0) - (b.id === "rug" ? -1 : 0) || a.y - b.y)) {
+      const x = d.x * W, y = d.y * H;
+      if (d.id === "rug") { c.fillStyle = "#b8577a"; c.beginPath(); c.ellipse(x, y, 62, 15, 0, 0, 6.283); c.fill(); c.strokeStyle = "rgba(255,255,255,.5)"; c.lineWidth = 2; c.beginPath(); c.ellipse(x, y, 46, 10, 0, 0, 6.283); c.stroke(); }
+      else if (d.id === "cushion") { c.fillStyle = "#7c6cf0"; c.beginPath(); c.roundRect(x - 17, y - 10, 34, 20, 8); c.fill(); c.fillStyle = "rgba(255,255,255,.28)"; c.beginPath(); c.roundRect(x - 12, y - 7, 24, 5, 3); c.fill(); }
+      else if (d.id === "aquarium") {
+        c.fillStyle = "rgba(120,200,255,.35)"; c.strokeStyle = "rgba(255,255,255,.75)"; c.lineWidth = 2; c.beginPath(); c.roundRect(x - 30, y - 22, 60, 44, 6); c.fill(); c.stroke();
+        if (!LOW_END) { c.font = "14px sans-serif"; c.fillText("🐠", x + Math.sin(t * 1.1) * 16, y + Math.sin(t * 2.3) * 4); c.fillStyle = "rgba(255,255,255,.7)"; c.beginPath(); c.arc(x - 18, y + 16 - ((t * 14) % 30), 1.6, 0, 6.283); c.fill(); } else { c.font = "14px sans-serif"; c.fillText("🐠", x, y); }
+      } else {
+        if (d.id === "lamp" && night) { const g = c.createRadialGradient(x, y, 4, x, y, 60); g.addColorStop(0, "rgba(255,200,90,.45)"); g.addColorStop(1, "rgba(255,200,90,0)"); c.fillStyle = g; c.beginPath(); c.arc(x, y, 60, 0, 6.283); c.fill(); }
+        c.font = (d.id === "tree" ? 46 : 34) + "px sans-serif"; c.fillText(DECOR_EMOJI[d.id] || "❔", x, y);
+      }
+      if (decorEdit) { c.strokeStyle = decorEdit.drag === d ? "#ffd76a" : "rgba(255,255,255,.7)"; c.lineWidth = 1.6; c.setLineDash([4, 4]); c.beginPath(); c.arc(x, y, 28, 0, 6.283); c.stroke(); c.setLineDash([]); }
+    }
+    c.restore();
+  }
+  function drawAura(t, spc) {
+    const A = { sun: ["255,196,60", "☀️"], moon: ["120,160,255", "🌙"], leaf: ["110,220,130", "🍃"], star: ["190,140,255", "✨"] }[st.aura];
+    if (!A) return;
+    const cyy = -spc.bodyRy * 0.95, R = spc.bodyRx + 38 + Math.sin(t * 2) * 3;
+    const g = c.createRadialGradient(0, cyy, R * 0.3, 0, cyy, R); g.addColorStop(0, `rgba(${A[0]},.34)`); g.addColorStop(1, `rgba(${A[0]},0)`);
+    c.fillStyle = g; c.beginPath(); c.arc(0, cyy, R, 0, 6.283); c.fill();
+    if (!LOW_END) { c.save(); c.font = "15px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; for (let i = 0; i < 3; i++) { const a = t * 0.9 + i * 2.094; c.fillText(A[1], Math.cos(a) * (R - 8), cyy + Math.sin(a) * R * 0.55); } c.restore(); }
+  }
+  function drawSeason(t) {
+    const k = st.season; if (!k || stillMotion()) return;
+    const n = LOW_END ? 6 : 14;
+    c.save();
+    if (k === "summer") { const g = c.createRadialGradient(W * 0.92, 0, 4, W * 0.92, 0, W * 0.8); g.addColorStop(0, "rgba(255,214,120,.22)"); g.addColorStop(1, "rgba(255,214,120,0)"); c.fillStyle = g; c.fillRect(0, 0, W, H); c.restore(); return; }
+    for (let i = 0; i < n; i++) {
+      const fx = (i * 61.3 + Math.sin(t * 0.7 + i * 1.7) * 14 + W) % W, fy = ((t * (k === "winter" ? 22 : 30) + i * 47) % (H + 20)) - 10;
+      c.save(); c.translate(fx, fy); c.rotate(t * (k === "winter" ? 0.4 : 1.4) + i);
+      if (k === "winter") { c.fillStyle = "rgba(255,255,255,.85)"; c.beginPath(); c.arc(0, 0, 2.2, 0, 6.283); c.fill(); }
+      else if (k === "autumn") { c.fillStyle = ["#e8832a", "#c9561f", "#e9b23a"][i % 3]; c.beginPath(); c.ellipse(0, 0, 5, 2.6, 0, 0, 6.283); c.fill(); }
+      else { c.fillStyle = "rgba(255,183,208,.9)"; c.beginPath(); c.ellipse(0, 0, 3.6, 2, 0, 0, 6.283); c.fill(); }
+      c.restore();
+    }
+    c.restore();
+  }
 
   // ── بسکتبال: ۱۰ شوت، سه سطح (حلقه‌ی ثابت ← متحرک ← متحرک + باد)، شوت طلایی، رکورد ──
   const BALL_SHOTS = 10;
@@ -379,6 +427,11 @@ export function createPetStage(container, initial, onInteract) {
   cv.addEventListener("pointerdown", (e) => {
     const p = rel(e);
     if (mini) { miniTap(p); return; }
+    if (decorEdit) { const d = decorAt(p); if (d) decorEdit.drag = d; return; }
+    if (!game && !ball && !bath && !st.sleeping) {
+      const dd = decorAt(p);
+      if (dd) { targetX = Math.max(-W * 0.3, Math.min(W * 0.3, dd.x * W - W / 2)); spawn(dd.id === "plant" ? "🌿" : dd.id === "toybox" ? "💛" : "✨", dd.x * W, dd.y * H - 14, 2, 20); onInteract?.("tap"); return; }
+    }
     rubbing = true; lastPt = p; rub = 0;
     if (game) {
       for (let i = game.stars.length - 1; i >= 0; i--) {
@@ -425,6 +478,7 @@ export function createPetStage(container, initial, onInteract) {
   });
 
   const endRub = (e) => {
+    if (decorEdit?.drag) { const d = decorEdit.drag; decorEdit.drag = null; decorEdit.onMove?.(d.id, d.x, d.y); return; }
     if (touch && e && e.type === "pointerup" && !game && !ball && !bath) {
       const dtp = performance.now() - touch.t0;
       if (touch.moved < 14 && dtp < 450) { if (touch.zone) onTapPet(touch.p0, touch.zone); else onTapRoom(touch.p0); }
@@ -1001,7 +1055,7 @@ export function createPetStage(container, initial, onInteract) {
     const activeAnim = now < anim.until ? anim.kind : null;
     const ap = activeAnim ? (now - anim.start) / (anim.until - anim.start) : 0;
 
-    if (bath) drawBathroom(); else if (mini && mini.kind === "pen") drawPitch(t); else drawRoom(t);
+    if (bath) drawBathroom(); else if (mini && mini.kind === "pen") drawPitch(t); else { drawRoom(t); drawDecor(t); }
 
     const breathe = Math.sin(t * (st.sleeping ? 1.5 : 2.8));
     let jumpY = -walkBob, sqX = st.sleeping ? 1.07 : 1, sqY = st.sleeping ? 0.91 : 1;
@@ -1092,6 +1146,7 @@ export function createPetStage(container, initial, onInteract) {
     c.save();
     if (seekHide_) { c.beginPath(); c.rect(0, 0, 0, 0); c.clip(); }       // قایم‌باشک: پت دیده نمی‌شود
     c.translate(cx, baseY + jumpY); c.scale(sc * sqX, sc * sqY);
+    if (st.aura) drawAura(t, spc);
 
     const wagSpeed = (now < tailBoost) ? 24 : (activeAnim === "pet" || ball || st.mood === "ecstatic" || st.mood === "happy") ? 9.5 : (st.mood === "hungry" || st.mood === "sad" ? 1.5 : 4.2);
     const wag = st.sleeping ? 0.08 : Math.sin(t * wagSpeed) * 0.35;
@@ -1544,6 +1599,12 @@ export function createPetStage(container, initial, onInteract) {
       c.strokeStyle = "rgba(255,255,255,.7)"; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 5.5, 0.4, 2.4); c.stroke();
       c.restore();
     }
+    if (st.season && !bath && !mini) drawSeason(t);
+    if (st.sick && !st.sleeping && !bath && !mini) {       // مریض: رنگ پریده + قطره‌ی عرق + یادآوری
+      c.save(); c.globalAlpha = 0.2; c.fillStyle = "#7fcf7a"; c.beginPath(); c.ellipse(petGeo.cx, petGeo.bodyY, petGeo.bodyRx * 0.95, petGeo.bodyRy, 0, 0, 6.283); c.fill(); c.restore();
+      if (Math.random() < 0.02) spawn("💧", petGeo.cx + petGeo.headR * 0.8, petGeo.headY - petGeo.headR * 0.4, 1, 14);
+      if (now - sickSay > 22000) { sickSay = now; say(["حالم خوب نیست… 🤒", "یه حمام و غذا حالمو خوب می‌کنه 🥺", "سرم گیج میره 🤕"][Math.floor(Math.random() * 3)], 2800); }
+    }
     if (st.occasion) {                                    // جشن مناسبت امروز
       const n = LOW_END ? 8 : 18, cols = ["#ffd76a", "#ff7a98", "#7ad7ff", "#9bf58a", "#c8a2ff"];
       for (let i = 0; i < n; i++) {
@@ -1607,6 +1668,7 @@ export function createPetStage(container, initial, onInteract) {
       if (next?.sleeping === true) { bath = null; ball = null; game = null; mini = null; }
       if (woke) { blink = 0; nextBlink = performance.now() / 1000 + 2.5; }
     },
+    setEdit(on, onMove) { decorEdit = on ? { onMove, drag: null } : null; },
     trigger, say,
     busy() { return !!(game || ball || bath || mini); },
     // واکنش پت به کاری که شریک (یا خودش) انجام داده؛ who = اسم شریک
