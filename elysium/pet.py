@@ -36,9 +36,12 @@ ITEMS = {
 FREE_ITEMS = ("room_cozy",)
 
 # ماموریت‌های روزانه‌ی پت: (پاداش امتیاز، پاداش XP) — هر ماموریت برای هر دو نفر یک بار در روز
-DAILY = {"feed": (2, 12), "play": (2, 12), "care": (1, 10), "duo": (4, 30)}
-CARE_ACTS = ("feed", "pet", "play", "bath", "game")
-ACTIONS = ("pet", "play", "bath", "sleep")
+DAILY = {"feed": (2, 12), "play": (2, 12), "care": (1, 10), "duo": (4, 30), "stars": (3, 20)}
+STARS_TARGET = 20              # چالش دو نفره: مجموع امتیاز ستاره‌چینی هر دو نفر در یک روز
+WEEK_NEED, WEEK_REWARD = 5, (10, 60)   # چالش هفته: ۵ روز که هر دو نفر مراقب پت بوده‌اند → (امتیاز، XP)
+COOK_PER_DAY = 3
+CARE_ACTS = ("feed", "pet", "play", "bath", "game", "seek", "cook")
+ACTIONS = ("pet", "play", "bath", "sleep", "seek", "cook")
 
 # نرخ تغییر در ساعت (فقط خواب پروسه‌ی طولانی و واقعی دارد)
 DECAY_FULLNESS = 1.9
@@ -49,7 +52,7 @@ SLEEP_ENERGY_GAIN = 18.0       # هر ساعت خواب = +۱۸٪ انرژی (ش
 SLEEP_FULLNESS_DECAY = 0.65
 
 # کول‌داون خیلی کوتاه فقط برای جلوگیری از اسپم؛ محدودیت واقعیِ بازی، انرژی است
-COOLDOWNS = {"pet": 0, "play": 0, "bath": 0, "game": 90}
+COOLDOWNS = {"pet": 0, "play": 0, "bath": 0, "game": 90, "seek": 0}
 
 MAX_NAME = 24
 
