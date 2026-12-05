@@ -865,9 +865,10 @@ export function createPetStage(container, initial, onInteract) {
       }
       if (worn.includes("bowtie")) {
         c.fillStyle = "#2c3550";
-        c.beginPath(); c.moveTo(0, 28); c.lineTo(-16, 19); c.lineTo(-16, 37); c.closePath(); c.fill();
-        c.beginPath(); c.moveTo(0, 28); c.lineTo(16, 19); c.lineTo(16, 37); c.closePath(); c.fill();
-        c.fillStyle = "#ff6b9d"; c.beginPath(); c.arc(0, 28, 4.5, 0, 6.283); c.fill();
+        c.beginPath(); c.moveTo(-3, 28); c.quadraticCurveTo(-10, 17, -21, 18); c.quadraticCurveTo(-17, 28, -21, 38); c.quadraticCurveTo(-10, 39, -3, 28); c.closePath(); c.fill();
+        c.beginPath(); c.moveTo(3, 28); c.quadraticCurveTo(10, 17, 21, 18); c.quadraticCurveTo(17, 28, 21, 38); c.quadraticCurveTo(10, 39, 3, 28); c.closePath(); c.fill();
+        c.fillStyle = "#44507a"; c.beginPath(); c.roundRect(-4.5, 22, 9, 12, 4); c.fill();
+        c.fillStyle = "rgba(255,255,255,.18)"; c.beginPath(); c.ellipse(-12, 24, 5, 2, -0.3, 0, 6.283); c.ellipse(12, 24, 5, 2, 0.3, 0, 6.283); c.fill();
       }
       if (worn.includes("scarf")) {
         c.fillStyle = "#e85d5d"; c.beginPath(); c.roundRect(-30, 22, 60, 14, 7); c.fill();
@@ -912,12 +913,13 @@ export function createPetStage(container, initial, onInteract) {
       }
       if (worn.includes("bow")) {
         c.fillStyle = "#ff6b9d";
-        c.beginPath(); c.ellipse(22, -headR + 6, 12, 7, -0.35, 0, 6.283); c.fill();
-        c.beginPath(); c.ellipse(34, -headR + 12, 12, 7, 0.35, 0, 6.283); c.fill();
-        c.fillStyle = "#ffd0e0"; c.beginPath(); c.arc(28, -headR + 9, 4.5, 0, 6.283); c.fill();
+        c.save(); c.translate(headR * 0.8, -headR * 0.28); c.rotate(0.25);
+        c.beginPath(); c.ellipse(-8, -2, 9, 5.5, -0.35, 0, 6.283); c.fill();
+        c.beginPath(); c.ellipse(8, 2, 9, 5.5, -0.35, 0, 6.283); c.fill();
+        c.fillStyle = "#ffd0e0"; c.beginPath(); c.arc(0, 0, 3.6, 0, 6.283); c.fill(); c.restore();
       }
       if (worn.includes("flower")) {
-        c.save(); c.translate(-26, -headR + 10); c.fillStyle = "#ffb7d5";
+        c.save(); c.translate(-headR * 0.8, -headR * 0.28); c.scale(0.85, 0.85); c.fillStyle = "#ffb7d5";
         for (let i = 0; i < 5; i++) { const a = (i * 6.283) / 5; c.beginPath(); c.arc(Math.cos(a) * 7, Math.sin(a) * 7, 5.5, 0, 6.283); c.fill(); }
         c.fillStyle = "#ffd76a"; c.beginPath(); c.arc(0, 0, 4.5, 0, 6.283); c.fill(); c.restore();
       }
