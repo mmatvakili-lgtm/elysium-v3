@@ -157,6 +157,12 @@ def main():
         check("pet created and shown", "میمی" in A.locator(".pet-name").inner_text())
         A.locator(".pet-card").first.click(); time.sleep(.6)
         check("free daily meal given once", A.locator(".pet-card").first.is_disabled())
+        A.get_by_role("button", name="میدان").click(); A.wait_for_selector(".pet-mission"); time.sleep(.3)
+        check("arena tab shows duel and achievements", A.get_by_text("دوئل دو نفره").count() > 0 and A.locator(".pet-mission").count() >= 12)
+        A.get_by_role("button", name="مراقبت و غذا").click(); time.sleep(.3)
+        A.locator(".pet-actions.more .pet-act").first.click(); time.sleep(.5)
+        check("first game shows its how-to-play sheet", A.get_by_text("راهنمای بازی").count() > 0)
+        A.get_by_role("button", name="بزن بریم!").click(); time.sleep(.4)
 
         print("8) echoes (text + voice) and canvas (drawing + photo)")
         A.goto(BASE + "/#/feelings/echo"); A.wait_for_selector(".composer textarea"); A.locator(".composer textarea").fill("سلام از امیر"); A.keyboard.press("Enter"); A.wait_for_selector(".bubble")

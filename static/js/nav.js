@@ -102,7 +102,7 @@ export function createShell({ onLogout, onTheme, onLang, onEgg }) {
       toggle(g ? g.id : "", !!g);
       Object.entries(els.groups).forEach(([k, x]) => x.head.classList.toggle("cur", !!g && g.id === k));
       let idx = -1; DOCK.forEach(([r], i) => { const on = isActive(r, name, arg); if (on) idx = i; els.dock[r][on ? "setAttribute" : "removeAttribute"]("aria-current", "page"); });
-      pill.style.opacity = idx < 0 ? "0" : "1"; if (idx >= 0) { const was = pill.dataset.i; pill.style.insetInlineStart = `calc(6px + ${idx} * (100% - 12px) / 5 + ((100% - 12px) / 5 - 42px) / 2)`; if (was != null && was !== String(idx)) pill.animate([{ transform: "scale(1,1)" }, { transform: "scale(1.45,.86)", offset: 0.4 }, { transform: "scale(1,1)" }], { duration: 520, easing: "ease-out" }); pill.dataset.i = idx; }
+      pill.style.opacity = idx < 0 ? "0" : "1"; if (idx >= 0) { const was = pill.dataset.i; pill.style.insetInlineStart = `calc(6px + ${idx} * (100% - 12px) / 5 + ((100% - 12px) / 5 - 56px) / 2)`; if (was != null && was !== String(idx)) pill.animate([{ transform: "scale(1,1)" }, { transform: "scale(1.45,.86)", offset: 0.4 }, { transform: "scale(1,1)" }], { duration: 520, easing: "ease-out" }); pill.dataset.i = idx; }
     },
     setBadges({ letters = 0, echoes = 0, doodles = 0, feelings = 0 }) {
       const set = (el, n) => { if (!el) return; el.hidden = !n; el.textContent = n > 9 ? "9+" : n; };

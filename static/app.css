@@ -9200,7 +9200,7 @@ button.lt-seal:hover {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
 }
-.pet-actions.more { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pet-actions.more { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pet-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; text-align: center; }
 .pet-stats > div { display: grid; gap: 2px; padding: 10px 4px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); }
 .pet-act {
@@ -9589,12 +9589,12 @@ button.lt-seal:hover {
   }
   .dock .pill {
     display: block !important;
-    inset-block: 3px auto !important;
-    inline-size: 42px;
-    block-size: 42px;
+    inset-block: 2px auto !important;
+    inline-size: 56px;
+    block-size: 56px;
     padding: 0;
     border: 0;
-    border-radius: 50%;
+    border-radius: 26px;
     background: radial-gradient(circle at 35% 30%, rgba(var(--accent-rgb), 0.42), rgba(var(--accent-rgb), 0.12) 70%);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.28),
