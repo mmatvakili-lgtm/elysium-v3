@@ -43,6 +43,9 @@ COOK_PER_DAY = 3
 CARE_ACTS = ("feed", "pet", "play", "bath", "game", "seek", "cook", "ball", "pen")
 SPORTS = {"ball": (60, (12, 24, 36)), "pen": (45, (8, 16, 24))}   # بازی → (سقف امتیاز، آستانه‌ی ۱/۲/۳ ستاره)
 SPORT_REWARDED, SPORT_STAR_PTS, SPORT_RECORD_PTS = 5, (0, 1, 2, 4), 5
+DECOR = {"plant": 3, "rug": 4, "cushion": 3, "frame": 4, "lamp": 5, "toybox": 6, "tree": 8, "aquarium": 10}   # دکور اتاق (قیمت به امتیاز)
+PATHS = ("sun", "moon", "leaf", "star")                                                                        # مسیر رشد: آورای پت در هر مرحله
+STAGE_ORDER = ("baby", "young", "grown", "legend")
 DUEL_PTS = {"win": 6, "draw": 3, "lose": 2}   # دوئل غیرهم‌زمان: جایزه‌ی برنده/مساوی/بازنده
 CROWN_PTS = 5                                  # تاج برنده‌ی هفته‌ی قبل در هر بازی
 # دستاوردها: id → (شمارنده، هدف، امتیاز، XP)

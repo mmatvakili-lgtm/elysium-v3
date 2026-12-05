@@ -27,12 +27,15 @@ const TRAITS = ["playful", "shy", "energetic", "sleepy"];
 const traitOf = (p) => { let x = 7; for (const ch of (p.name || "") + p.kind) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return TRAITS[x % TRAITS.length]; };
 const TRAIT_EMOJI = { playful: "😜", shy: "🙈", energetic: "⚡", sleepy: "😴" };
 const REACT_ACTS = new Set(["feed", "pet", "play", "bath", "game", "claim"]);
+const seasonNow = () => { const m = new Date().getMonth(); return m === 11 || m < 2 ? "winter" : m < 5 ? "spring" : m < 8 ? "summer" : "autumn"; };
+const PATH_EMOJI = { sun: "☀️", moon: "🌙", leaf: "🍃", star: "✨" };
+const DECOR_EMOJI = { plant: "🪴", rug: "🟣", cushion: "🛋️", frame: "🖼️", lamp: "🪔", toybox: "🧸", tree: "🌳", aquarium: "🐠" };
 const skyKind = () => S.sky?.me?.weather?.kind || "clear";   // آب‌وهوای واقعی شهر (همان داده‌ی آیینه‌ی آسمان)
 
 export async function render(el) {
   el.replaceChildren(h("div", { class: "center" }, spinner()));
-  let D, picked = "dog", tab = "care", stageCtrl = null, sleepTimer = 0, fetchedAt = Date.now(), pollTimer = 0, seenLog = null, lastSig = "", welcomed = false;
-  const stageState = (p) => ({ ...p, weather: skyKind(), trait: traitOf(p), headWorn: (p.worn || []).some((w) => D.items.find((i) => i.id === w)?.slot === "head") });
+  let D, picked = "dog", tab = "care", editing = false, prevSick = null, pathAsked = "", stageCtrl = null, sleepTimer = 0, fetchedAt = Date.now(), pollTimer = 0, seenLog = null, lastSig = "", welcomed = false;
+  const stageState = (p) => ({ ...p, weather: skyKind(), trait: traitOf(p), decor: p.decor.placed, aura: p.path.aura, sick: p.sick, season: seasonNow(), headWorn: (p.worn || []).some((w) => D.items.find((i) => i.id === w)?.slot === "head") });
   const markSeen = () => { try { localStorage.setItem("elysium_pet_seen", String(Date.now())); } catch {} };
   const sigOf = (d) => { const p = d.pet; return p ? JSON.stringify([p.logs[0]?.id, p.fullness, p.happiness, p.energy, p.hygiene, p.sleeping, p.level, p.missions.map((m) => m.done + "" + m.claimed), p.duel?.open?.score, p.duel?.last?.as, p.stars_today, p.weekly?.days, p.weekly?.claimed, d.balance]) : ""; };
 
@@ -69,6 +72,15 @@ export async function render(el) {
             : h("button", { type: "button", class: "btn small", onclick: () => { try { localStorage.setItem("elysium_pet_tut", "1"); } catch {} s.close(); } }, t("pet_tut_done"))));
     };
     draw();
+  }
+
+  function openPath() {
+    if (!D?.pet?.path?.open) return;
+    const s = sheet(t("pet_path_title"), h("div", { class: "stack" }, h("p", { class: "muted" }, t("pet_path_intro")),
+      h("div", { class: "pet-grid" }, ["sun", "moon", "leaf", "star"].map((k) => h("button", { type: "button", class: "pet-card", onclick: async () => {
+        try { const d = await api.post("/api/pet/path", { choice: k }); s.close(); try { sfx.success?.(); vibrate(25); } catch {} toast(t("pet_path_done", { name: t("pet_path_" + k) })); load(d, "levelup"); }
+        catch (x) { toast(errMsg(x.code, x.data), true); }
+      } }, h("span", { class: "em" }, PATH_EMOJI[k]), h("b", null, t("pet_path_" + k)), h("small", null, t("pet_path_" + k + "_d")))))));
   }
 
   const load = async (d, anim) => {
@@ -176,6 +188,10 @@ export async function render(el) {
       markSeen();
     }
     if (anim) stageCtrl.trigger(anim);
+    stageCtrl.setEdit(editing, (id, x, y) => call("/api/pet/decor", { id, action: "place", x, y }));
+    if (prevSick && !p.sick) { setTimeout(() => stageCtrl?.say(t("pet_cured"), 3000), 500); try { sfx.success?.(); } catch {} }
+    prevSick = p.sick;
+    if (p.path.open && pathAsked !== p.stage) { pathAsked = p.stage; setTimeout(openPath, 900); }
 
     const head = h("div", { class: "pet-head" },
       h("div", null,
@@ -183,6 +199,9 @@ export async function render(el) {
         h("p", { class: "pet-say" }, t("pet_say_" + p.mood, { name: S.partner?.display_name || "" }))),
       h("div", { class: "row", style: { gap: "6px" } },
         h("button", { type: "button", class: "chip pet-tut-btn", onclick: openTutorial }, "❓ " + t("pet_tut_btn")),
+        p.sick ? h("span", { class: "chip warn" }, "🤒 " + t("pet_sick")) : null,
+        p.path.open ? h("button", { type: "button", class: "chip pet-tut-btn", onclick: openPath }, "🌱 " + t("pet_path_btn")) : null,
+        h("button", { type: "button", class: "chip pet-tut-btn", onclick: () => { editing = !editing; stageCtrl?.setEdit(editing, (id, x, y) => call("/api/pet/decor", { id, action: "place", x, y })); if (editing) toast(t("pet_decor_hint")); paint(); } }, editing ? "✅ " + t("pet_decor_done") : "🛠 " + t("pet_decor_edit")),
         h("span", { class: "chip" }, "⭐ " + t("pet_balance", { n: num(D.balance) }))));
 
     const bonusChip = p.care_mul > 1
@@ -423,7 +442,16 @@ export async function render(el) {
       };
       bodySec = h("div", { class: "stack" },
         h("section", { class: "panel glass stack" }, h("h3", null, t("pet_shop")), h("p", { class: "muted small" }, t("pet_earn_hint")), h("div", { class: "pet-grid" }, gear.map(mkCard))),
-        h("section", { class: "panel glass stack" }, h("h3", null, t("pet_rooms")), h("div", { class: "pet-grid" }, rooms.map(mkCard))));
+        h("section", { class: "panel glass stack" }, h("h3", null, t("pet_rooms")), h("div", { class: "pet-grid" }, rooms.map(mkCard))),
+        h("section", { class: "panel glass stack" }, h("h3", null, t("pet_decor")), h("p", { class: "muted small" }, t("pet_decor_hint")),
+          h("div", { class: "pet-grid" }, p.decor.items.map((it) => {
+            const has = p.decor.owned.includes(it.id), placed = p.decor.placed.some((x) => x.id === it.id);
+            return h("button", { class: "pet-card" + (placed ? " on" : ""), disabled: !has && D.balance < it.cost,
+              onclick: (e) => has ? call("/api/pet/decor", { id: it.id, action: placed ? "remove" : "place", x: 0.5, y: 0.78 }, e)
+                : call("/api/pet/decor", { id: it.id, action: "buy" }, e, ["🎁", DECOR_EMOJI[it.id], "✦"]) },
+              h("span", { class: "em" }, DECOR_EMOJI[it.id]), h("b", null, t("pet_decor_" + it.id)),
+              h("small", null, has ? (placed ? t("pet_take_off") : t("pet_decor_place")) : t("pet_cost", { n: num(it.cost) })));
+          }))));
     } else {
       const stt = p.stats;
       const statsSec = h("section", { class: "panel glass stack" },
@@ -436,7 +464,12 @@ export async function render(el) {
         h("h3", null, t("pet_records")),
         h("div", { class: "list" }, ["ball", "pen"].flatMap((g) => (stt.records?.[g] || []).map((x) =>
           h("div", { class: "item" }, h("span", { class: "grow" }, t("pet_rec_" + g) + " · " + (x.who || "—")), h("b", null, "🏆 " + num(x.best)))))));
-      bodySec = h("div", { class: "stack" }, statsSec, h("section", { class: "panel glass stack" },
+      const mem = p.memory, memLines = [];
+      if (mem.fav_food) memLines.push("🍽 " + t("pet_mem_food", { f: t("pet_food_" + mem.fav_food) }));
+      if (mem.peak_hour != null) { const d = new Date(); d.setUTCHours(mem.peak_hour, 0, 0, 0); memLines.push("🕒 " + t("pet_mem_hour", { h: num(d.getHours()) })); }
+      if (mem.last) memLines.push("💭 " + t("pet_mem_last", { who: mem.last.who, act: t("pet_mem_act_" + mem.last.act) }));
+      const memSec = memLines.length ? h("section", { class: "panel glass stack" }, h("h3", null, t("pet_mem_title")), memLines.map((l) => h("p", null, l))) : null;
+      bodySec = h("div", { class: "stack" }, statsSec, memSec, h("section", { class: "panel glass stack" },
         h("h3", null, t("pet_tab_diary")),
         p.logs.length ? h("div", { class: "list" }, p.logs.map((lg) =>
           h("div", { class: "item pet-log" },

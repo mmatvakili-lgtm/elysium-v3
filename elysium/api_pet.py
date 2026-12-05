@@ -201,6 +201,35 @@ def _achievements(sid, lvl, earned):
             for k, (src, goal, pts, xp) in P.ACHIEVEMENTS.items()]
 
 
+def _sick(st):
+    """مریضی از نیازها می‌آید و خودش با مراقبت خوب می‌شود (بی‌نیاز از ذخیره‌ی جدید)"""
+    return st["hygiene"] < 20 and (st["fullness"] < 25 or st["happiness"] < 25)
+
+
+def _path(sid, stage):
+    rows = q("SELECT detail FROM pet_logs WHERE space_id=? AND action='path' ORDER BY id DESC", (sid,))
+    cur = next((r["detail"].split(":")[1] for r in rows if r["detail"].startswith(stage + ":")), None)
+    last = rows[0]["detail"].split(":")[1] if rows else None
+    return {"current": cur, "aura": cur or last, "open": stage != "baby" and cur is None}
+
+
+def _decor(sid):
+    owned = {r["item"][6:] for r in q("SELECT DISTINCT item FROM pet_buys WHERE space_id=? AND item LIKE 'decor:%'", (sid,))}
+    placed = [{"id": r["item"], "x": r["x"], "y": r["y"]} for r in q("SELECT * FROM pet_decor WHERE space_id=?", (sid,)) if r["item"] in owned]
+    return {"items": [{"id": k, "cost": c} for k, c in P.DECOR.items()], "owned": sorted(owned & set(P.DECOR)), "placed": placed}
+
+
+def _memory(sid, names):
+    """چیزهایی که پت «یادش می‌ماند» — فقط از لاگ‌ها محاسبه می‌شود"""
+    foods = q("SELECT detail, COUNT(*) c FROM pet_logs WHERE space_id=? AND action='feed' GROUP BY detail ORDER BY c DESC LIMIT 1", (sid,))
+    hours = q("SELECT substr(created_at,12,2) h, COUNT(*) c FROM pet_logs WHERE space_id=? AND action IN (%s) GROUP BY h ORDER BY c DESC LIMIT 1" % ",".join("?" * len(P.CARE_ACTS)), (sid, *P.CARE_ACTS))
+    day = util.iso()[:10]
+    y = one("SELECT user_id, action FROM pet_logs WHERE space_id=? AND action IN (%s) AND created_at<? ORDER BY id DESC LIMIT 1" % ",".join("?" * len(P.CARE_ACTS)), (sid, *P.CARE_ACTS, day))
+    return {"fav_food": foods[0]["detail"] if foods else None,
+            "peak_hour": int(hours[0]["h"]) if hours else None,
+            "last": {"who": names.get(y["user_id"], ""), "act": y["action"]} if y else None}
+
+
 def _occasion(sid):
     """اگر امروز یکی از مناسبت‌های فضای شما باشد (تولد، سالگرد…)، پت جشن می‌گیرد"""
     sp = one("SELECT tz, calendar FROM spaces WHERE id=?", (sid,))
@@ -256,6 +285,10 @@ def _view():
         out["pet"]["board"] = _board(sid, me, names)
         out["pet"]["duel"] = _duel(sid, me, names)
         out["pet"]["ach"] = _achievements(sid, lvl, earned)
+        out["pet"]["sick"] = _sick(st)
+        out["pet"]["path"] = _path(sid, stage)
+        out["pet"]["decor"] = _decor(sid)
+        out["pet"]["memory"] = _memory(sid, names)
     return out
 
 
@@ -501,6 +534,58 @@ def pet_claim():
         run("UPDATE pets SET xp=xp+? WHERE space_id=?", (xp, sid))
     run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, me, "reward:" + kind, -pts, util.iso()))
     return jsonify({**_view(), "mission_pts": pts, "mission_xp": xp})
+
+
+@bp.post("/pet/path")
+@sec.in_space
+def pet_path():
+    """انتخاب مسیر رشد در هر مرحله (آورای پت): خورشید، ماه، برگ، ستاره"""
+    sid, me = g.user["space_id"], g.user["id"]
+    row = one("SELECT * FROM pets WHERE space_id=?", (sid,))
+    if not row:
+        return sec.err("no_pet", 404)
+    choice = body().get("choice")
+    stage = P.level_info(row["xp"])[1]
+    if choice not in P.PATHS or stage == "baby":
+        return sec.err("bad_pet", 400)
+    if not _path(sid, stage)["open"]:
+        return sec.err("pet_owned", 409)
+    _log(sid, me, "path", f"{stage}:{choice}")
+    return jsonify(_view())
+
+
+@bp.post("/pet/decor")
+@sec.in_space
+def pet_decor():
+    """خرید/چیدن/برداشتن دکور اتاق؛ x و y بین ۰ و ۱"""
+    sid, me = g.user["space_id"], g.user["id"]
+    if not one("SELECT 1 FROM pets WHERE space_id=?", (sid,)):
+        return sec.err("no_pet", 404)
+    d = body(); item = d.get("id")
+    if item not in P.DECOR:
+        return sec.err("bad_pet", 400)
+    owned = item in _decor(sid)["owned"]
+    act = d.get("action")
+    if act == "buy":
+        if owned:
+            return sec.err("pet_owned", 409)
+        if _balance(sid)[0] < P.DECOR[item]:
+            return sec.err("pet_no_points", 402)
+        run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, me, "decor:" + item, P.DECOR[item], util.iso()))
+        run("INSERT OR REPLACE INTO pet_decor(space_id,item,x,y) VALUES(?,?,?,?)", (sid, item, 0.5, 0.78))
+    elif not owned:
+        return sec.err("bad_pet", 400)
+    elif act == "remove":
+        run("DELETE FROM pet_decor WHERE space_id=? AND item=?", (sid, item))
+    elif act == "place":
+        try:
+            x, y = max(0.05, min(0.95, float(d.get("x")))), max(0.3, min(0.95, float(d.get("y"))))
+        except (TypeError, ValueError):
+            return sec.err("bad_pet", 400)
+        run("INSERT OR REPLACE INTO pet_decor(space_id,item,x,y) VALUES(?,?,?,?)", (sid, item, x, y))
+    else:
+        return sec.err("bad_pet", 400)
+    return jsonify(_view())
 
 
 @bp.post("/pet/game")
