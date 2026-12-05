@@ -43,6 +43,14 @@ COOK_PER_DAY = 3
 CARE_ACTS = ("feed", "pet", "play", "bath", "game", "seek", "cook", "ball", "pen")
 SPORTS = {"ball": (60, (12, 24, 36)), "pen": (45, (8, 16, 24))}   # بازی → (سقف امتیاز، آستانه‌ی ۱/۲/۳ ستاره)
 SPORT_REWARDED, SPORT_STAR_PTS, SPORT_RECORD_PTS = 5, (0, 1, 2, 4), 5
+DUEL_PTS = {"win": 6, "draw": 3, "lose": 2}   # دوئل غیرهم‌زمان: جایزه‌ی برنده/مساوی/بازنده
+CROWN_PTS = 5                                  # تاج برنده‌ی هفته‌ی قبل در هر بازی
+# دستاوردها: id → (شمارنده، هدف، امتیاز، XP)
+ACHIEVEMENTS = {
+    "first_ball": ("ball", 1, 2, 20), "first_pen": ("pen", 1, 2, 20), "seek10": ("seek", 10, 4, 40), "cook5": ("cook", 5, 4, 40),
+    "ball_pro": ("best_ball", 24, 6, 60), "pen_pro": ("best_pen", 16, 6, 60), "streak7": ("streak", 7, 8, 80),
+    "duel_win": ("duel_win", 1, 5, 50), "duel_5": ("duel_win", 5, 10, 100), "week1": ("week", 1, 6, 60), "level5": ("level", 5, 5, 50), "rich": ("earned", 100, 5, 50),
+}
 ACTIONS = ("pet", "play", "bath", "sleep", "seek", "cook")
 
 # نرخ تغییر در ساعت (فقط خواب پروسه‌ی طولانی و واقعی دارد)

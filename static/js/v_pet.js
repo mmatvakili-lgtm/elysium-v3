@@ -34,7 +34,7 @@ export async function render(el) {
   let D, picked = "dog", tab = "care", stageCtrl = null, sleepTimer = 0, fetchedAt = Date.now(), pollTimer = 0, seenLog = null, lastSig = "", welcomed = false;
   const stageState = (p) => ({ ...p, weather: skyKind(), trait: traitOf(p), headWorn: (p.worn || []).some((w) => D.items.find((i) => i.id === w)?.slot === "head") });
   const markSeen = () => { try { localStorage.setItem("elysium_pet_seen", String(Date.now())); } catch {} };
-  const sigOf = (d) => { const p = d.pet; return p ? JSON.stringify([p.logs[0]?.id, p.fullness, p.happiness, p.energy, p.hygiene, p.sleeping, p.level, p.missions.map((m) => m.done + "" + m.claimed), p.stars_today, p.weekly?.days, p.weekly?.claimed, d.balance]) : ""; };
+  const sigOf = (d) => { const p = d.pet; return p ? JSON.stringify([p.logs[0]?.id, p.fullness, p.happiness, p.energy, p.hygiene, p.sleeping, p.level, p.missions.map((m) => m.done + "" + m.claimed), p.duel?.open?.score, p.duel?.last?.as, p.stars_today, p.weekly?.days, p.weekly?.claimed, d.balance]) : ""; };
 
   const stopAll = () => { markSeen(); stageCtrl?.stop?.(); stageCtrl = null; clearInterval(sleepTimer); sleepTimer = 0; clearInterval(pollTimer); pollTimer = 0; };
 
@@ -94,13 +94,25 @@ export async function render(el) {
     } catch (x) { toast(errMsg(x.code, x.data), true); }
   };
 
-  const sport = async (game, score) => {
+  const gameIntro = (game, go) => {          // راهنمای کوتاه، فقط بار اول هر بازی
+    let seen = false; try { seen = !!localStorage.getItem("elysium_pet_gi_" + game); } catch {}
+    if (seen) { go(); return; }
+    const done = () => { try { localStorage.setItem("elysium_pet_gi_" + game, "1"); } catch {} s.close(); go(); };
+    const s = sheet(t("pet_gi_title"), h("div", { class: "stack" },
+      h("div", { style: { "white-space": "pre-line", "line-height": "2.1" } }, t("pet_gi_" + game)),
+      h("div", { class: "actions" }, h("button", { type: "button", class: "btn", onclick: done }, t("pet_gi_go")))));
+  };
+
+  const sport = async (game, score, duel) => {
     try {
-      const d = await api.post("/api/pet/sport", { game, score });
+      const d = await api.post("/api/pet/sport", { game, score, ...(duel ? { duel } : {}) });
       const r = d.sport, stars = "⭐".repeat(r.stars) + "☆".repeat(3 - r.stars);
       try { sfx.success?.(); vibrate(25); } catch {}
       toast(r.rewarded ? t("pet_sport_done", { stars, n: num(r.score), pts: num(r.pts), xp: num(r.xp) }) : t("pet_sport_norew", { n: num(r.score) }));
       if (r.record) setTimeout(() => toast(t("pet_sport_record")), 1800);
+      const dr = d.duel_result;
+      if (dr?.started) setTimeout(() => toast(t("pet_duel_sent")), 900);
+      if (dr?.done) setTimeout(() => toast(t(dr.win ? "pet_duel_win" : dr.draw ? "pet_duel_draw" : "pet_duel_lose", { pts: num(dr.pts) })), 900);
       load(d, "levelup");
     } catch (x) { toast(errMsg(x.code, x.data), true); }
   };
@@ -213,6 +225,16 @@ export async function render(el) {
       return "";
     };
 
+    const startSport = (game, duel) => {
+      const reason = lockReason(game === "ball" ? "play" : "pen", 0);
+      if (reason) { toast(reason, true); return; }
+      gameIntro(game, () => {
+        stageBox.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        toast(t(game === "ball" ? "pet_play_hint" : "pet_pen_hint"));
+        (game === "ball" ? stageCtrl?.startBall : stageCtrl?.startPen)?.call(stageCtrl, (r) => sport(game, r.score, duel));
+      });
+    };
+
     const actBtn = (id, em, cd) => {
       const reason = lockReason(id, cd);
       return h("button", {
@@ -225,26 +247,22 @@ export async function render(el) {
             return;
           }
           if (id === "play") {
-            toast(t("pet_play_hint"));
-            stageCtrl?.startBall((r) => sport("ball", r.score));
+            startSport("ball");
             return;
           }
           if (id === "pen") {
-            toast(t("pet_pen_hint"));
-            stageCtrl?.startPen((r) => sport("pen", r.score));
+            startSport("pen");
             return;
           }
           if (id === "seek") {
-            toast(t("pet_seek_hint"));
-            stageCtrl?.startSeek((n) => call("/api/pet/act", { action: "seek" }, null, ["🙈", "💛"], "play").then((ok) => ok && toast(t("pet_seek_done", { n: num(n) }))));
+            gameIntro("seek", () => { toast(t("pet_seek_hint")); stageCtrl?.startSeek((n) => call("/api/pet/act", { action: "seek" }, null, ["🙈", "💛"], "play").then((ok) => ok && toast(t("pet_seek_done", { n: num(n) })))); });
             return;
           }
           if (id === "cook") {
-            toast(t("pet_cook_hint"));
-            stageCtrl?.startCook((ok) => {
+            gameIntro("cook", () => { toast(t("pet_cook_hint")); stageCtrl?.startCook((ok) => {
               if (!ok) { toast(t("pet_cook_fail"), true); return; }
               call("/api/pet/act", { action: "cook" }, null, ["🍲", "💛"], "eat").then((ok) => ok && toast(t("pet_cook_done")));
-            });
+            }); });
             return;
           }
           if (id === "sleep") {
@@ -261,14 +279,14 @@ export async function render(el) {
       class: "pet-act" + (gReason ? " is-locked" : ""),
       onclick: () => {
         if (gReason) { toast(gReason, true); return; }
-        toast(t("pet_game_hint"));
+        gameIntro("game", () => { toast(t("pet_game_hint"));
         stageCtrl?.startGame(async (score) => {
           try {
             const res = await api.post("/api/pet/game", { score });
             toast(t("pet_game_done", { n: num(res.game_score), xp: num(res.game_xp) }));
             load(res, "levelup");
           } catch (x) { toast(errMsg(x.code, x.data), true); }
-        });
+        }); });
       },
     }, h("span", { class: "em" }, "⭐"), h("b", null, t("pet_act_game")),
       p.cooldowns.game > 0 ? h("small", null, num(p.cooldowns.game) + "s") : null);
@@ -284,7 +302,7 @@ export async function render(el) {
     const hero = h("section", { class: "panel glass stack pet-hero" }, head, stageBox,
       sleepBanner, h("small", { class: "muted center" }, t("pet_touch_hint")), xpRow, vitals, actions, more);
 
-    const tabs = h("div", { class: "seg" }, ["care", "shop", "diary"].map((k) =>
+    const tabs = h("div", { class: "seg" }, ["care", "arena", "shop", "diary"].map((k) =>
       h("button", { type: "button", "aria-selected": String(tab === k), onclick: () => { tab = k; paint(); } }, t("pet_tab_" + k))));
 
     let bodySec;
@@ -340,6 +358,54 @@ export async function render(el) {
             h("b", null, t(lblKey(f.id))),
             h("small", null, free ? (p.fed_today ? t("pet_fed_today") : t("pet_free")) : t("pet_cost", { n: num(f.cost) })));
         }))));
+    } else if (tab === "arena") {
+      const du = p.duel, gEm = (g) => (g === "ball" ? "🏀" : "⚽");
+      const duelBody = du.open
+        ? (du.open.mine
+          ? h("p", { class: "muted" }, t("pet_duel_mine", { n: num(du.open.score), who: S.partner?.display_name || "" }))
+          : h("div", { class: "stack" }, h("b", null, t("pet_duel_theirs", { who: du.open.who, g: gEm(du.open.game), n: num(du.open.score) })),
+              h("button", { type: "button", class: "btn", onclick: () => startSport(du.open.game, "reply") }, t("pet_duel_accept") + " " + gEm(du.open.game))))
+        : h("div", { class: "stack" }, h("p", { class: "muted" }, t("pet_duel_none")),
+            h("div", { class: "row wrap" },
+              h("button", { type: "button", class: "btn small", onclick: () => startSport("ball", "start") }, t("pet_duel_ball")),
+              h("button", { type: "button", class: "btn small", onclick: () => startSport("pen", "start") }, t("pet_duel_pen"))));
+      const wins = Object.entries(du.wins || {});
+      const duelSec = h("section", { class: "panel glass stack" }, h("h3", null, t("pet_duel")), duelBody,
+        du.last ? h("small", { class: "muted" }, gEm(du.last.game) + " " + t("pet_duel_last", { a: du.last.a, as: num(du.last.as), bs: num(du.last.bs), b: du.last.b })) : null,
+        wins.length ? h("small", { class: "muted" }, t("pet_duel_wins") + ": " + wins.map(([n, c]) => `${n} ${num(c)}`).join(" · ")) : null);
+
+      const bd = p.board;
+      const crownClaim = async (c) => {
+        try {
+          const res = await api.post("/api/pet/claim", { id: "crown:" + c.game });
+          try { sfx.success?.(); vibrate(25); } catch {}
+          toast(t("pet_m_got", { pts: num(res.mission_pts), xp: num(res.mission_xp) })); load(res, "levelup");
+        } catch (x) { toast(errMsg(x.code, x.data), true); }
+      };
+      const rows = ["ball", "pen"].flatMap((g) => (bd.week[g] || []).map((x, i) =>
+        h("div", { class: "item" }, h("span", { class: "grow" }, (i === 0 ? "🥇 " : "🥈 ") + t("pet_rec_" + g) + " · " + (x.who || "—")), h("b", null, num(x.best)))));
+      const boardSec = h("section", { class: "panel glass stack" }, h("h3", null, t("pet_board")),
+        rows.length ? h("div", { class: "list" }, rows) : h("p", { class: "muted" }, t("pet_board_empty")),
+        bd.crowns.length ? h("div", { class: "stack" }, h("small", { class: "muted" }, t("pet_crown")), bd.crowns.map((c) =>
+          h("div", { class: "item" }, h("span", { class: "grow" }, "👑 " + t("pet_rec_" + c.game) + " · " + (c.who || "—") + " (" + num(c.best) + ")"),
+            c.claimed ? h("span", { class: "chip ok" }, t("pet_m_claimed"))
+              : c.mine ? h("button", { type: "button", class: "btn small", onclick: () => crownClaim(c) }, t("pet_crown_claim")) : null))) : null);
+
+      const achClaim = async (a) => {
+        try {
+          const res = await api.post("/api/pet/claim", { id: "ach:" + a.id });
+          try { sfx.success?.(); vibrate(25); } catch {}
+          toast(t("pet_m_got", { pts: num(res.mission_pts), xp: num(res.mission_xp) })); load(res, "levelup");
+        } catch (x) { toast(errMsg(x.code, x.data), true); }
+      };
+      const achSec = h("section", { class: "panel glass stack" }, h("h3", null, t("pet_ach")),
+        h("div", { class: "list" }, p.ach.map((a) => h("div", { class: "item pet-mission" + (a.done ? " done" : "") },
+          h("span", { class: "grow" }, h("b", null, t("pet_ach_" + a.id)),
+            h("div", { class: "pet-bar xp", style: { "margin-block-start": "6px" } }, h("i", { style: { "inline-size": Math.round(a.prog / a.goal * 100) + "%" } })),
+            h("small", { class: "muted", style: { display: "block" } }, `${num(a.prog)} / ${num(a.goal)} · ${num(a.pts)}⭐ + ${num(a.xp)} XP`)),
+          a.claimed ? h("span", { class: "chip ok" }, t("pet_m_claimed"))
+            : h("button", { type: "button", class: "btn small", disabled: !a.done, onclick: () => achClaim(a) }, t("pet_m_claim"))))));
+      bodySec = h("div", { class: "stack" }, duelSec, boardSec, achSec);
     } else if (tab === "shop") {
       const owned = new Set(p.owned), worn = new Set(p.worn);
       const gear = D.items.filter((i) => i.slot !== "room");

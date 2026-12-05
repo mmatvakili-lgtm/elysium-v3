@@ -1161,6 +1161,41 @@ class T(unittest.TestCase):
         self.assertTrue({m["id"]: m["done"] for m in p["missions"]}["play"])
         self.assertEqual(A.get("/api/pet").json["balance"], 7 + 5 + 4)
 
+    def test_pet_duel_board_achievements(self):
+        A, B = self.pair("pdu_a", "pdu_b")
+        A.post("/api/pet", {"kind": "cat", "name": "Neko"})
+        self.assertEqual(B.post("/api/pet/sport", {"game": "pen", "score": 5, "duel": "reply"}).status_code, 409)   # دوئلی باز نیست
+        r = A.post("/api/pet/sport", {"game": "pen", "score": 10, "duel": "start"})
+        self.assertEqual(r.status_code, 200); self.assertTrue(r.json["duel_result"]["started"])
+        self.assertEqual(A.post("/api/pet/sport", {"game": "pen", "score": 3, "duel": "start"}).status_code, 409)     # دوئل باز دارد
+        self.assertEqual(A.post("/api/pet/sport", {"game": "pen", "score": 3, "duel": "reply"}).status_code, 409)     # جواب به خودش نه
+        d = B.get("/api/pet").json["pet"]["duel"]; self.assertEqual((d["open"]["score"], d["open"]["mine"]), (10, False))
+        self.assertEqual(B.post("/api/pet/sport", {"game": "ball", "score": 5, "duel": "reply"}).status_code, 409)    # بازی دیگر
+        r = B.post("/api/pet/sport", {"game": "pen", "score": 14, "duel": "reply"}).json["duel_result"]
+        self.assertEqual((r["win"], r["pts"], r["theirs"]), (True, 6, 10))
+        d = A.get("/api/pet").json["pet"]["duel"]; self.assertIsNone(d["open"]); self.assertEqual(d["last"]["winner"], d["last"]["b"])
+        self.assertEqual(sum(d["wins"].values()), 1)
+        ach = {a["id"]: a for a in A.get("/api/pet").json["pet"]["ach"]}
+        self.assertTrue(ach["first_pen"]["done"]); self.assertTrue(ach["duel_win"]["done"]); self.assertFalse(ach["seek10"]["done"])
+        self.assertEqual(A.post("/api/pet/claim", {"id": "ach:seek10"}).status_code, 409)
+        self.assertEqual(A.post("/api/pet/claim", {"id": "ach:first_pen"}).status_code, 200)
+        self.assertEqual(A.post("/api/pet/claim", {"id": "ach:first_pen"}).status_code, 409)
+        # تاج هفته‌ی قبل: لاگ قدیمی می‌سازیم
+        from elysium import api_pet
+        with self.app.app_context():
+            from elysium.db import get_db
+            db = get_db(); sid = db.execute("SELECT space_id FROM pets WHERE name='Neko'").fetchone()[0]
+            uids = [r[0] for r in db.execute("SELECT id FROM users WHERE space_id=?", (sid,)).fetchall()]
+            old = (__import__("datetime").datetime.utcnow() - __import__("datetime").timedelta(days=7)).strftime("%Y-%m-%dT12:00:00Z")
+            db.execute("INSERT INTO pet_logs(space_id,user_id,action,detail,created_at) VALUES(?,?,?,?,?)", (sid, uids[0], "ball", "20", old))
+            db.execute("INSERT INTO pet_logs(space_id,user_id,action,detail,created_at) VALUES(?,?,?,?,?)", (sid, uids[1], "ball", "9", old)); db.commit()
+        cw = [c for c in A.get("/api/pet").json["pet"]["board"]["crowns"] if c["game"] == "ball"]
+        self.assertEqual(len(cw), 1)
+        winner, loser = (A, B) if cw[0]["mine"] else (B, A)
+        self.assertEqual(loser.post("/api/pet/claim", {"id": "crown:ball"}).status_code, 409)
+        self.assertEqual(winner.post("/api/pet/claim", {"id": "crown:ball"}).status_code, 200)
+        self.assertEqual(winner.post("/api/pet/claim", {"id": "crown:ball"}).status_code, 409)
+
     def test_together_missions_dreams_journal(self):
         from elysium import missions as M
         A, B = self.pair("toa", "tob")

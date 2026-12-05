@@ -134,6 +134,73 @@ def _stats(sid, me, names, created):
     return {"days": days, "per": per, "best_stars": best, "records": rec}
 
 
+def _week_bounds(offset=0):
+    d = datetime.date.fromisoformat(util.iso()[:10]) + datetime.timedelta(weeks=offset)
+    mon = d - datetime.timedelta(days=d.weekday())
+    y, w, _ = mon.isocalendar()
+    return mon.isoformat(), (mon + datetime.timedelta(days=7)).isoformat(), f"{y}-W{w:02d}"
+
+
+def _week_best(sid, me, names, start, end):
+    out = {}
+    for gme in P.SPORTS:
+        out[gme] = [{"who": names.get(r["user_id"], ""), "best": r["b"], "mine": r["user_id"] == me}
+                    for r in q("SELECT user_id, MAX(CAST(detail AS INTEGER)) b FROM pet_logs WHERE space_id=? AND action=? AND created_at>=? AND created_at<? GROUP BY user_id ORDER BY b DESC",
+                               (sid, gme, start, end))]
+    return out
+
+
+def _board(sid, me, names):
+    """جدول هفته‌ی جاری و تاج برنده‌ی هفته‌ی قبل (تاج را فقط خودِ برنده می‌تواند یک‌بار بگیرد)"""
+    s0, e0, _ = _week_bounds(0)
+    s1, e1, wid = _week_bounds(-1)
+    cur, prev = _week_best(sid, me, names, s0, e0), _week_best(sid, me, names, s1, e1)
+    claimed = {r["detail"] for r in q("SELECT detail FROM pet_logs WHERE space_id=? AND action='claim' AND detail LIKE 'crown:%'", (sid,))}
+    crowns = []
+    for gme, rows in prev.items():
+        if rows and (len(rows) == 1 or rows[0]["best"] > rows[1]["best"]) and rows[0]["best"] > 0:
+            crowns.append({"game": gme, "who": rows[0]["who"], "best": rows[0]["best"], "mine": rows[0]["mine"],
+                           "claimed": f"crown:{wid}:{gme}" in claimed, "pts": P.CROWN_PTS})
+    return {"week": cur, "crowns": crowns}
+
+
+def _duel(sid, me, names):
+    last_open = one("SELECT * FROM pet_logs WHERE space_id=? AND action='duel_open' ORDER BY id DESC LIMIT 1", (sid,))
+    last_done = one("SELECT * FROM pet_logs WHERE space_id=? AND action='duel_done' ORDER BY id DESC LIMIT 1", (sid,))
+    out = {"open": None, "last": None, "wins": {}}
+    if last_open and (not last_done or last_open["id"] > last_done["id"]):
+        d = json.loads(last_open["detail"] or "{}")
+        out["open"] = {"game": d.get("g"), "score": d.get("s", 0), "who": names.get(last_open["user_id"], ""), "mine": last_open["user_id"] == me}
+    if last_done:
+        d = json.loads(last_done["detail"] or "{}")
+        out["last"] = {"game": d.get("g"), "a": names.get(d.get("a"), ""), "as": d.get("as", 0), "b": names.get(d.get("b"), ""), "bs": d.get("bs", 0),
+                       "winner": names.get(d.get("w"), "") if d.get("w") else None, "i_won": d.get("w") == me, "draw": not d.get("w")}
+    for r in q("SELECT detail FROM pet_logs WHERE space_id=? AND action='duel_done'", (sid,)):
+        w = json.loads(r["detail"] or "{}").get("w")
+        if w:
+            out["wins"][names.get(w, "")] = out["wins"].get(names.get(w, ""), 0) + 1
+    return out
+
+
+def _achievements(sid, lvl, earned):
+    cnt = {r["action"]: r["c"] for r in q("SELECT action, COUNT(*) c FROM pet_logs WHERE space_id=? GROUP BY action", (sid,))}
+    best = {g: (one("SELECT MAX(CAST(detail AS INTEGER)) b FROM pet_logs WHERE space_id=? AND action=?", (sid, g))["b"] or 0) for g in P.SPORTS}
+    days = sorted({r["d"] for r in q("SELECT substr(created_at,1,10) d FROM pet_logs WHERE space_id=?", (sid,))})
+    streak = run_len = 0
+    prev = None
+    for d in days:
+        dt = datetime.date.fromisoformat(d)
+        run_len = run_len + 1 if prev and (dt - prev).days == 1 else 1
+        streak = max(streak, run_len); prev = dt
+    wins = sum(1 for r in q("SELECT detail FROM pet_logs WHERE space_id=? AND action='duel_done'", (sid,)) if json.loads(r["detail"] or "{}").get("w"))
+    weeks = one("SELECT COUNT(*) c FROM pet_logs WHERE space_id=? AND action='claim' AND detail LIKE 'week:%'", (sid,))["c"]
+    val = {"ball": cnt.get("ball", 0), "pen": cnt.get("pen", 0), "seek": cnt.get("seek", 0), "cook": cnt.get("cook", 0), "best_ball": best["ball"], "best_pen": best["pen"],
+           "streak": streak, "duel_win": wins, "week": weeks, "level": lvl, "earned": earned}
+    claimed = {r["detail"] for r in q("SELECT detail FROM pet_logs WHERE space_id=? AND action='claim' AND detail LIKE 'ach:%'", (sid,))}
+    return [{"id": k, "prog": min(val[src], goal), "goal": goal, "done": val[src] >= goal, "claimed": f"ach:{k}" in claimed, "pts": pts, "xp": xp}
+            for k, (src, goal, pts, xp) in P.ACHIEVEMENTS.items()]
+
+
 def _occasion(sid):
     """اگر امروز یکی از مناسبت‌های فضای شما باشد (تولد، سالگرد…)، پت جشن می‌گیرد"""
     sp = one("SELECT tz, calendar FROM spaces WHERE id=?", (sid,))
@@ -186,6 +253,9 @@ def _view():
         out["pet"]["weekly"] = _weekly(sid)
         out["pet"]["stats"] = _stats(sid, me, names, row["created_at"])
         out["pet"]["occasion"] = _occasion(sid)
+        out["pet"]["board"] = _board(sid, me, names)
+        out["pet"]["duel"] = _duel(sid, me, names)
+        out["pet"]["ach"] = _achievements(sid, lvl, earned)
     return out
 
 
@@ -367,7 +437,70 @@ def pet_sport():
     if pts:
         run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, me, f"reward:{game}", -pts, util.iso()))
     best = max(score, prev or 0)
-    return jsonify({**_view(), "sport": {"game": game, "score": score, "stars": stars, "xp": xp, "pts": pts, "record": record, "best": best, "rewarded": rewarded}})
+    duel_res = None
+    mode = d.get("duel")
+    if mode == "start":
+        cur = _duel(sid, me, {})
+        if cur["open"]:
+            return sec.err("pet_duel_exists", 409)
+        _log(sid, me, "duel_open", json.dumps({"g": game, "s": score}))
+        p = sec.partner_of()
+        if p:
+            notify(p, "n_pet_duel", who=g.user["display_name"], g="🏀" if game == "ball" else "⚽", score=score)
+        duel_res = {"started": True}
+    elif mode == "reply":
+        lo = one("SELECT * FROM pet_logs WHERE space_id=? AND action='duel_open' ORDER BY id DESC LIMIT 1", (sid,))
+        ld = one("SELECT id FROM pet_logs WHERE space_id=? AND action='duel_done' ORDER BY id DESC LIMIT 1", (sid,))
+        if not lo or (ld and ld["id"] > lo["id"]) or lo["user_id"] == me:
+            return sec.err("pet_duel_none", 409)
+        od = json.loads(lo["detail"] or "{}")
+        if od.get("g") != game:
+            return sec.err("pet_duel_none", 409)
+        a_id, a_sc = lo["user_id"], int(od.get("s", 0))
+        w = a_id if a_sc > score else me if score > a_sc else None
+        _log(sid, me, "duel_done", json.dumps({"g": game, "a": a_id, "as": a_sc, "b": me, "bs": score, "w": w}))
+        for uid, key in ((a_id, "win" if w == a_id else "draw" if w is None else "lose"), (me, "win" if w == me else "draw" if w is None else "lose")):
+            run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, uid, "reward:duel", -P.DUEL_PTS[key], util.iso()))
+        p = sec.partner_of()
+        if p:
+            notify(p, "n_pet_duel_" + ("win" if w == a_id else "draw" if w is None else "lose"), who=g.user["display_name"], mine=a_sc, theirs=score)
+        duel_res = {"done": True, "win": w == me, "draw": w is None, "pts": P.DUEL_PTS["win" if w == me else "draw" if w is None else "lose"], "mine": score, "theirs": a_sc}
+    return jsonify({**_view(), "sport": {"game": game, "score": score, "stars": stars, "xp": xp, "pts": pts, "record": record, "best": best, "rewarded": rewarded}, "duel_result": duel_res})
+
+
+@bp.post("/pet/claim")
+@sec.in_space
+def pet_claim():
+    """جایزه‌ی دستاورد (ach:<id>) یا تاج هفته‌ی قبل (crown:<game>) — هر کدام فقط یک‌بار"""
+    sid, me = g.user["space_id"], g.user["id"]
+    row = one("SELECT * FROM pets WHERE space_id=?", (sid,))
+    if not row:
+        return sec.err("no_pet", 404)
+    kind, _, key = str(body().get("id") or "").partition(":")
+    names = {u["id"]: u["display_name"] for u in services.members(get_db(), sid)}
+    if kind == "ach":
+        a = next((x for x in _achievements(sid, P.level_info(row["xp"])[0], _balance(sid)[1]) if x["id"] == key), None)
+        if not a:
+            return sec.err("bad_pet", 400)
+        if not a["done"]:
+            return sec.err("pet_mission_open", 409)
+        tag, pts, xp = f"ach:{key}", a["pts"], a["xp"]
+    elif kind == "crown" and key in P.SPORTS:
+        cr = next((x for x in _board(sid, me, names)["crowns"] if x["game"] == key), None)
+        if not cr or not cr["mine"]:
+            return sec.err("pet_mission_open", 409)
+        tag, pts, xp = f"crown:{_week_bounds(-1)[2]}:{key}", cr["pts"], 0
+    else:
+        return sec.err("bad_pet", 400)
+    cur = get_db().execute(
+        "INSERT INTO pet_logs(space_id,user_id,action,detail,created_at) SELECT ?,?,'claim',?,? "
+        "WHERE NOT EXISTS (SELECT 1 FROM pet_logs WHERE space_id=? AND action='claim' AND detail=?)", (sid, me, tag, util.iso(), sid, tag))
+    if cur.rowcount != 1:
+        return sec.err("pet_mission_claimed", 409)
+    if xp:
+        run("UPDATE pets SET xp=xp+? WHERE space_id=?", (xp, sid))
+    run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, me, "reward:" + kind, -pts, util.iso()))
+    return jsonify({**_view(), "mission_pts": pts, "mission_xp": xp})
 
 
 @bp.post("/pet/game")
