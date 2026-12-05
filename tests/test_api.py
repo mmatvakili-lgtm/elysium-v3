@@ -1122,6 +1122,30 @@ class T(unittest.TestCase):
         self.assertEqual(A.get("/api/pet").json["pet"]["occasion"]["title"], "Anniversary")
         self.assertIn("id", A.get("/api/pet").json["pet"]["logs"][0])
 
+    def test_pet_games_stats_weekly(self):
+        A, B = self.pair("pgm_a", "pgm_b")
+        A.post("/api/pet", {"kind": "cat", "name": "Mimi"})
+        self.assertEqual(A.post("/api/pet/act", {"action": "seek"}).status_code, 200)
+        codes = [B.post("/api/pet/act", {"action": "cook"}).status_code for _ in range(4)]
+        self.assertTrue(set(codes) <= {200, 409, 429}); self.assertLessEqual(codes.count(200), 3)
+        ok = codes.count(200)
+        p = A.get("/api/pet").json["pet"]
+        self.assertEqual({m["id"]: m["done"] for m in p["missions"]}["duo"], True)
+        self.assertEqual(sorted(x["n"] for x in p["stats"]["per"]), sorted([ok, 1]))               # سهم مراقبت هر نفر
+        self.assertEqual(p["stats"]["days"], 1)
+        self.assertFalse(p["weekly"]["done"]); self.assertEqual(p["weekly"]["days"], 1)
+        self.assertEqual(A.post("/api/pet/mission", {"id": "week"}).status_code, 409)
+        # چالش دو نفره‌ی ستاره: مجموع ۲۰ با هر دو نفر
+        A.post("/api/pet/game", {"score": 12})
+        self.assertFalse({m["id"]: m["done"] for m in A.get("/api/pet").json["pet"]["missions"]}["stars"])
+        with self.app.app_context():                                                # کولداون بازی مشترک است؛ برای تست برش می‌داریم
+            from elysium.db import get_db
+            get_db().execute("UPDATE pets SET last_game_at=NULL"); get_db().commit()
+        B.post("/api/pet/game", {"score": 9})
+        p = A.get("/api/pet").json["pet"]
+        self.assertTrue({m["id"]: m["done"] for m in p["missions"]}["stars"]); self.assertEqual(p["stars_today"], 21)
+        self.assertEqual(p["stats"]["best_stars"], 12)
+
     def test_together_missions_dreams_journal(self):
         from elysium import missions as M
         A, B = self.pair("toa", "tob")

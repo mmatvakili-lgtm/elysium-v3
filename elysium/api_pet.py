@@ -1,4 +1,5 @@
 """پت مشترک پیشرفته: محاسبه‌ی دقیق خواب با parse_iso، نیازهای به‌هم‌پیوسته، محدودیت‌های منطقی سیری/تمیزی و رشد تدریجی."""
+import datetime
 import json
 
 from flask import Blueprint, g, jsonify
@@ -93,8 +94,40 @@ def _missions(sid):
     acts = {r["action"] for r in rows}
     who = {r["user_id"] for r in rows if r["action"] in P.CARE_ACTS and r["user_id"]}
     claimed = {r["detail"] for r in rows if r["action"] == "claim"}
-    done = {"feed": "feed" in acts, "play": bool(acts & {"play", "game"}), "care": bool(acts & {"pet", "bath"}), "duo": len(who) >= 2}
-    return [{"id": k, "done": done[k], "claimed": k in claimed, "pts": v[0], "xp": v[1]} for k, v in P.DAILY.items()], len(who)
+    gp = [(r["user_id"], int(r["detail"])) for r in rows if r["action"] == "game" and (r["detail"] or "").isdigit()]
+    stars = sum(sc for _, sc in gp)
+    done = {"feed": bool(acts & {"feed", "cook"}), "play": bool(acts & {"play", "game", "seek"}), "care": bool(acts & {"pet", "bath"}),
+            "duo": len(who) >= 2, "stars": stars >= P.STARS_TARGET and len({u for u, _ in gp}) >= 2}
+    return [{"id": k, "done": done[k], "claimed": k in claimed, "pts": v[0], "xp": v[1]} for k, v in P.DAILY.items()], len(who), stars
+
+
+def _week_id():
+    d = datetime.date.fromisoformat(util.iso()[:10]); y, w, _ = d.isocalendar()
+    return d, f"week:{y}-W{w:02d}"
+
+
+def _weekly(sid):
+    """چالش هفته: چند روزِ این هفته هر دو نفر مراقب پت بوده‌اند"""
+    today, wid = _week_id()
+    monday = (today - datetime.timedelta(days=today.weekday())).isoformat()
+    ph = ",".join("?" * len(P.CARE_ACTS))
+    days = one(f"SELECT COUNT(*) c FROM (SELECT substr(created_at,1,10) d FROM pet_logs WHERE space_id=? AND created_at>=? AND action IN ({ph}) "
+               "GROUP BY d HAVING COUNT(DISTINCT user_id)>=2)", (sid, monday, *P.CARE_ACTS))["c"]
+    claimed = bool(one("SELECT 1 FROM pet_logs WHERE space_id=? AND action='claim' AND detail=?", (sid, wid)))
+    return {"days": days, "need": P.WEEK_NEED, "done": days >= P.WEEK_NEED, "claimed": claimed, "pts": P.WEEK_REWARD[0], "xp": P.WEEK_REWARD[1]}
+
+
+def _stats(sid, me, names, created):
+    """آمار دفترچه‌ی خاطرات: روزهای با هم، سهم مراقبت هر نفر، رکورد ستاره‌چینی"""
+    ph = ",".join("?" * len(P.CARE_ACTS))
+    per = [{"who": names.get(r["user_id"], ""), "n": r["c"], "mine": r["user_id"] == me}
+           for r in q(f"SELECT user_id, COUNT(*) c FROM pet_logs WHERE space_id=? AND action IN ({ph}) GROUP BY user_id ORDER BY c DESC", (sid, *P.CARE_ACTS))]
+    best = one("SELECT MAX(CAST(detail AS INTEGER)) b FROM pet_logs WHERE space_id=? AND action='game'", (sid,))["b"] or 0
+    try:
+        days = max(1, (datetime.date.fromisoformat(util.iso()[:10]) - datetime.date.fromisoformat((created or util.iso())[:10])).days + 1)
+    except ValueError:
+        days = 1
+    return {"days": days, "per": per, "best_stars": best}
 
 
 def _occasion(sid):
@@ -144,7 +177,10 @@ def _view():
             },
             "logs": logs, "created_at": row["created_at"],
         }
-        out["pet"]["missions"], out["pet"]["carers_today"] = _missions(sid)
+        out["pet"]["missions"], out["pet"]["carers_today"], out["pet"]["stars_today"] = _missions(sid)
+        out["pet"]["stars_target"] = P.STARS_TARGET
+        out["pet"]["weekly"] = _weekly(sid)
+        out["pet"]["stats"] = _stats(sid, me, names, row["created_at"])
         out["pet"]["occasion"] = _occasion(sid)
     return out
 
@@ -239,7 +275,21 @@ def pet_act():
     if st["sleeping"]:
         return sec.err("pet_sleeping", 409)
 
-    col = {"pet": "last_pet_at", "play": "last_play_at", "bath": "last_bath_at"}[act]
+    if act == "cook":
+        if st["fullness"] >= 95:
+            return sec.err("pet_already_full", 409)
+        n = one("SELECT COUNT(*) c FROM pet_logs WHERE space_id=? AND action='cook' AND created_at>=?", (sid, now[:10]))["c"]
+        if n >= P.COOK_PER_DAY:
+            return sec.err("pet_cook_limit", 429)
+        st["fullness"] = _clamp(st["fullness"] + 16)
+        st["happiness"] = _clamp(st["happiness"] + 10)
+        st["energy"] = _clamp(st["energy"] + 5)
+        xp = max(1, int(round(10 * P.care_multiplier(st))))
+        _save_stats(sid, st, ", xp=xp+?", (xp,))
+        _log(sid, me, "cook")
+        return jsonify(_view())
+
+    col = {"pet": "last_pet_at", "play": "last_play_at", "bath": "last_bath_at", "seek": "last_play_at"}[act]
     left = _secs_left(row[col], P.COOLDOWNS[act])
     if left > 0:
         return sec.err("pet_cooldown", 429, seconds=left)
@@ -248,6 +298,12 @@ def pet_act():
     if act == "pet":
         st["happiness"] = _clamp(st["happiness"] + 14)
         xp = max(1, int(round(8 * mul)))
+    elif act == "seek":
+        if st["energy"] < 8:
+            return sec.err("pet_tired", 409)
+        st["happiness"] = _clamp(st["happiness"] + 16)
+        st["energy"] = _clamp(st["energy"] - 3)
+        xp = max(1, int(round(10 * mul)))
     elif act == "play":
         if st["energy"] < 8:
             return sec.err("pet_tired", 409)
@@ -345,6 +401,19 @@ def pet_mission():
     if not one("SELECT 1 FROM pets WHERE space_id=?", (sid,)):
         return sec.err("no_pet", 404)
     mid = body().get("id")
+    if mid == "week":
+        w = _weekly(sid)
+        if not w["done"]:
+            return sec.err("pet_mission_open", 409)
+        wid = _week_id()[1]
+        cur = get_db().execute(
+            "INSERT INTO pet_logs(space_id,user_id,action,detail,created_at) SELECT ?,?,'claim',?,? "
+            "WHERE NOT EXISTS (SELECT 1 FROM pet_logs WHERE space_id=? AND action='claim' AND detail=?)", (sid, me, wid, util.iso(), sid, wid))
+        if cur.rowcount != 1:
+            return sec.err("pet_mission_claimed", 409)
+        run("UPDATE pets SET xp=xp+? WHERE space_id=?", (w["xp"], sid))
+        run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, me, "reward:week", -w["pts"], util.iso()))
+        return jsonify({**_view(), "mission_pts": w["pts"], "mission_xp": w["xp"]})
     if mid not in P.DAILY:
         return sec.err("bad_pet", 400)
     m = next(x for x in _missions(sid)[0] if x["id"] == mid)

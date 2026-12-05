@@ -9200,6 +9200,9 @@ button.lt-seal:hover {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
 }
+.pet-actions.more { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pet-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; text-align: center; }
+.pet-stats > div { display: grid; gap: 2px; padding: 10px 4px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); }
 .pet-act {
   display: grid;
   justify-items: center;
