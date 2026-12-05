@@ -96,7 +96,7 @@ def _missions(sid):
     claimed = {r["detail"] for r in rows if r["action"] == "claim"}
     gp = [(r["user_id"], int(r["detail"])) for r in rows if r["action"] == "game" and (r["detail"] or "").isdigit()]
     stars = sum(sc for _, sc in gp)
-    done = {"feed": bool(acts & {"feed", "cook"}), "play": bool(acts & {"play", "game", "seek"}), "care": bool(acts & {"pet", "bath"}),
+    done = {"feed": bool(acts & {"feed", "cook"}), "play": bool(acts & {"play", "game", "seek", "ball", "pen"}), "care": bool(acts & {"pet", "bath"}),
             "duo": len(who) >= 2, "stars": stars >= P.STARS_TARGET and len({u for u, _ in gp}) >= 2}
     return [{"id": k, "done": done[k], "claimed": k in claimed, "pts": v[0], "xp": v[1]} for k, v in P.DAILY.items()], len(who), stars
 
@@ -127,7 +127,11 @@ def _stats(sid, me, names, created):
         days = max(1, (datetime.date.fromisoformat(util.iso()[:10]) - datetime.date.fromisoformat((created or util.iso())[:10])).days + 1)
     except ValueError:
         days = 1
-    return {"days": days, "per": per, "best_stars": best}
+    rec = {}
+    for gme in P.SPORTS:
+        rec[gme] = [{"who": names.get(r["user_id"], ""), "best": r["b"], "mine": r["user_id"] == me}
+                    for r in q("SELECT user_id, MAX(CAST(detail AS INTEGER)) b FROM pet_logs WHERE space_id=? AND action=? GROUP BY user_id ORDER BY b DESC", (sid, gme))]
+    return {"days": days, "per": per, "best_stars": best, "records": rec}
 
 
 def _occasion(sid):
@@ -322,6 +326,48 @@ def pet_act():
     _save_stats(sid, st, f", {col}=?, xp=xp+?", (now, xp))
     _log(sid, me, act)
     return jsonify(_view())
+
+
+@bp.post("/pet/sport")
+@sec.in_space
+def pet_sport():
+    """نتیجه‌ی بسکتبال/پنالتی: XP و شادی (۵ بازی در روز)، ستاره‌ی عملکرد، و جایزه‌ی رکورد شخصیِ تازه"""
+    sid, me = g.user["space_id"], g.user["id"]
+    row = one("SELECT * FROM pets WHERE space_id=?", (sid,))
+    if not row:
+        return sec.err("no_pet", 404)
+    d = body(); game = d.get("game")
+    if game not in P.SPORTS:
+        return sec.err("bad_pet", 400)
+    st = _live_stats(row)
+    if st["sleeping"]:
+        return sec.err("pet_sleeping", 409)
+    if st["energy"] < 8:
+        return sec.err("pet_tired", 409)
+    cap, th = P.SPORTS[game]
+    try:
+        score = max(0, min(cap, int(d.get("score", 0))))
+    except (TypeError, ValueError):
+        score = 0
+    stars = sum(score >= x for x in th)
+    day = util.iso()[:10]
+    prev = one("SELECT MAX(CAST(detail AS INTEGER)) b FROM pet_logs WHERE space_id=? AND user_id=? AND action=?", (sid, me, game))["b"]
+    n_today = one("SELECT COUNT(*) c FROM pet_logs WHERE space_id=? AND action=? AND created_at>=?", (sid, game, day))["c"]
+    rewarded = n_today < P.SPORT_REWARDED
+    record = score > 0 and (prev is None or score > prev)
+    pts = (P.SPORT_STAR_PTS[stars] if rewarded else 0) + (P.SPORT_RECORD_PTS if record else 0)
+    xp = max(1, int(round((6 + score * 1.2) * P.care_multiplier(st)))) if rewarded else 0
+    if rewarded:
+        st["happiness"] = _clamp(st["happiness"] + 8 + min(score, 30) * 0.6)
+    st["energy"] = _clamp(st["energy"] - 8)
+    st["fullness"] = _clamp(st["fullness"] - 4)
+    st["hygiene"] = _clamp(st["hygiene"] - 3)
+    _save_stats(sid, st, ", xp=xp+?", (xp,))
+    _log(sid, me, game, str(score))
+    if pts:
+        run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, me, f"reward:{game}", -pts, util.iso()))
+    best = max(score, prev or 0)
+    return jsonify({**_view(), "sport": {"game": game, "score": score, "stars": stars, "xp": xp, "pts": pts, "record": record, "best": best, "rewarded": rewarded}})
 
 
 @bp.post("/pet/game")

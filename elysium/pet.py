@@ -40,7 +40,9 @@ DAILY = {"feed": (2, 12), "play": (2, 12), "care": (1, 10), "duo": (4, 30), "sta
 STARS_TARGET = 20              # چالش دو نفره: مجموع امتیاز ستاره‌چینی هر دو نفر در یک روز
 WEEK_NEED, WEEK_REWARD = 5, (10, 60)   # چالش هفته: ۵ روز که هر دو نفر مراقب پت بوده‌اند → (امتیاز، XP)
 COOK_PER_DAY = 3
-CARE_ACTS = ("feed", "pet", "play", "bath", "game", "seek", "cook")
+CARE_ACTS = ("feed", "pet", "play", "bath", "game", "seek", "cook", "ball", "pen")
+SPORTS = {"ball": (60, (12, 24, 36)), "pen": (45, (8, 16, 24))}   # بازی → (سقف امتیاز، آستانه‌ی ۱/۲/۳ ستاره)
+SPORT_REWARDED, SPORT_STAR_PTS, SPORT_RECORD_PTS = 5, (0, 1, 2, 4), 5
 ACTIONS = ("pet", "play", "bath", "sleep", "seek", "cook")
 
 # نرخ تغییر در ساعت (فقط خواب پروسه‌ی طولانی و واقعی دارد)

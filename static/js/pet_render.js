@@ -193,6 +193,7 @@ export function createPetStage(container, initial, onInteract) {
     tx = Math.max(-1, Math.min(1, (p.x - (W / 2 + posX)) / (W * 0.35)));
     ty = Math.max(-1, Math.min(1, (p.y - H * 0.48) / (H * 0.35)));
 
+    if (mini && mini.drag) { mini.drag.h.push({ x: p.x, y: p.y, t: performance.now() }); if (mini.drag.h.length > 8) mini.drag.h.shift(); }
     if (ball && ball.dragging) {
       const now = performance.now();
       const dt = Math.max(0.008, (now - ball.lastT) / 1000);
@@ -234,6 +235,96 @@ export function createPetStage(container, initial, onInteract) {
     }
   });
 
+  // ── بسکتبال: ۱۰ شوت، سه سطح (حلقه‌ی ثابت ← متحرک ← متحرک + باد)، شوت طلایی، رکورد ──
+  const BALL_SHOTS = 10;
+  const ballLevel = (b) => (b.shot < 3 ? 0 : b.shot < 6 ? 1 : 2);
+  function ballNewShot() {
+    const b = ball, lv = ballLevel(b);
+    b.x = W * (0.1 + Math.random() * 0.36); b.y = H - 28; b.sx = b.x; b.vx = 0; b.vy = 0; b.rot = 0;
+    b.thrown = false; b.dragging = false; b.scored = false; b.rim = false; b.restAt = 0; b.gold = (b.shot + 1) % 5 === 0;
+    b.wind = lv === 2 ? (Math.random() < 0.5 ? -1 : 1) * Math.round(25 + Math.random() * 45) : 0;
+    if (b.shot === 3 || b.shot === 6) b.banner = { txt: b.shot === 3 ? "سطح ۲ · حلقه حرکت می‌کنه! 🎯" : "سطح ۳ · حلقه + باد! 💨", until: performance.now() + 1800 };
+    else if (b.gold) b.banner = { txt: "شوت طلایی · امتیاز دو برابر! 🌟", until: performance.now() + 1500 };
+  }
+  function ballFinish() {
+    const b = ball; if (!b) return;
+    const cb = b.onDone, res = { score: b.score, made: b.made, shots: b.shot, best: b.best };
+    ball = null;
+    if (res.shots > 0) cb?.(res);
+  }
+  function ballResolve(now) {
+    const b = ball;
+    if (!b.scored) { b.streak = 0; if (Math.random() < 0.5) say(["نشد! دوباره 💪", "یه ذره مونده بود 😅"][Math.floor(Math.random() * 2)], 1100); }
+    b.shot++;
+    if (b.shot >= BALL_SHOTS) { b.over = now + 900; b.thrown = false; b.x = -99; } else ballNewShot();
+  }
+
+  // ── پنالتی: پت دروازه‌بان است؛ توپ را به سمت دروازه فلیک کن ──
+  const penGoal = () => ({ x0: W * 0.1, x1: W * 0.9, y0: H * 0.2, y1: H * 0.74 });
+  function penReset() {
+    const m = mini; m.phase = "aim"; m.fl = null; m.drag = null; m.msg = null;
+    m.sx = W * (0.3 + Math.random() * 0.4); m.sy = H * 0.9;
+    m.keeper = { x: 0, tilt: 0, jump: 0 };
+  }
+  function penRelease() {
+    const m = mini, d = m.drag, now = performance.now(); m.drag = null;
+    if (!d || m.phase !== "aim" || d.h.length < 2) return;
+    const a = d.h.find((q) => now - q.t < 170) || d.h[0], b = d.h[d.h.length - 1];
+    const dt = Math.max(30, b.t - a.t), dx = b.x - a.x, dy = b.y - a.y;
+    if (dy > -18) return;
+    const sp = Math.hypot(dx, dy) / dt, pw = Math.max(0, Math.min(1, (sp - 0.35) / 1.3)), G = penGoal();
+    const ty = G.y1 - 8 - pw * (G.y1 - G.y0 + 34), tx = m.sx + (dx / -dy) * (m.sy - ty);
+    const pRead = Math.min(0.75, 0.3 + 0.09 * m.i + 0.03 * m.goals);
+    const side = Math.random() < pRead ? (tx < W / 2 - W * 0.12 ? -1 : tx > W / 2 + W * 0.12 ? 1 : 0) : [-1, 0, 1][Math.floor(Math.random() * 3)];
+    const dur = 0.95 - 0.5 * pw, delay = 0.14 + Math.random() * 0.1, kp = Math.max(0, Math.min(1, (dur - delay) / 0.45));
+    const kx = W / 2 + side * W * 0.27 * (1 - Math.pow(1 - kp, 2));
+    let res = "goal";
+    if (ty < G.y0 - 3) res = "over";
+    else if (tx < G.x0 - 4 || tx > G.x1 + 4) res = "wide";
+    else if (Math.abs(tx - G.x0) < 8 || Math.abs(tx - G.x1) < 8) res = "post";
+    else if (Math.abs(tx - kx) < W * 0.13 + kp * W * 0.03 && ty > G.y1 - H * (side === 0 ? 0.5 : 0.42)) res = "save";
+    const corner = res === "goal" && Math.abs(tx - W / 2) > W * 0.3 && ty < G.y0 + (G.y1 - G.y0) * 0.4;
+    m.phase = "fly"; m.fl = { t0: now, dur: dur * 1000, tx, ty, res, side, delay: delay * 1000, corner };
+    onInteract?.("tap");
+  }
+  function penFinishShot(now) {
+    const m = mini, f = m.fl;
+    m.phase = "result"; m.resAt = now;
+    if (f.res === "goal") {
+      m.goals++; m.streak++;
+      const pts = 3 + (f.corner ? 2 : 0) + Math.min(3, m.streak - 1); m.score += pts;
+      m.msg = `گووول! +${pts}${f.corner ? " · گوشه‌ی بالا ⭐" : ""}`; m.net = now;
+      spawn("🎉", f.tx, f.ty, 5, 36); spawn("⭐", f.tx, f.ty, 3, 26); say(["آخ! گل خوردم 🥲", "عالی زدی! 👏"][Math.floor(Math.random() * 2)], 1100); onInteract?.("idle:sigh");
+    } else {
+      m.streak = 0;
+      m.msg = { save: "مهار شد! 🧤", post: "تیر دروازه! 😮", wide: "بیرون زد! 💨", over: "از بالای دروازه! 🚀" }[f.res];
+      if (f.res === "save") { trigger("play"); hopUntil = now + 520; say("گرفتمش! 🧤", 1100); spawn("🧤", f.tx, f.ty, 3, 24); onInteract?.("idle:hop"); }
+    }
+  }
+  function penStageUpdate(now) {          // حرکت دروازه‌بان (خودِ پت)
+    const m = mini, k = m.keeper, f = m.fl;
+    if (m.phase === "aim") { k.x += (Math.sin(now / 420) * 8 - k.x) * 0.1; k.tilt *= 0.85; k.jump *= 0.8; }
+    else if (f) {
+      const kp = Math.max(0, Math.min(1, (now - f.t0 - f.delay) / 450)), e = 1 - Math.pow(1 - kp, 2);
+      k.x = f.side * W * 0.27 * e; k.tilt = f.side * 0.95 * e; k.jump = 34 * Math.sin(kp * Math.PI) * (f.side === 0 ? 1.4 : 0.7);
+    }
+  }
+  function drawPitch(t) {
+    const G = penGoal();
+    const sky = c.createLinearGradient(0, 0, 0, H * 0.5); sky.addColorStop(0, "#5aa9f0"); sky.addColorStop(1, "#cfe8ff");
+    c.fillStyle = sky; c.fillRect(0, 0, W, H);
+    c.fillStyle = "#2f9e57"; c.fillRect(0, G.y1 - 20, W, H);
+    for (let i = 0; i < 7; i++) { c.fillStyle = i % 2 ? "rgba(255,255,255,.06)" : "rgba(0,0,0,.05)"; c.fillRect(0, G.y1 - 20 + i * ((H - G.y1 + 20) / 7), W, (H - G.y1 + 20) / 7); }
+    c.fillStyle = "rgba(0,0,0,.18)"; c.fillRect(G.x0 + 6, G.y0 + 6, G.x1 - G.x0 - 12, G.y1 - G.y0 - 6);       // عمق دروازه
+    c.strokeStyle = "rgba(255,255,255,.32)"; c.lineWidth = 1;
+    const wob = mini && mini.net && performance.now() - mini.net < 500 ? Math.sin(t * 40) * 2.5 : 0;
+    for (let x = G.x0; x <= G.x1; x += 16) { c.beginPath(); c.moveTo(x + wob, G.y0); c.lineTo(x + wob, G.y1); c.stroke(); }
+    for (let y = G.y0; y <= G.y1; y += 16) { c.beginPath(); c.moveTo(G.x0, y + wob); c.lineTo(G.x1, y + wob); c.stroke(); }
+    c.strokeStyle = "#ffffff"; c.lineWidth = 5; c.lineCap = "round";
+    c.beginPath(); c.moveTo(G.x0, G.y1); c.lineTo(G.x0, G.y0); c.lineTo(G.x1, G.y0); c.lineTo(G.x1, G.y1); c.stroke();
+    c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = 2; c.beginPath(); c.moveTo(0, G.y1); c.lineTo(W, G.y1); c.stroke();
+  }
+
   // ── مینی‌بازی‌ها: قایم‌باشک و آشپزی ──
   const SEEK = [[0.14, 0.7, "🪴"], [0.38, 0.8, "📦"], [0.62, 0.74, "🧺"], [0.86, 0.7, "🛏️"]];
   const FOODS = ["🥕", "🍅", "🥩", "🧀", "🍄", "🥦", "🐟", "🍎"];
@@ -248,9 +339,13 @@ export function createPetStage(container, initial, onInteract) {
   function miniTap(p) {
     const m = mini, now = performance.now();
     if (hitExit(p)) {
-      const cb = m.onDone, k = m.kind === "seek" ? m.found : null;
+      const cb = m.onDone, k = m.kind === "seek" ? m.found : m.kind === "pen" && m.i > 0 ? { score: m.score, goals: m.goals, shots: m.i } : null;
       mini = null;
       if (k) cb?.(k);
+      return;
+    }
+    if (m.kind === "pen") {
+      if (m.phase === "aim" && Math.hypot(p.x - m.sx, p.y - m.sy) < 52) m.drag = { h: [{ x: p.x, y: p.y, t: now }] };
       return;
     }
     if (m.kind === "seek") {
@@ -302,13 +397,8 @@ export function createPetStage(container, initial, onInteract) {
       return;
     }
     if (ball) {
-      if (hitExit(p)) {
-        const cb = ball.thrown ? ball.onDone : null;
-        ball = null;
-        cb?.();
-        return;
-      }
-      if (Math.hypot(p.x - ball.x, p.y - ball.y) < ball.r + 36) {
+      if (hitExit(p)) { ballFinish(); return; }
+      if (!ball.thrown && Math.hypot(p.x - ball.x, p.y - ball.y) < ball.r + 36) {
         ball.dragging = true;
         ball.vx = 0; ball.vy = 0;
         ball.lastX = p.x; ball.lastY = p.y; ball.lastT = performance.now();
@@ -344,9 +434,9 @@ export function createPetStage(container, initial, onInteract) {
     if (bath) { bath.draggingTool = null; bath.spraying = false; }
     if (ball && ball.dragging) {
       ball.dragging = false;
-      ball.thrown = true;
-      trigger("play");
+      if (Math.hypot(ball.vx, ball.vy) > 140) { ball.thrown = true; ball.t0 = performance.now(); ball.restAt = 0; trigger("play"); }   // رها کردن آرام = پرتاب نیست
     }
+    if (mini && mini.kind === "pen" && mini.drag) penRelease();
   };
   cv.addEventListener("pointerup", endRub);
   cv.addEventListener("pointerleave", () => { endRub(); if (!holdLook) { tx = 0; ty = 0; } if (bath) bath.ptr = null; });
@@ -909,11 +999,12 @@ export function createPetStage(container, initial, onInteract) {
     const activeAnim = now < anim.until ? anim.kind : null;
     const ap = activeAnim ? (now - anim.start) / (anim.until - anim.start) : 0;
 
-    if (bath) drawBathroom(); else drawRoom(t);
+    if (bath) drawBathroom(); else if (mini && mini.kind === "pen") drawPitch(t); else drawRoom(t);
 
     const breathe = Math.sin(t * (st.sleeping ? 1.5 : 2.8));
     let jumpY = -walkBob, sqX = st.sleeping ? 1.07 : 1, sqY = st.sleeping ? 0.91 : 1;
     let tilt = st.sleeping ? 0.14 : (waddle + Math.sin(t * 1.3) * 0.03 + lookX * 0.06);
+    if (mini && mini.kind === "pen") { penStageUpdate(now); posX = mini.keeper.x; tilt += mini.keeper.tilt; jumpY -= mini.keeper.jump; }
     if (activeAnim === "poke" || activeAnim === "play") {
       const bounce = Math.abs(Math.sin(ap * Math.PI * (activeAnim === "play" ? 2 : 1)));
       jumpY = -bounce * (activeAnim === "play" ? 30 : 18); sqY = 1 + bounce * 0.11; sqX = 1 - bounce * 0.07;
@@ -1283,44 +1374,81 @@ export function createPetStage(container, initial, onInteract) {
     }
 
     if (ball) {
-      const hx = W * 0.8, hy = H * 0.36, hw2 = 30;
+      const b = ball, lv = ballLevel(b), hy = H * 0.3, hw2 = 30;
+      const hx = lv >= 1 ? W * 0.79 + Math.sin(now / 1000 * 1.3) * W * 0.1 : W * 0.8;
+      const col = b.gold ? "#ffd23f" : "#ff7a2f";
+      // تخته و تور و حلقه
+      c.fillStyle = "rgba(255,255,255,.88)"; c.beginPath(); c.roundRect(hx + hw2 + 3, hy - 36, 5, 46, 2); c.fill();
       c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = 1;
       for (let i = 0; i <= 4; i++) { c.beginPath(); c.moveTo(hx - hw2 + (i * hw2 * 2) / 4, hy); c.lineTo(hx - hw2 * 0.55 + (i * hw2 * 1.1) / 4, hy + 24); c.stroke(); }
-      c.strokeStyle = "#ff7a2f"; c.lineWidth = 3.4; c.lineCap = "round"; c.beginPath(); c.ellipse(hx, hy, hw2, 5, 0, 0, 6.283); c.stroke();
-      if (!ball.dragging) {
-        const pyBall = ball.y;
-        ball.vy += 420 * 0.016;
-        ball.x += ball.vx * 0.016;
-        ball.y += ball.vy * 0.016;
-        ball.vx *= 0.992;
-        ball.rot += ball.vx * 0.0028;
+      c.strokeStyle = col; c.lineWidth = 3.4; c.lineCap = "round"; c.beginPath(); c.ellipse(hx, hy, hw2, 5, 0, 0, 6.283); c.stroke();
+      if (b.over) { if (now > b.over) { ballFinish(); } }
+      else if (!b.dragging) {
+        const pyBall = b.y;
+        b.vy += 420 * 0.016;
+        if (b.thrown && b.wind) b.vx += b.wind * 0.016;
+        b.x += b.vx * 0.016; b.y += b.vy * 0.016;
+        b.vx *= 0.992; b.rot += b.vx * 0.0028;
         let hit = false;
-        if (ball.x < ball.r) { ball.x = ball.r; ball.vx = Math.abs(ball.vx) * 0.84; hit = true; }
-        if (ball.x > W - ball.r) { ball.x = W - ball.r; ball.vx = -Math.abs(ball.vx) * 0.84; hit = true; }
-        if (ball.y < ball.r + 44) { ball.y = ball.r + 44; ball.vy = Math.abs(ball.vy) * 0.82; hit = true; }
-        if (ball.y > H - ball.r - 6) {
-          ball.y = H - ball.r - 6;
-          if (Math.abs(ball.vy) > 45) { ball.vy = -Math.abs(ball.vy) * 0.72; hit = true; }
-          else { ball.vy = 0; ball.vx *= 0.9; }
+        if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.84; hit = true; }
+        if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * 0.84; hit = true; }
+        if (b.y < b.r + 44) { b.y = b.r + 44; b.vy = Math.abs(b.vy) * 0.82; hit = true; }
+        if (b.y > H - b.r - 6) {
+          b.y = H - b.r - 6;
+          if (Math.abs(b.vy) > 45) { b.vy = -Math.abs(b.vy) * 0.72; hit = true; }
+          else { b.vy = 0; b.vx *= 0.9; }
         }
-        if (pyBall < hy && ball.y >= hy && ball.vy > 0 && Math.abs(ball.x - hx) < hw2 - 6) {
-          ball.score = (ball.score || 0) + 1; spawn("⭐", hx, hy + 10, 4, 30); spawn("💛", cx, baseY - 90 * sc, 2, 28); trigger("play"); onInteract?.("idle:hop");
+        // برخورد با لبه‌های حلقه و تخته
+        for (const rx of [hx - hw2, hx + hw2]) {
+          const ddx = b.x - rx, ddy = b.y - hy, dd = Math.hypot(ddx, ddy), rr = b.r * 0.55 + 3;
+          if (dd < rr && dd > 0.01) {
+            const nx = ddx / dd, ny = ddy / dd, vn = b.vx * nx + b.vy * ny;
+            if (vn < 0) { b.vx = (b.vx - 1.7 * vn * nx) * 0.8; b.vy = (b.vy - 1.7 * vn * ny) * 0.8; b.rim = true; spawn("✨", rx, hy, 1, 12); onInteract?.("tap"); }
+            b.x = rx + nx * rr; b.y = hy + ny * rr;
+          }
         }
-        if (hit && Math.hypot(ball.vx, ball.vy) > 90) {
-          trigger("play"); spawn("✨", ball.x, ball.y, 2, 18);
+        if (b.x + b.r * 0.6 > hx + hw2 + 3 && b.x < hx + hw2 + 12 && b.y > hy - 36 && b.y < hy + 10 && b.vx > 0) { b.vx = -Math.abs(b.vx) * 0.55; b.rim = true; onInteract?.("tap"); }
+        if (!b.scored && pyBall < hy && b.y >= hy && b.vy > 0 && Math.abs(b.x - hx) < hw2 - 5) {
+          b.scored = true; b.scoredAt = now; b.streak++; b.made++; b.best = Math.max(b.best, b.streak);
+          const swish = !b.rim, far = Math.abs(hx - b.sx) > W * 0.5;
+          let pts = 2 + (swish ? 1 : 0) + (far ? 1 : 0) + Math.min(3, b.streak - 1); if (b.gold) pts *= 2;
+          b.score += pts;
+          b.pop = { txt: `+${pts}${swish ? " سووش!" : ""}${far ? " دور!" : ""}`, x: hx, y: hy - 24, t0: now };
+          spawn("⭐", hx, hy + 10, 4, 30); spawn("💛", cx, baseY - 90 * sc, 2, 28); trigger("play"); hopUntil = now + 480; onInteract?.("idle:hop");
+        }
+        if (hit && Math.hypot(b.vx, b.vy) > 90) {
+          trigger("play"); spawn("✨", b.x, b.y, 2, 18);
           if (Math.random() < 0.4) spawn("💛", cx, baseY - 90 * sc, 1, 28);
         }
+        if (b.thrown) {                         // پایان شوت: توپ روی زمین ماند، یا گل و کمی صبر، یا خیلی طول کشید
+          const rest = b.y >= H - b.r - 8 && Math.abs(b.vy) < 60;
+          if (rest) { if (!b.restAt) b.restAt = now; } else b.restAt = 0;
+          if ((b.restAt && now - b.restAt > 550) || (b.scored && now - b.scoredAt > 1500) || now - b.t0 > 7000) ballResolve(now);
+        }
       }
-      c.save();
-      c.globalAlpha = 1; c.fillStyle = "#ffffff";
-      c.translate(ball.x, ball.y); c.rotate(ball.rot);
-      c.font = `${ball.r * 2}px sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
-      c.fillText("⚽", 0, 1);
-      c.restore();
-
+      if (!b.over) {
+        c.save();
+        c.globalAlpha = 1; c.fillStyle = "#ffffff";
+        c.translate(b.x, b.y); c.rotate(b.rot);
+        c.font = `${b.r * 2}px sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText(b.gold ? "🌟" : "🏀", 0, 1);
+        c.restore();
+      }
+      if (b.pop && now - b.pop.t0 < 1000) {
+        const k = (now - b.pop.t0) / 1000; c.save(); c.globalAlpha = 1 - k; c.fillStyle = "#ffd76a"; c.font = "800 15px Vazirmatn,sans-serif"; c.textAlign = "center"; c.fillText(b.pop.txt, b.pop.x, b.pop.y - k * 30); c.restore();
+      }
+      if (b.banner && now < b.banner.until) {
+        c.save(); c.globalAlpha = Math.min(1, (b.banner.until - now) / 400); c.fillStyle = "rgba(15,23,42,.78)"; c.beginPath(); c.roundRect(W / 2 - 120, H * 0.5 - 18, 240, 36, 18); c.fill();
+        c.fillStyle = "#fff"; c.font = "700 13px Vazirmatn,sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(b.banner.txt, W / 2, H * 0.5); c.restore();
+      }
       c.fillStyle = "rgba(0,0,0,.58)"; c.beginPath(); c.roundRect(88, 12, W - 100, 30, 15); c.fill();
       c.fillStyle = "#ffd76a"; c.font = "700 12px Vazirmatn,sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
-      c.fillText(ball.score ? `🏀 ${ball.score} گل! ادامه بده` : "⚽ توپ رو به سمت حلقه‌ی نارنجی پرتاب کن!", 88 + (W - 100) / 2, 27);
+      c.fillText(`🏀 ${b.score} · شوت ${Math.min(b.shot + 1, BALL_SHOTS)}/${BALL_SHOTS}` + (b.streak >= 2 ? ` · 🔥×${b.streak}` : "") + (b.shot === 0 && !b.thrown ? " · پرتاب کن!" : ""), 88 + (W - 100) / 2, 27);
+      if (b.wind && !b.over) {
+        const wl = Math.min(1, Math.abs(b.wind) / 70);
+        c.fillStyle = "rgba(0,0,0,.45)"; c.beginPath(); c.roundRect(12, 48, 100, 22, 11); c.fill();
+        c.fillStyle = "#bfe3ff"; c.font = "700 11px Vazirmatn,sans-serif"; c.fillText(`💨 ${b.wind > 0 ? "→" : "←"} ${"▮".repeat(1 + Math.round(wl * 3))}`, 62, 59);
+      }
       drawExitBtn();
     }
 
@@ -1331,7 +1459,28 @@ export function createPetStage(container, initial, onInteract) {
         c.fillStyle = "rgba(0,0,0,.58)"; c.beginPath(); c.roundRect(88, 12, W - 100, 30, 15); c.fill();
         c.fillStyle = "#ffd76a"; c.font = "700 12px Vazirmatn,sans-serif"; c.fillText(txt, 88 + (W - 100) / 2, 27);
       };
-      if (m.kind === "seek") {
+      if (m.kind === "pen") {
+        const f = m.fl;
+        if (m.phase === "fly") {
+          const k = Math.min(1, (now - f.t0) / f.dur);
+          if (k >= 1) penFinishShot(now);
+        }
+        if (m.phase === "result" && now - m.resAt > 1500) {
+          m.i++;
+          if (m.i >= m.shots) { const cb = m.onDone, res = { score: m.score, goals: m.goals, shots: m.shots }; mini = null; cb?.(res); }
+          else penReset();
+        }
+        if (mini) {
+          if (m.phase === "aim" || m.phase === "fly") {
+            let bx = m.sx, by = m.sy, bs = 1;
+            if (m.phase === "fly") { const k = Math.min(1, (now - f.t0) / f.dur); bx = m.sx + (f.tx - m.sx) * k; by = m.sy + (f.ty - m.sy) * k - Math.sin(k * Math.PI) * 18; bs = 1 - 0.45 * k; }
+            else if (m.drag) { const q = m.drag.h[m.drag.h.length - 1]; c.strokeStyle = "rgba(255,255,255,.55)"; c.setLineDash([4, 5]); c.lineWidth = 2; c.beginPath(); c.moveTo(m.sx, m.sy); c.lineTo(q.x, q.y); c.stroke(); c.setLineDash([]); }
+            c.save(); c.translate(bx, by); c.rotate(m.phase === "fly" ? (now / 60) : 0); c.font = `${34 * bs}px sans-serif`; c.fillText("⚽", 0, 1); c.restore();
+          }
+          if (m.msg) { c.fillStyle = "rgba(15,23,42,.8)"; c.beginPath(); c.roundRect(W / 2 - 110, H * 0.42, 220, 34, 17); c.fill(); c.fillStyle = "#ffd76a"; c.font = "800 14px Vazirmatn,sans-serif"; c.fillText(m.msg, W / 2, H * 0.42 + 17); }
+          bar(`⚽ پنالتی ${Math.min(m.i + 1, m.shots)}/${m.shots} · گل ${m.goals} · امتیاز ${m.score}` + (m.streak >= 2 ? ` · 🔥×${m.streak}` : "") + (m.i === 0 && m.phase === "aim" ? " · فلیک کن!" : ""));
+        }
+      } else if (m.kind === "seek") {
         if (m.phase === "found" && now > m.next) {
           if (m.round >= m.rounds) { const cb = m.onDone, n = m.found; mini = null; cb?.(n); }
           else seekHide();
@@ -1487,7 +1636,13 @@ export function createPetStage(container, initial, onInteract) {
     },
     startBall(onDone) {
       game = null; bath = null; mini = null;
-      ball = { x: W * 0.28, y: H - 28, vx: 0, vy: 0, r: 18, rot: 0, dragging: false, thrown: false, lastX: 0, lastY: 0, lastT: 0, onDone };
+      ball = { x: 0, y: 0, vx: 0, vy: 0, r: 18, rot: 0, dragging: false, thrown: false, lastX: 0, lastY: 0, lastT: 0, shot: 0, score: 0, made: 0, streak: 0, best: 0, onDone };
+      ballNewShot();
+    },
+    startPen(onDone) {
+      game = null; bath = null; ball = null;
+      mini = { kind: "pen", shots: 5, i: 0, goals: 0, score: 0, streak: 0, onDone };
+      penReset();
     },
     startSeek(onDone) {
       game = null; bath = null; ball = null;

@@ -1146,6 +1146,21 @@ class T(unittest.TestCase):
         self.assertTrue({m["id"]: m["done"] for m in p["missions"]}["stars"]); self.assertEqual(p["stars_today"], 21)
         self.assertEqual(p["stats"]["best_stars"], 12)
 
+    def test_pet_sports_records(self):
+        A, B = self.pair("psp_a", "psp_b")
+        A.post("/api/pet", {"kind": "dog", "name": "Rex"})
+        self.assertEqual(A.post("/api/pet/sport", {"game": "x", "score": 3}).status_code, 400)
+        r = A.post("/api/pet/sport", {"game": "ball", "score": 25}).json["sport"]
+        self.assertEqual((r["stars"], r["record"], r["rewarded"], r["pts"]), (2, True, True, 2 + 5))
+        r = A.post("/api/pet/sport", {"game": "ball", "score": 10}).json["sport"]
+        self.assertEqual((r["stars"], r["record"], r["best"]), (0, False, 25))
+        r = B.post("/api/pet/sport", {"game": "pen", "score": 999}).json["sport"]
+        self.assertEqual((r["score"], r["stars"]), (45, 3))
+        p = A.get("/api/pet").json["pet"]
+        self.assertEqual(p["stats"]["records"]["ball"][0]["best"], 25)
+        self.assertTrue({m["id"]: m["done"] for m in p["missions"]}["play"])
+        self.assertEqual(A.get("/api/pet").json["balance"], 7 + 5 + 4)
+
     def test_together_missions_dreams_journal(self):
         from elysium import missions as M
         A, B = self.pair("toa", "tob")

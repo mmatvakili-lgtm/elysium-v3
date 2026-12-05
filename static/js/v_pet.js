@@ -94,6 +94,17 @@ export async function render(el) {
     } catch (x) { toast(errMsg(x.code, x.data), true); }
   };
 
+  const sport = async (game, score) => {
+    try {
+      const d = await api.post("/api/pet/sport", { game, score });
+      const r = d.sport, stars = "⭐".repeat(r.stars) + "☆".repeat(3 - r.stars);
+      try { sfx.success?.(); vibrate(25); } catch {}
+      toast(r.rewarded ? t("pet_sport_done", { stars, n: num(r.score), pts: num(r.pts), xp: num(r.xp) }) : t("pet_sport_norew", { n: num(r.score) }));
+      if (r.record) setTimeout(() => toast(t("pet_sport_record")), 1800);
+      load(d, "levelup");
+    } catch (x) { toast(errMsg(x.code, x.data), true); }
+  };
+
   const statBar = (label, val, cls, extra = "") => {
     const numEl = h("b", null, num(val) + "٪");
     const fillEl = h("i", { style: { "inline-size": val + "%" } });
@@ -197,7 +208,7 @@ export async function render(el) {
       if (id !== "sleep" && p.sleeping) return t("e_pet_sleeping");
       if (id === "bath" && p.hygiene > 70) return t("e_pet_already_clean");
       if (id === "cook" && p.fullness >= 95) return t("e_pet_already_full");
-      if ((id === "play" && p.energy < 8) || (id === "seek" && p.energy < 8) || (id === "game" && p.energy < 12)) return t("e_pet_tired");
+      if ((id === "play" && p.energy < 8) || (id === "seek" && p.energy < 8) || (id === "pen" && p.energy < 8) || (id === "game" && p.energy < 12)) return t("e_pet_tired");
       if (cd > 0) return t("e_pet_cooldown", { seconds: num(cd) });
       return "";
     };
@@ -215,7 +226,12 @@ export async function render(el) {
           }
           if (id === "play") {
             toast(t("pet_play_hint"));
-            stageCtrl?.startBall(() => call("/api/pet/act", { action: "play" }, null, ["⚽", "💛"], "play"));
+            stageCtrl?.startBall((r) => sport("ball", r.score));
+            return;
+          }
+          if (id === "pen") {
+            toast(t("pet_pen_hint"));
+            stageCtrl?.startPen((r) => sport("pen", r.score));
             return;
           }
           if (id === "seek") {
@@ -264,7 +280,7 @@ export async function render(el) {
       gameBtn,
       actBtn("sleep", p.sleeping ? "☀️" : "🌙", 0));
 
-    const more = h("div", { class: "pet-actions more" }, actBtn("seek", "🙈", 0), actBtn("cook", "🍲", 0));
+    const more = h("div", { class: "pet-actions more" }, actBtn("seek", "🙈", 0), actBtn("pen", "⚽", 0), actBtn("cook", "🍲", 0));
     const hero = h("section", { class: "panel glass stack pet-hero" }, head, stageBox,
       sleepBanner, h("small", { class: "muted center" }, t("pet_touch_hint")), xpRow, vitals, actions, more);
 
@@ -350,7 +366,10 @@ export async function render(el) {
           h("div", null, h("b", null, "💞 " + num(stt.days)), h("small", { class: "muted" }, t("pet_stat_days"))),
           h("div", null, h("b", null, "⭐ " + num(stt.best_stars)), h("small", { class: "muted" }, t("pet_stat_best")))),
         h("div", { class: "list" }, stt.per.map((x) => h("div", { class: "item" }, h("span", { class: "grow" }, x.who || "—"), h("b", null, "🤗 " + num(x.n))))),
-        h("small", { class: "muted" }, t("pet_stat_care")));
+        h("small", { class: "muted" }, t("pet_stat_care")),
+        h("h3", null, t("pet_records")),
+        h("div", { class: "list" }, ["ball", "pen"].flatMap((g) => (stt.records?.[g] || []).map((x) =>
+          h("div", { class: "item" }, h("span", { class: "grow" }, t("pet_rec_" + g) + " · " + (x.who || "—")), h("b", null, "🏆 " + num(x.best)))))));
       bodySec = h("div", { class: "stack" }, statsSec, h("section", { class: "panel glass stack" },
         h("h3", null, t("pet_tab_diary")),
         p.logs.length ? h("div", { class: "list" }, p.logs.map((lg) =>
