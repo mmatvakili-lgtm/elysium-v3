@@ -8,7 +8,7 @@ import { reveal } from "./fx.js";
 
 const TABS = ["today", "calendar", "insights", "partner", "settings"];
 const PH = ["menstrual", "follicular", "ovulation", "luteal"];
-const SYMS = ["cramps", "headache", "backache", "bloating", "tender", "acne", "nausea", "fatigue", "cravings", "insomnia", "anxious", "irritable", "sad", "sensitive", "spotting"];
+const SYMS = ["cramps", "headache", "backache", "bloating", "tender", "acne", "nausea", "fatigue", "cravings", "insomnia", "anxious", "irritable", "sad", "sensitive", "spotting", "sleepy", "dizzy"];
 const MOODS = ["😖", "😔", "😐", "🙂", "😄"];
 const PH_VAR = { menstrual: "var(--ph-menstrual)", follicular: "var(--ph-follicular)", ovulation: "var(--ph-ovulation)", luteal: "var(--ph-luteal)",
   period: "var(--ph-menstrual)", bright: "var(--ph-follicular)", calm: "var(--ph-luteal)", pms: "var(--ph-luteal)" };
@@ -185,6 +185,7 @@ export async function render(el, arg) {
     return h("div", { class: "stack" }, hero, ...notes,
       h("section", { class: "panel glass reveal" }, h("h3", null, t("cy_mood_now")), moods,
         h("div", { class: "actions cy-actions" }, h("button", { class: "btn ghost", onclick: () => logSheet(D.today) }, icon("pen"), t("cy_log_full")), act1),
+        S.partner ? h("p", { class: "hint" }, D.settings.share_level >= 2 ? t("cy_mood_shared", { name: S.partner.display_name || "" }) : t("cy_mood_shared_off", { name: S.partner.display_name || "" })) : null,
         h("button", { class: "cy-link", onclick: () => periodSheet() }, t("cy_other_date"))),
       h("section", { class: "panel glass reveal", style: { "--ph": PH_VAR[st.phase] } }, h("h3", { class: "cy-h" }, h("i", { class: "cy-dotl" }), t("cy_expect_title")),
         h("p", null, t("phd_" + st.phase)), personal),
@@ -383,11 +384,16 @@ export async function render(el, arg) {
     if (!PC.state) return h("div", { class: "stack" }, h("section", { class: "panel glass reveal" }, empty(t("cy_partner_nodata", { name }))), watchPanel());
     const send = async (k) => { try { await api.post("/api/echoes", { body: t("cycm_" + k) }); toast(t("sent")); } catch (e) { toast(errMsg(e.code, e.data), true); } };
     const td = PC.today;
+    const careTips = [];
+    if (td) { if (td.pain >= 4) careTips.push("pain_high"); td.symptoms.slice(0, 4).forEach((k) => careTips.push(k)); if (td.mood && td.mood <= 2) careTips.push("mood_low"); }
+    if (td && !careTips.length) careTips.push("generic");
     return h("div", { class: "stack" }, h("section", { class: "cy-hero cy-partner reveal", style: { "--ph": PH_VAR[PC.state] } },
       h("div", { class: "cy-bigemoji", "aria-hidden": "true" }, STATE_EMOJI[PC.state]), h("h3", null, t("cyst_" + PC.state, { name })),
       PC.days_to_next > 0 ? h("p", { class: "muted" }, t("cy_partner_next", { n: num(PC.days_to_next) })) : null,
       td ? h("div", { class: "cy-chips" }, td.mood ? h("span", { class: "chip" }, MOODS[td.mood - 1] + " " + t("cmood_" + td.mood)) : null, td.energy ? h("span", { class: "chip" }, "⚡ " + num(td.energy) + "/" + num(5)) : null,
         td.pain ? h("span", { class: "chip" }, "🌀 " + num(td.pain) + "/" + num(5)) : null, td.symptoms.map((k) => h("span", { class: "chip" }, t("sym_" + k)))) : null),
+    h("section", { class: "panel glass reveal" }, h("h3", null, t("cyt_title")), h("p", { class: "muted" }, t("cyt_state_" + PC.state)),
+      careTips.length ? h("ul", { class: "cy-points" }, careTips.map((k) => h("li", null, icon("heart"), t("cyt_" + k)))) : null),
     h("section", { class: "panel glass reveal" }, h("h3", null, t("cy_care_title")), h("p", { class: "muted" }, t("cy_care_text", { name })),
       h("div", { class: "cy-care" }, CARE[PC.state].map((k) => h("button", { class: "cy-carebtn", onclick: () => send(k) }, h("span", { class: "cy-careic" }, CARE_EMOJI[k]), t("cyc_" + k))))),
     watchPanel(),

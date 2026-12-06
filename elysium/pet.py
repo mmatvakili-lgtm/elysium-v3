@@ -25,6 +25,11 @@ ITEMS = {
     "bowtie": (4, "neck"),
     "halo": (9, "head"),
     "wizard": (8, "head"),
+    "tshirt": (6, "body"),
+    "hoodie": (9, "body"),
+    "dress": (9, "body"),
+    "sweater": (8, "body"),
+    "overalls": (8, "body"),
     "room_cozy": (0, "room"),
     "room_garden": (6, "room"),
     "room_beach": (8, "room"),
@@ -86,7 +91,7 @@ def level_info(xp):
         rem -= need
         lvl += 1
         need = xp_for_level(lvl)
-    stage = "baby" if lvl <= 4 else ("young" if lvl <= 9 else ("grown" if lvl <= 15 else "legend"))
+    stage = "baby" if lvl <= 6 else ("young" if lvl <= 13 else ("grown" if lvl <= 22 else "legend"))
     return lvl, stage, rem, need
 
 

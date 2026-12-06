@@ -823,6 +823,28 @@ class T(unittest.TestCase):
         self.assertEqual(B.get("/api/cycle").json["settings"]["share_level"], 0)
         self.assertEqual(C.get("/api/cycle/partner").json["shared"], False)
 
+    def test_cycle_partner_status_tips(self):
+        from elysium import notify as nt
+        A, B = self.pair("cyta", "cytb")
+        today = util.local_today("Asia/Tehran")
+        sql("UPDATE users SET tg_chat_id=6611801 WHERE username='cyta_u'"); sql("UPDATE users SET tg_chat_id=6611802 WHERE username='cytb_u'")
+        A.req("put", "/api/cycle/settings", json={"enabled": True, "share_level": 2, "remind_partner": True})
+        B.req("put", "/api/cycle/settings", json={"watch_partner": True})
+        A.post("/api/cycle/period", {"start_day": (today - timedelta(days=1)).isoformat()})
+        nt.OUTBOX.clear()
+        r = A.req("put", f"/api/cycle/log/{today.isoformat()}", json={"mood": 2, "symptoms": ["sleepy", "cramps"]})       # خواب‌آلودگی یک نشانه‌ی معتبر است
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(B.get("/api/cycle/partner").json["today"]["symptoms"], ["sleepy", "cramps"])
+        keys = [m[1]["key"] for m in nt.OUTBOX if m[0] == "notify" and m[1]["chat_id"] == 6611802]
+        self.assertIn("n_cycle_status_partner", keys)
+        nt.OUTBOX.clear()
+        A.req("put", f"/api/cycle/log/{today.isoformat()}", json={"mood": 2, "symptoms": ["sleepy"]})                      # همان روز دوباره پیام نمی‌رود
+        self.assertEqual([m for m in nt.OUTBOX if m[1].get("chat_id") == 6611802], [])
+        A.req("put", "/api/cycle/settings", json={"share_level": 1})
+        nt.OUTBOX.clear()
+        A.req("put", f"/api/cycle/log/{(today - timedelta(days=0)).isoformat()}", json={"mood": 1, "symptoms": ["sad"]})
+        self.assertEqual([m for m in nt.OUTBOX if m[1].get("chat_id") == 6611802], [])
+
     def test_event_reminders_and_future_planned(self):
         from datetime import datetime
         from unittest import mock
@@ -1204,7 +1226,7 @@ class T(unittest.TestCase):
         self.assertEqual(A.post("/api/pet/path", {"choice": "sun"}).status_code, 400)
         with self.app.app_context():
             from elysium.db import get_db
-            db = get_db(); db.execute("UPDATE pets SET xp=6000 WHERE name='Foxy'"); db.commit()
+            db = get_db(); db.execute("UPDATE pets SET xp=14000 WHERE name='Foxy'"); db.commit()
         p = A.get("/api/pet").json["pet"]; self.assertNotEqual(p["stage"], "baby"); self.assertTrue(p["path"]["open"])
         self.assertEqual(A.post("/api/pet/path", {"choice": "nope"}).status_code, 400)
         self.assertEqual(B.post("/api/pet/path", {"choice": "moon"}).status_code, 200)
@@ -1320,7 +1342,7 @@ class T(unittest.TestCase):
         Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
         A, B = self.pair("qa", "qb")
         sent = lambda m="sendMessage": [o[1] for o in nt.OUTBOX if o[0] == m]
-        ca, cb_ = 8101, 8102
+        ca, cb_ = 8801, 8802
         for cli, chat in ((A, ca), (B, cb_)):
             code = cli.post("/api/telegram/link").json["code"]
             self._tg({"update_id": self._bump(), "message": {"chat": {"id": chat, "type": "private"}, "from": {"id": chat}, "text": "/start link_" + code}})
@@ -1447,6 +1469,27 @@ class T(unittest.TestCase):
         nt.OUTBOX.clear(); self._tg(cb("fun:question:deep")); self.assertTrue(sent())
         nt.OUTBOX.clear(); self._tg(cb("fun:question:bogus")); self.assertEqual(sent(), [])
         nt.OUTBOX.clear(); self._tg(cb("menu:all")); self.assertTrue(sent())
+
+    def test_know_bank_quality_and_no_repeat(self):
+        import re
+        from elysium import know
+        self.assertEqual(len(know.POOL), len(know.POOL_CAT))
+        fas = [x[0] for x in know.POOL]
+        self.assertEqual(len(fas), len(set(fas)))                                                      # بدون سؤال تکراری
+        for fa, ofa, en, oen in know.POOL:
+            self.assertTrue(2 <= len(ofa) <= 4 and len(ofa) == len(oen), fa)                           # گزینه‌ها دو زبان یکسان
+            self.assertEqual(len(set(ofa)), len(ofa), fa)
+            self.assertIsNone(re.search(r"(دو|سه|چهار) تا", fa), fa)                                    # متن، تعداد گزینه را نمی‌گوید
+        A, B = self.pair("knra", "knrb")
+        seen = []
+        for _ in range(5):
+            rd = A.post("/api/know/rounds", {}).json["round"]
+            seen += [x["t"]["fa"] for x in rd["questions"]]
+            A.post(f"/api/know/rounds/{rd['id']}/answer", {"answers": [0] * 8})
+            B.post(f"/api/know/rounds/{rd['id']}/guess", {"guesses": [0] * 8})
+        self.assertEqual(len(seen), len(set(seen)))                                                    # در ۵ دور هیچ سؤالی تکرار نشد
+        st = A.get("/api/know").json
+        self.assertEqual(st["asked"], 40); self.assertTrue(st["cats"])
 
     def test_know_quiz(self):
         A, B = self.pair("kna", "knb")
