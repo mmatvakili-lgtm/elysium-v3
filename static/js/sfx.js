@@ -66,6 +66,17 @@ export const sfx = {
       else if (kind === "purr") for (let i = 0; i < 10; i++) tone(95 + (i % 2) * 12, i * 0.07, 0.1, { type: "sawtooth", gain: 0.03 });
     });
   },
+  // صدای بازی‌ها (گل، سووش، مهار، تیر دروازه، سکه)؛ مثل petVoice فقط بعد از اولین تعامل
+  sport(kind) {
+    if (!ctx) return;
+    play(() => {
+      if (kind === "goal") { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, i * 0.09, 0.35, { type: "triangle", gain: 0.1 })); tone(130.8, 0, 0.5, { gain: 0.08 }); }
+      else if (kind === "swish") { tone(1200, 0, 0.25, { gain: 0.05, to: 500 }); [880, 1174.7].forEach((f, i) => tone(f, 0.12 + i * 0.09, 0.3, { type: "triangle", gain: 0.09 })); }
+      else if (kind === "save") { tone(150, 0, 0.18, { type: "triangle", gain: 0.12, to: 90 }); tone(300, 0.03, 0.1, { gain: 0.05 }); }
+      else if (kind === "post") { tone(1568, 0, 0.5, { gain: 0.07 }); tone(2093, 0, 0.35, { gain: 0.04 }); }
+      else if (kind === "coin") { tone(988, 0, 0.1, { type: "square", gain: 0.04 }); tone(1319, 0.08, 0.2, { type: "square", gain: 0.04 }); }
+    });
+  },
   success() { play(() => [659.25, 880, 1174.7].forEach((f, i) => tone(f, i * 0.12, 0.6, { type: "triangle", gain: 0.12 }))); },
   ambient(on) {                                  // پدِ گرم و آرام برای خواندن نامه (یا relax.mp3 اگر گذاشته باشی)
     if (assets.relax) {

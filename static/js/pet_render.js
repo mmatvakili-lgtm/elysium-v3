@@ -50,7 +50,7 @@ export function getDirtProfile(hygiene) {
   return { count: DIRT_SPOTS.length, alpha: 0.76 };
 }
 
-const LOW_END = (() => { try { return (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2; } catch { return false; } })();
+let LOW_END = (() => { try { return (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2; } catch { return false; } })();
 const stillMotion = () => { try { return !!window.ELY?.still; } catch { return false; } };
 
 // نور واقعی روز: ۰ = شب کامل … ۱ = روز کامل (با گذار نرم صبح و عصر)
@@ -193,6 +193,7 @@ export function createPetStage(container, initial, onInteract) {
     tx = Math.max(-1, Math.min(1, (p.x - (W / 2 + posX)) / (W * 0.35)));
     ty = Math.max(-1, Math.min(1, (p.y - H * 0.48) / (H * 0.35)));
 
+    if (decorEdit?.drag) { decorEdit.drag.x = Math.max(0.05, Math.min(0.95, p.x / W)); decorEdit.drag.y = Math.max(0.3, Math.min(0.95, p.y / H)); return; }
     if (mini && mini.drag) { mini.drag.h.push({ x: p.x, y: p.y, t: performance.now() }); if (mini.drag.h.length > 8) mini.drag.h.shift(); }
     if (ball && ball.dragging) {
       const now = performance.now();
@@ -234,6 +235,68 @@ export function createPetStage(container, initial, onInteract) {
       }
     }
   });
+
+  // ── دکور اتاق، آورای مسیر رشد، فصل‌ها ──
+  let decorEdit = null, sickSay = 0, lastFrameT = 0, dtEma = 16, slowN = 0;
+  const wallImgs = new Map();
+  const wallPhoto = (idx, now) => {            // عکس‌های مشترک روی قاب‌های دیوار؛ هر ۸ ثانیه عوض می‌شود
+    const L = st.wall; if (!L || !L.length) return null;
+    const url = L[(Math.floor(now / 8000) + idx) % L.length];
+    let im = wallImgs.get(url);
+    if (!im) { im = new Image(); im.onload = () => { im._ok = true; }; im.src = url; wallImgs.set(url, im); }
+    return im._ok ? im : null;
+  };
+  const drawPhotoIn = (x, y, w, h, idx) => {
+    const im = wallPhoto(idx, performance.now()); if (!im) return false;
+    const k = Math.max(w / im.naturalWidth, h / im.naturalHeight), dw = im.naturalWidth * k, dh = im.naturalHeight * k;
+    c.save(); c.beginPath(); c.roundRect(x, y, w, h, 3); c.clip(); c.drawImage(im, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); c.restore();
+    return true;
+  };
+  const DECOR_EMOJI = { plant: "🪴", frame: "🖼️", lamp: "🪔", toybox: "🧸", tree: "🌳" };
+  const decorAt = (p) => { const L = st.decor || []; for (let i = L.length - 1; i >= 0; i--) if (Math.hypot(p.x - L[i].x * W, p.y - L[i].y * H) < 30) return L[i]; return null; };
+  function drawDecor(t) {
+    const L = st.decor; if (!L || !L.length) return;
+    const night = st.sleeping || new Date().getHours() >= 20 || new Date().getHours() < 6;
+    c.save(); c.textAlign = "center"; c.textBaseline = "middle";
+    for (const d of L.slice().sort((a, b) => (a.id === "rug" ? -1 : 0) - (b.id === "rug" ? -1 : 0) || a.y - b.y)) {
+      const x = d.x * W, y = d.y * H;
+      if (d.id === "rug") { c.fillStyle = "#b8577a"; c.beginPath(); c.ellipse(x, y, 62, 15, 0, 0, 6.283); c.fill(); c.strokeStyle = "rgba(255,255,255,.5)"; c.lineWidth = 2; c.beginPath(); c.ellipse(x, y, 46, 10, 0, 0, 6.283); c.stroke(); }
+      else if (d.id === "cushion") { c.fillStyle = "#7c6cf0"; c.beginPath(); c.roundRect(x - 17, y - 10, 34, 20, 8); c.fill(); c.fillStyle = "rgba(255,255,255,.28)"; c.beginPath(); c.roundRect(x - 12, y - 7, 24, 5, 3); c.fill(); }
+      else if (d.id === "aquarium") {
+        c.fillStyle = "rgba(120,200,255,.35)"; c.strokeStyle = "rgba(255,255,255,.75)"; c.lineWidth = 2; c.beginPath(); c.roundRect(x - 30, y - 22, 60, 44, 6); c.fill(); c.stroke();
+        if (!LOW_END) { c.font = "14px sans-serif"; c.fillText("🐠", x + Math.sin(t * 1.1) * 16, y + Math.sin(t * 2.3) * 4); c.fillStyle = "rgba(255,255,255,.7)"; c.beginPath(); c.arc(x - 18, y + 16 - ((t * 14) % 30), 1.6, 0, 6.283); c.fill(); } else { c.font = "14px sans-serif"; c.fillText("🐠", x, y); }
+      } else {
+        if (d.id === "lamp" && night) { const g = c.createRadialGradient(x, y, 4, x, y, 60); g.addColorStop(0, "rgba(255,200,90,.45)"); g.addColorStop(1, "rgba(255,200,90,0)"); c.fillStyle = g; c.beginPath(); c.arc(x, y, 60, 0, 6.283); c.fill(); }
+        if (d.id === "frame" && wallPhoto(1, performance.now())) { c.fillStyle = "#8a5a2b"; c.beginPath(); c.roundRect(x - 24, y - 19, 48, 38, 4); c.fill(); drawPhotoIn(x - 20, y - 15, 40, 30, 1); }
+        else { c.font = (d.id === "tree" ? 46 : 34) + "px sans-serif"; c.fillText(DECOR_EMOJI[d.id] || "❔", x, y); }
+      }
+      if (decorEdit) { c.strokeStyle = decorEdit.drag === d ? "#ffd76a" : "rgba(255,255,255,.7)"; c.lineWidth = 1.6; c.setLineDash([4, 4]); c.beginPath(); c.arc(x, y, 28, 0, 6.283); c.stroke(); c.setLineDash([]); }
+    }
+    c.restore();
+  }
+  function drawAura(t, spc) {
+    const A = { sun: ["255,196,60", "☀️"], moon: ["120,160,255", "🌙"], leaf: ["110,220,130", "🍃"], star: ["190,140,255", "✨"] }[st.aura];
+    if (!A) return;
+    const cyy = -spc.bodyRy * 0.95, R = spc.bodyRx + 38 + Math.sin(t * 2) * 3;
+    const g = c.createRadialGradient(0, cyy, R * 0.3, 0, cyy, R); g.addColorStop(0, `rgba(${A[0]},.34)`); g.addColorStop(1, `rgba(${A[0]},0)`);
+    c.fillStyle = g; c.beginPath(); c.arc(0, cyy, R, 0, 6.283); c.fill();
+    if (!LOW_END) { c.save(); c.font = "15px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; for (let i = 0; i < 3; i++) { const a = t * 0.9 + i * 2.094; c.fillText(A[1], Math.cos(a) * (R - 8), cyy + Math.sin(a) * R * 0.55); } c.restore(); }
+  }
+  function drawSeason(t) {
+    const k = st.season; if (!k || stillMotion()) return;
+    const n = LOW_END ? 6 : 14;
+    c.save();
+    if (k === "summer") { const g = c.createRadialGradient(W * 0.92, 0, 4, W * 0.92, 0, W * 0.8); g.addColorStop(0, "rgba(255,214,120,.22)"); g.addColorStop(1, "rgba(255,214,120,0)"); c.fillStyle = g; c.fillRect(0, 0, W, H); c.restore(); return; }
+    for (let i = 0; i < n; i++) {
+      const fx = (i * 61.3 + Math.sin(t * 0.7 + i * 1.7) * 14 + W) % W, fy = ((t * (k === "winter" ? 22 : 30) + i * 47) % (H + 20)) - 10;
+      c.save(); c.translate(fx, fy); c.rotate(t * (k === "winter" ? 0.4 : 1.4) + i);
+      if (k === "winter") { c.fillStyle = "rgba(255,255,255,.85)"; c.beginPath(); c.arc(0, 0, 2.2, 0, 6.283); c.fill(); }
+      else if (k === "autumn") { c.fillStyle = ["#e8832a", "#c9561f", "#e9b23a"][i % 3]; c.beginPath(); c.ellipse(0, 0, 5, 2.6, 0, 0, 6.283); c.fill(); }
+      else { c.fillStyle = "rgba(255,183,208,.9)"; c.beginPath(); c.ellipse(0, 0, 3.6, 2, 0, 0, 6.283); c.fill(); }
+      c.restore();
+    }
+    c.restore();
+  }
 
   // ── بسکتبال: ۱۰ شوت، سه سطح (حلقه‌ی ثابت ← متحرک ← متحرک + باد)، شوت طلایی، رکورد ──
   const BALL_SHOTS = 10;
@@ -294,11 +357,12 @@ export function createPetStage(container, initial, onInteract) {
       m.goals++; m.streak++;
       const pts = 3 + (f.corner ? 2 : 0) + Math.min(3, m.streak - 1); m.score += pts;
       m.msg = `گووول! +${pts}${f.corner ? " · گوشه‌ی بالا ⭐" : ""}`; m.net = now;
-      spawn("🎉", f.tx, f.ty, 5, 36); spawn("⭐", f.tx, f.ty, 3, 26); say(["آخ! گل خوردم 🥲", "عالی زدی! 👏"][Math.floor(Math.random() * 2)], 1100); onInteract?.("idle:sigh");
+      spawn("🎉", f.tx, f.ty, 5, 36); spawn("⭐", f.tx, f.ty, 3, 26); say(["آخ! گل خوردم 🥲", "عالی زدی! 👏"][Math.floor(Math.random() * 2)], 1100); onInteract?.("sport:goal");
     } else {
       m.streak = 0;
       m.msg = { save: "مهار شد! 🧤", post: "تیر دروازه! 😮", wide: "بیرون زد! 💨", over: "از بالای دروازه! 🚀" }[f.res];
-      if (f.res === "save") { trigger("play"); hopUntil = now + 520; say("گرفتمش! 🧤", 1100); spawn("🧤", f.tx, f.ty, 3, 24); onInteract?.("idle:hop"); }
+      if (f.res === "save") { trigger("play"); hopUntil = now + 520; say("گرفتمش! 🧤", 1100); spawn("🧤", f.tx, f.ty, 3, 24); onInteract?.("sport:save"); }
+      if (f.res === "post") onInteract?.("sport:post");
     }
   }
   function penStageUpdate(now) {          // حرکت دروازه‌بان (خودِ پت)
@@ -325,6 +389,34 @@ export function createPetStage(container, initial, onInteract) {
     c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = 2; c.beginPath(); c.moveTo(0, G.y1); c.lineTo(W, G.y1); c.stroke();
   }
 
+  // ── پرش از مانع، حافظه، ماهیگیری ──
+  const MEMO_E = ["🍓", "🍪", "🐟", "🌸", "⭐", "🎈", "🍄", "🧁", "🎵", "🍀"], MEMO_MAX = 14;
+  const memoScore = (m) => m.pairs * 4 + (m.pairs === 6 ? (MEMO_MAX - m.moves) * 2 : 0);
+  const memoLayout = () => { const cw = Math.min((W - 24) / 4, (H - 78) / 3), gx = (W - cw * 4) / 2; return { cw, gx, gy: 54, pad: 6 }; };
+  function jumpStep(now) {
+    const m = mini, dt = Math.min(0.05, (now - (m.last || now)) / 1000); m.last = now;
+    if (m.over) return;
+    m.vh -= 900 * dt; m.h = Math.max(0, m.h + m.vh * dt); if (m.h === 0) m.vh = 0;
+    const sp = Math.min(330, 170 + m.passed * 5), px = W * 0.28;
+    m.dist = (m.dist || 0) + sp * dt;
+    if (now > m.next) {
+      const k = Math.random();
+      m.obs.push({ x: W + 30, e: k < 0.5 ? "🪨" : k < 0.8 ? "🌵" : "🧱", passed: false });
+      if (Math.random() < 0.5) m.coins.push({ x: W + 30 + 70 + Math.random() * 40, y: H * 0.78 - 78 - Math.random() * 20, got: false });
+      m.next = now + (0.9 + Math.random() * 0.8) * 1000 * (170 / sp) * 1.1 + 350;
+    }
+    for (const o of m.obs) {
+      o.x -= sp * dt;
+      if (!o.passed && o.x < px - 26) { o.passed = true; m.passed++; m.score += 1; }
+      if (!o.hit && now > m.inv && Math.abs(o.x - px) < 24 && m.h < 26) { o.hit = true; m.lives--; m.inv = now + 1100; spawn("💥", px, H * 0.74, 3, 22); onInteract?.("idle:sigh"); if (m.lives <= 0) { m.over = true; m.overAt = now; say("اوه نه! 😵", 1200); } }
+    }
+    for (const q of m.coins) { q.x -= sp * dt; if (!q.got && Math.abs(q.x - px) < 24 && Math.abs(q.y - (H * 0.78 - 28 - m.h)) < 34) { q.got = true; m.score += 2; spawn("⭐", q.x, q.y, 3, 22); onInteract?.("sport:coin"); } }
+    m.obs = m.obs.filter((o) => o.x > -40); m.coins = m.coins.filter((q) => q.x > -40 && !q.got);
+    if (m.passed >= 40 && !m.over) { m.over = true; m.overAt = now; say("وای چه سرعتی! 🏃", 1200); }
+  }
+  const FISH = [["🐟", 1, 55], ["🐠", 2, 25], ["🐡", 3, 12], ["🦈", 6, 3], ["👢", 0, 5]];
+  const fishPick = () => { let r = Math.random() * 100; for (const f of FISH) { if ((r -= f[2]) < 0) return f; } return FISH[0]; };
+
   // ── مینی‌بازی‌ها: قایم‌باشک و آشپزی ──
   const SEEK = [[0.14, 0.7, "🪴"], [0.38, 0.8, "📦"], [0.62, 0.74, "🧺"], [0.86, 0.7, "🛏️"]];
   const FOODS = ["🥕", "🍅", "🥩", "🧀", "🍄", "🥦", "🐟", "🍎"];
@@ -339,9 +431,30 @@ export function createPetStage(container, initial, onInteract) {
   function miniTap(p) {
     const m = mini, now = performance.now();
     if (hitExit(p)) {
-      const cb = m.onDone, k = m.kind === "seek" ? m.found : m.kind === "pen" && m.i > 0 ? { score: m.score, goals: m.goals, shots: m.i } : null;
+      const cb = m.onDone, sc2 = m.kind === "memo" ? memoScore(m) : m.score;
+      const k = m.kind === "seek" ? m.found : m.kind === "pen" ? (m.i > 0 ? { score: m.score, goals: m.goals, shots: m.i } : null) : (m.kind === "jump" || m.kind === "memo" || m.kind === "fish") && sc2 > 0 ? { score: sc2 } : null;
       mini = null;
       if (k) cb?.(k);
+      return;
+    }
+    if (m.kind === "jump") { if (!m.over && m.h <= 2) { m.vh = 430; onInteract?.("idle:hop"); } return; }
+    if (m.kind === "fish") {
+      if (m.phase === "idle") { m.phase = "wait"; m.t0 = now; m.biteAt = now + 1300 + Math.random() * 2400; m.msg = null; spawn("💦", W * 0.78, H * 0.78, 3, 20); }
+      else if (m.phase === "wait") { m.phase = "result"; m.resAt = now; m.msg = "زود بود! 😅"; m.cast++; onInteract?.("idle:sigh"); }
+      else if (m.phase === "bite") { const f = fishPick(); m.score += f[1]; m.phase = "result"; m.resAt = now; m.cast++; m.catch = f[0]; m.msg = f[1] ? `${f[0]} +${f[1]}` : "بوت کهنه! 👢"; spawn(f[1] ? "⭐" : "💧", W * 0.78, H * 0.7, 3, 24); if (f[1]) { trigger("play"); onInteract?.("idle:hop"); } }
+      return;
+    }
+    if (m.kind === "memo") {
+      if (m.lock > now) return;
+      const L = memoLayout(); let hit = -1;
+      m.cards.forEach((cd, i) => { const x = L.gx + (i % 4) * L.cw, y = L.gy + Math.floor(i / 4) * L.cw; if (p.x >= x && p.x <= x + L.cw && p.y >= y && p.y <= y + L.cw) hit = i; });
+      if (hit < 0 || m.cards[hit].open || m.cards[hit].done) return;
+      m.cards[hit].open = true; onInteract?.("tap");
+      if (m.first < 0) { m.first = hit; return; }
+      const a = m.cards[m.first], b = m.cards[hit]; m.moves++;
+      if (a.e === b.e) { a.done = b.done = true; m.pairs++; m.first = -1; spawn("✨", W / 2, H / 2, 4, 40); if (m.pairs === 6) { m.over = true; m.overAt = now; say("همه رو پیدا کردی! 🧠", 1400); onInteract?.("sport:goal"); } }
+      else { m.lock = now + 750; const i0 = m.first; m.first = -1; setTimeout(() => { if (mini === m) { a.open = false; b.open = false; } }, 750); }
+      if (m.moves >= MEMO_MAX && m.pairs < 6) { m.over = true; m.overAt = now + 800; }
       return;
     }
     if (m.kind === "pen") {
@@ -379,6 +492,11 @@ export function createPetStage(container, initial, onInteract) {
   cv.addEventListener("pointerdown", (e) => {
     const p = rel(e);
     if (mini) { miniTap(p); return; }
+    if (decorEdit) { const d = decorAt(p); if (d) decorEdit.drag = d; return; }
+    if (!game && !ball && !bath && !st.sleeping) {
+      const dd = decorAt(p);
+      if (dd) { targetX = Math.max(-W * 0.3, Math.min(W * 0.3, dd.x * W - W / 2)); spawn(dd.id === "plant" ? "🌿" : dd.id === "frame" ? "💞" : dd.id === "toybox" ? "💛" : "✨", dd.x * W, dd.y * H - 14, 2, 20); onInteract?.("tap"); return; }
+    }
     rubbing = true; lastPt = p; rub = 0;
     if (game) {
       for (let i = game.stars.length - 1; i >= 0; i--) {
@@ -425,6 +543,7 @@ export function createPetStage(container, initial, onInteract) {
   });
 
   const endRub = (e) => {
+    if (decorEdit?.drag) { const d = decorEdit.drag; decorEdit.drag = null; decorEdit.onMove?.(d.id, d.x, d.y); return; }
     if (touch && e && e.type === "pointerup" && !game && !ball && !bath) {
       const dtp = performance.now() - touch.t0;
       if (touch.moved < 14 && dtp < 450) { if (touch.zone) onTapPet(touch.p0, touch.zone); else onTapRoom(touch.p0); }
@@ -963,6 +1082,8 @@ export function createPetStage(container, initial, onInteract) {
     raf = requestAnimationFrame(frame);
     if (document.hidden || !W || !H) return;
     const t = now / 1000;
+    const fdt = lastFrameT ? now - lastFrameT : 16; lastFrameT = now;           // گوشی ضعیف: اگر چند ثانیه کند بود، جلوه‌ها خودکار سبک می‌شوند
+    if (fdt < 250) { dtEma = dtEma * 0.95 + fdt * 0.05; if (!LOW_END) { if (dtEma > 36) { if (++slowN > 120) LOW_END = true; } else slowN = 0; } }
     const stage = st.stage || "baby";
     const spc = STAGE_SPEC[stage] || STAGE_SPEC.grown;
 
@@ -1001,11 +1122,13 @@ export function createPetStage(container, initial, onInteract) {
     const activeAnim = now < anim.until ? anim.kind : null;
     const ap = activeAnim ? (now - anim.start) / (anim.until - anim.start) : 0;
 
-    if (bath) drawBathroom(); else if (mini && mini.kind === "pen") drawPitch(t); else drawRoom(t);
+    if (bath) drawBathroom(); else if (mini && mini.kind === "pen") drawPitch(t); else { drawRoom(t); if (!(st.worn || []).some((w) => w.startsWith("room_") && w !== "room_cozy")) drawPhotoIn(W * 0.74 + 3, H * 0.17 + 3, 38, 28, 0); drawDecor(t); }
 
     const breathe = Math.sin(t * (st.sleeping ? 1.5 : 2.8));
     let jumpY = -walkBob, sqX = st.sleeping ? 1.07 : 1, sqY = st.sleeping ? 0.91 : 1;
     let tilt = st.sleeping ? 0.14 : (waddle + Math.sin(t * 1.3) * 0.03 + lookX * 0.06);
+    if (mini && mini.kind === "jump") { jumpStep(now); posX = targetX = -W * 0.22; jumpY -= mini.h + (mini.h <= 0 && !mini.over ? Math.abs(Math.sin(now / 90)) * 4 : 0); }
+    if (mini && (mini.kind === "fish")) { posX = targetX = -W * 0.2; }
     if (mini && mini.kind === "pen") { penStageUpdate(now); posX = mini.keeper.x; tilt += mini.keeper.tilt; jumpY -= mini.keeper.jump; }
     if (activeAnim === "poke" || activeAnim === "play") {
       const bounce = Math.abs(Math.sin(ap * Math.PI * (activeAnim === "play" ? 2 : 1)));
@@ -1092,6 +1215,7 @@ export function createPetStage(container, initial, onInteract) {
     c.save();
     if (seekHide_) { c.beginPath(); c.rect(0, 0, 0, 0); c.clip(); }       // قایم‌باشک: پت دیده نمی‌شود
     c.translate(cx, baseY + jumpY); c.scale(sc * sqX, sc * sqY);
+    if (st.aura) drawAura(t, spc);
 
     const wagSpeed = (now < tailBoost) ? 24 : (activeAnim === "pet" || ball || st.mood === "ecstatic" || st.mood === "happy") ? 9.5 : (st.mood === "hungry" || st.mood === "sad" ? 1.5 : 4.2);
     const wag = st.sleeping ? 0.08 : Math.sin(t * wagSpeed) * 0.35;
@@ -1416,7 +1540,7 @@ export function createPetStage(container, initial, onInteract) {
           let pts = 2 + (swish ? 1 : 0) + (far ? 1 : 0) + Math.min(3, b.streak - 1); if (b.gold) pts *= 2;
           b.score += pts;
           b.pop = { txt: `+${pts}${swish ? " سووش!" : ""}${far ? " دور!" : ""}`, x: hx, y: hy - 24, t0: now };
-          spawn("⭐", hx, hy + 10, 4, 30); spawn("💛", cx, baseY - 90 * sc, 2, 28); trigger("play"); hopUntil = now + 480; onInteract?.("idle:hop");
+          spawn("⭐", hx, hy + 10, 4, 30); spawn("💛", cx, baseY - 90 * sc, 2, 28); trigger("play"); hopUntil = now + 480; onInteract?.(swish ? "sport:swish" : "sport:goal");
         }
         if (hit && Math.hypot(b.vx, b.vy) > 90) {
           trigger("play"); spawn("✨", b.x, b.y, 2, 18);
@@ -1482,6 +1606,39 @@ export function createPetStage(container, initial, onInteract) {
           if (m.msg) { c.fillStyle = "rgba(15,23,42,.8)"; c.beginPath(); c.roundRect(W / 2 - 110, H * 0.42, 220, 34, 17); c.fill(); c.fillStyle = "#ffd76a"; c.font = "800 14px Vazirmatn,sans-serif"; c.fillText(m.msg, W / 2, H * 0.42 + 17); }
           bar(`⚽ پنالتی ${Math.min(m.i + 1, m.shots)}/${m.shots} · گل ${m.goals} · امتیاز ${m.score}` + (m.streak >= 2 ? ` · 🔥×${m.streak}` : "") + (m.i === 0 && m.phase === "aim" ? " · فلیک کن!" : ""));
         }
+      } else if (m.kind === "jump") {
+        const sp = Math.min(330, 170 + m.passed * 5), gy = H * 0.78;
+        c.strokeStyle = "rgba(255,255,255,.35)"; c.lineWidth = 2; c.setLineDash([16, 22]); c.lineDashOffset = -(m.dist || 0); c.beginPath(); c.moveTo(0, gy + 8); c.lineTo(W, gy + 8); c.stroke(); c.setLineDash([]);
+        c.font = "30px sans-serif";
+        for (const o of m.obs) c.fillText(o.e, o.x, gy - 8);
+        for (const q of m.coins) c.fillText("⭐", q.x, q.y);
+        if (now < m.inv && Math.floor(now / 90) % 2 === 0) { c.fillStyle = "rgba(255,80,80,.18)"; c.fillRect(0, 0, W, H); }
+        if (m.over && now - m.overAt > 1100) { const cb = m.onDone, r = { score: m.score }; mini = null; cb?.(r); }
+        else bar(`🏃 پرش · امتیاز ${m.score} · ${"❤️".repeat(Math.max(0, m.lives))}` + (m.passed === 0 && !m.over ? " · بزن تا بپره!" : ""));
+      } else if (m.kind === "memo") {
+        const L = memoLayout();
+        c.fillStyle = "rgba(10,14,30,.72)"; c.fillRect(0, 0, W, H);
+        m.cards.forEach((cd, i) => {
+          const x = L.gx + (i % 4) * L.cw + L.pad / 2, y = L.gy + Math.floor(i / 4) * L.cw + L.pad / 2, w = L.cw - L.pad;
+          c.fillStyle = cd.done ? "rgba(120,220,140,.35)" : cd.open ? "#fff8e6" : "#5b6cff"; c.beginPath(); c.roundRect(x, y, w, w, 10); c.fill();
+          c.font = `${w * 0.5}px sans-serif`; c.fillStyle = "#fff"; c.fillText(cd.open || cd.done ? cd.e : "❔", x + w / 2, y + w / 2 + 1);
+        });
+        if (m.over && now - m.overAt > 1200) { const cb = m.onDone, r = { score: memoScore(m) }; mini = null; cb?.(r); }
+        else bar(`🧠 حافظه · جفت ${m.pairs}/6 · حرکت ${m.moves}/${MEMO_MAX}`);
+      } else if (m.kind === "fish") {
+        const wy = H * 0.64, px0 = W * 0.52;
+        const wg = c.createLinearGradient(0, wy, 0, H); wg.addColorStop(0, "rgba(70,150,230,.85)"); wg.addColorStop(1, "rgba(20,70,150,.92)"); c.fillStyle = wg; c.beginPath(); c.roundRect(px0, wy, W - px0, H - wy + 10, [18, 0, 0, 0]); c.fill();
+        c.strokeStyle = "rgba(255,255,255,.35)"; c.lineWidth = 1.5; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(px0 + 6, wy + 10 + i * 14); for (let x = px0 + 6; x <= W; x += 20) c.lineTo(x, wy + 10 + i * 14 + Math.sin(now / 500 + x / 30 + i) * 2.5); c.stroke(); }
+        const bx = W * 0.78, dip = m.phase === "bite" ? 10 + Math.sin(now / 50) * 3 : m.phase === "wait" ? Math.sin(now / 400) * 2 : 0;
+        c.strokeStyle = "rgba(255,255,255,.7)"; c.lineWidth = 1.2; c.beginPath(); c.moveTo(W * 0.44, H * 0.5); c.quadraticCurveTo(W * 0.62, H * 0.42, bx, wy + 10 + dip); c.stroke();
+        c.font = "20px sans-serif"; c.fillText("🎣", W * 0.44, H * 0.47); c.fillText("🔴", bx, wy + 10 + dip);
+        if (m.phase === "wait" && now > m.biteAt) { m.phase = "bite"; m.t0 = now; spawn("❗", bx, wy - 14, 1, 10); onInteract?.("tap"); }
+        if (m.phase === "bite" && now - m.t0 > 950) { m.phase = "result"; m.resAt = now; m.cast++; m.msg = "فرار کرد! 💨"; }
+        if (m.phase === "result" && now - m.resAt > 1300) { if (m.cast >= m.casts) { const cb = m.onDone, r = { score: m.score }; mini = null; cb?.(r); } else { m.phase = "idle"; m.msg = null; } }
+        if (mini) {
+          if (m.msg) { c.fillStyle = "rgba(15,23,42,.8)"; c.beginPath(); c.roundRect(W / 2 - 80, 50, 160, 30, 15); c.fill(); c.fillStyle = "#ffd76a"; c.font = "800 14px Vazirmatn,sans-serif"; c.fillText(m.msg, W / 2, 65); }
+          bar(`🎣 ماهیگیری · ${Math.min(m.cast + 1, m.casts)}/${m.casts} · امتیاز ${m.score}` + (m.phase === "idle" && m.cast === 0 ? " · بزن تا بندازی" : m.phase === "wait" ? " · صبر کن…" : m.phase === "bite" ? " · الان بزن!" : ""));
+        }
       } else if (m.kind === "seek") {
         if (m.phase === "found" && now > m.next) {
           if (m.round >= m.rounds) { const cb = m.onDone, n = m.found; mini = null; cb?.(n); }
@@ -1543,6 +1700,12 @@ export function createPetStage(container, initial, onInteract) {
       c.fillStyle = tg; c.beginPath(); c.arc(0, 0, 9, 0, 6.283); c.fill();
       c.strokeStyle = "rgba(255,255,255,.7)"; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 5.5, 0.4, 2.4); c.stroke();
       c.restore();
+    }
+    if (st.season && !bath && !mini) drawSeason(t);
+    if (st.sick && !st.sleeping && !bath && !mini) {       // مریض: رنگ پریده + قطره‌ی عرق + یادآوری
+      c.save(); c.globalAlpha = 0.2; c.fillStyle = "#7fcf7a"; c.beginPath(); c.ellipse(petGeo.cx, petGeo.bodyY, petGeo.bodyRx * 0.95, petGeo.bodyRy, 0, 0, 6.283); c.fill(); c.restore();
+      if (Math.random() < 0.02) spawn("💧", petGeo.cx + petGeo.headR * 0.8, petGeo.headY - petGeo.headR * 0.4, 1, 14);
+      if (now - sickSay > 22000) { sickSay = now; say(["حالم خوب نیست… 🤒", "یه حمام و غذا حالمو خوب می‌کنه 🥺", "سرم گیج میره 🤕"][Math.floor(Math.random() * 3)], 2800); }
     }
     if (st.occasion) {                                    // جشن مناسبت امروز
       const n = LOW_END ? 8 : 18, cols = ["#ffd76a", "#ff7a98", "#7ad7ff", "#9bf58a", "#c8a2ff"];
@@ -1607,6 +1770,7 @@ export function createPetStage(container, initial, onInteract) {
       if (next?.sleeping === true) { bath = null; ball = null; game = null; mini = null; }
       if (woke) { blink = 0; nextBlink = performance.now() / 1000 + 2.5; }
     },
+    setEdit(on, onMove) { decorEdit = on ? { onMove, drag: null } : null; },
     trigger, say,
     busy() { return !!(game || ball || bath || mini); },
     // واکنش پت به کاری که شریک (یا خودش) انجام داده؛ who = اسم شریک
@@ -1645,6 +1809,19 @@ export function createPetStage(container, initial, onInteract) {
       game = null; bath = null; ball = null;
       mini = { kind: "pen", shots: 5, i: 0, goals: 0, score: 0, streak: 0, onDone };
       penReset();
+    },
+    startJump(onDone) {
+      game = null; bath = null; ball = null;
+      mini = { kind: "jump", lives: 3, score: 0, passed: 0, h: 0, vh: 0, obs: [], coins: [], next: performance.now() + 1400, inv: 0, last: 0, dist: 0, over: false, overAt: 0, onDone };
+    },
+    startMemo(onDone) {
+      game = null; bath = null; ball = null;
+      const em = MEMO_E.slice().sort(() => Math.random() - 0.5).slice(0, 6);
+      mini = { kind: "memo", cards: em.concat(em).sort(() => Math.random() - 0.5).map((e) => ({ e, open: false, done: false })), first: -1, lock: 0, moves: 0, pairs: 0, over: false, overAt: 0, onDone };
+    },
+    startFish(onDone) {
+      game = null; bath = null; ball = null;
+      mini = { kind: "fish", phase: "idle", cast: 0, casts: 8, score: 0, biteAt: 0, t0: 0, resAt: 0, msg: null, onDone };
     },
     startSeek(onDone) {
       game = null; bath = null; ball = null;

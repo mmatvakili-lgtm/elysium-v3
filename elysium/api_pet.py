@@ -9,6 +9,8 @@ from .api_together import _mission_stats
 from .db import get_db, one, q, run
 from . import pet as P, security as sec, services, util
 from .notify import notify
+from .services import file_url
+from .texts import tr
 
 bp = Blueprint("pet", __name__, url_prefix="/api")
 
@@ -96,7 +98,7 @@ def _missions(sid):
     claimed = {r["detail"] for r in rows if r["action"] == "claim"}
     gp = [(r["user_id"], int(r["detail"])) for r in rows if r["action"] == "game" and (r["detail"] or "").isdigit()]
     stars = sum(sc for _, sc in gp)
-    done = {"feed": bool(acts & {"feed", "cook"}), "play": bool(acts & {"play", "game", "seek", "ball", "pen"}), "care": bool(acts & {"pet", "bath"}),
+    done = {"feed": bool(acts & {"feed", "cook"}), "play": bool(acts & {"play", "game", "seek", *P.SPORTS}), "care": bool(acts & {"pet", "bath"}),
             "duo": len(who) >= 2, "stars": stars >= P.STARS_TARGET and len({u for u, _ in gp}) >= 2}
     return [{"id": k, "done": done[k], "claimed": k in claimed, "pts": v[0], "xp": v[1]} for k, v in P.DAILY.items()], len(who), stars
 
@@ -194,11 +196,59 @@ def _achievements(sid, lvl, earned):
         streak = max(streak, run_len); prev = dt
     wins = sum(1 for r in q("SELECT detail FROM pet_logs WHERE space_id=? AND action='duel_done'", (sid,)) if json.loads(r["detail"] or "{}").get("w"))
     weeks = one("SELECT COUNT(*) c FROM pet_logs WHERE space_id=? AND action='claim' AND detail LIKE 'week:%'", (sid,))["c"]
-    val = {"ball": cnt.get("ball", 0), "pen": cnt.get("pen", 0), "seek": cnt.get("seek", 0), "cook": cnt.get("cook", 0), "best_ball": best["ball"], "best_pen": best["pen"],
+    val = {"ball": cnt.get("ball", 0), "pen": cnt.get("pen", 0), "seek": cnt.get("seek", 0), "cook": cnt.get("cook", 0), **{"best_" + k: v for k, v in best.items()},
            "streak": streak, "duel_win": wins, "week": weeks, "level": lvl, "earned": earned}
     claimed = {r["detail"] for r in q("SELECT detail FROM pet_logs WHERE space_id=? AND action='claim' AND detail LIKE 'ach:%'", (sid,))}
     return [{"id": k, "prog": min(val[src], goal), "goal": goal, "done": val[src] >= goal, "claimed": f"ach:{k}" in claimed, "pts": pts, "xp": xp}
             for k, (src, goal, pts, xp) in P.ACHIEVEMENTS.items()]
+
+
+def _sick(st):
+    """مریضی از نیازها می‌آید و خودش با مراقبت خوب می‌شود (بی‌نیاز از ذخیره‌ی جدید)"""
+    return st["hygiene"] < 20 and (st["fullness"] < 25 or st["happiness"] < 25)
+
+
+def _path(sid, stage):
+    rows = q("SELECT detail FROM pet_logs WHERE space_id=? AND action='path' ORDER BY id DESC", (sid,))
+    cur = next((r["detail"].split(":")[1] for r in rows if r["detail"].startswith(stage + ":")), None)
+    last = rows[0]["detail"].split(":")[1] if rows else None
+    return {"current": cur, "aura": cur or last, "open": stage != "baby" and cur is None}
+
+
+def _decor(sid):
+    owned = {r["item"][6:] for r in q("SELECT DISTINCT item FROM pet_buys WHERE space_id=? AND item LIKE 'decor:%'", (sid,))}
+    placed = [{"id": r["item"], "x": r["x"], "y": r["y"]} for r in q("SELECT * FROM pet_decor WHERE space_id=?", (sid,)) if r["item"] in owned]
+    return {"items": [{"id": k, "cost": c} for k, c in P.DECOR.items()], "owned": sorted(owned & set(P.DECOR)), "placed": placed}
+
+
+def _memory(sid, names):
+    """چیزهایی که پت «یادش می‌ماند» — فقط از لاگ‌ها محاسبه می‌شود"""
+    foods = q("SELECT detail, COUNT(*) c FROM pet_logs WHERE space_id=? AND action='feed' GROUP BY detail ORDER BY c DESC LIMIT 1", (sid,))
+    hours = q("SELECT substr(created_at,12,2) h, COUNT(*) c FROM pet_logs WHERE space_id=? AND action IN (%s) GROUP BY h ORDER BY c DESC LIMIT 1" % ",".join("?" * len(P.CARE_ACTS)), (sid, *P.CARE_ACTS))
+    day = util.iso()[:10]
+    y = one("SELECT user_id, action FROM pet_logs WHERE space_id=? AND action IN (%s) AND created_at<? ORDER BY id DESC LIMIT 1" % ",".join("?" * len(P.CARE_ACTS)), (sid, *P.CARE_ACTS, day))
+    return {"fav_food": foods[0]["detail"] if foods else None,
+            "peak_hour": int(hours[0]["h"]) if hours else None,
+            "last": {"who": names.get(y["user_id"], ""), "act": y["action"]} if y else None}
+
+
+def _coupons(sid, me, names):
+    """کوپن‌های هدیه‌ی زوج از لاگ‌ها: خرید (دهنده) ← استفاده (گیرنده) ← انجام شد (دهنده)"""
+    buys = q("SELECT * FROM pet_logs WHERE space_id=? AND action='coupon_buy' ORDER BY id DESC LIMIT 20", (sid,))
+    state = {}
+    for r in q("SELECT action, detail FROM pet_logs WHERE space_id=? AND action IN ('coupon_use','coupon_done')", (sid,)):
+        state[r["detail"]] = "done" if r["action"] == "coupon_done" else state.get(r["detail"], "used")
+    out = []
+    for b in buys:
+        d = json.loads(b["detail"] or "{}")
+        out.append({"id": b["id"], "kind": d.get("k"), "text": d.get("t") or "", "from": names.get(b["user_id"], ""), "giver": b["user_id"] == me,
+                    "status": state.get(str(b["id"]), "new"), "at": b["created_at"]})
+    return out
+
+
+def _wall(sid):
+    """عکس‌های مشترک برای قاب‌های دیوار اتاق (علاقه‌مندی‌ها اول)"""
+    return [file_url(sid, r["thumb"] or r["file"]) for r in q("SELECT file, thumb FROM memories WHERE space_id=? AND kind='photo' ORDER BY favorite DESC, id DESC LIMIT 5", (sid,))]
 
 
 def _occasion(sid):
@@ -256,6 +306,13 @@ def _view():
         out["pet"]["board"] = _board(sid, me, names)
         out["pet"]["duel"] = _duel(sid, me, names)
         out["pet"]["ach"] = _achievements(sid, lvl, earned)
+        out["pet"]["sick"] = _sick(st)
+        out["pet"]["path"] = _path(sid, stage)
+        out["pet"]["decor"] = _decor(sid)
+        out["pet"]["memory"] = _memory(sid, names)
+        out["pet"]["coupons"] = _coupons(sid, me, names)
+        out["pet"]["coupon_items"] = [{"id": k, "cost": c} for k, c in P.COUPONS.items()]
+        out["pet"]["wall"] = _wall(sid)
     return out
 
 
@@ -446,7 +503,7 @@ def pet_sport():
         _log(sid, me, "duel_open", json.dumps({"g": game, "s": score}))
         p = sec.partner_of()
         if p:
-            notify(p, "n_pet_duel", who=g.user["display_name"], g="🏀" if game == "ball" else "⚽", score=score)
+            notify(p, "n_pet_duel", who=g.user["display_name"], g={"ball": "🏀", "pen": "⚽", "jump": "🏃", "memo": "🧠", "fish": "🎣"}[game], score=score)
         duel_res = {"started": True}
     elif mode == "reply":
         lo = one("SELECT * FROM pet_logs WHERE space_id=? AND action='duel_open' ORDER BY id DESC LIMIT 1", (sid,))
@@ -501,6 +558,96 @@ def pet_claim():
         run("UPDATE pets SET xp=xp+? WHERE space_id=?", (xp, sid))
     run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, me, "reward:" + kind, -pts, util.iso()))
     return jsonify({**_view(), "mission_pts": pts, "mission_xp": xp})
+
+
+@bp.post("/pet/path")
+@sec.in_space
+def pet_path():
+    """انتخاب مسیر رشد در هر مرحله (آورای پت): خورشید، ماه، برگ، ستاره"""
+    sid, me = g.user["space_id"], g.user["id"]
+    row = one("SELECT * FROM pets WHERE space_id=?", (sid,))
+    if not row:
+        return sec.err("no_pet", 404)
+    choice = body().get("choice")
+    stage = P.level_info(row["xp"])[1]
+    if choice not in P.PATHS or stage == "baby":
+        return sec.err("bad_pet", 400)
+    if not _path(sid, stage)["open"]:
+        return sec.err("pet_owned", 409)
+    _log(sid, me, "path", f"{stage}:{choice}")
+    return jsonify(_view())
+
+
+@bp.post("/pet/decor")
+@sec.in_space
+def pet_decor():
+    """خرید/چیدن/برداشتن دکور اتاق؛ x و y بین ۰ و ۱"""
+    sid, me = g.user["space_id"], g.user["id"]
+    if not one("SELECT 1 FROM pets WHERE space_id=?", (sid,)):
+        return sec.err("no_pet", 404)
+    d = body(); item = d.get("id")
+    if item not in P.DECOR:
+        return sec.err("bad_pet", 400)
+    owned = item in _decor(sid)["owned"]
+    act = d.get("action")
+    if act == "buy":
+        if owned:
+            return sec.err("pet_owned", 409)
+        if _balance(sid)[0] < P.DECOR[item]:
+            return sec.err("pet_no_points", 402)
+        run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, me, "decor:" + item, P.DECOR[item], util.iso()))
+        run("INSERT OR REPLACE INTO pet_decor(space_id,item,x,y) VALUES(?,?,?,?)", (sid, item, 0.5, 0.78))
+    elif not owned:
+        return sec.err("bad_pet", 400)
+    elif act == "remove":
+        run("DELETE FROM pet_decor WHERE space_id=? AND item=?", (sid, item))
+    elif act == "place":
+        try:
+            x, y = max(0.05, min(0.95, float(d.get("x")))), max(0.3, min(0.95, float(d.get("y"))))
+        except (TypeError, ValueError):
+            return sec.err("bad_pet", 400)
+        run("INSERT OR REPLACE INTO pet_decor(space_id,item,x,y) VALUES(?,?,?,?)", (sid, item, x, y))
+    else:
+        return sec.err("bad_pet", 400)
+    return jsonify(_view())
+
+
+@bp.post("/pet/coupon")
+@sec.in_space
+def pet_coupon():
+    """هدیه‌دادن کوپن به شریک (با امتیاز)، استفاده‌ی گیرنده، و «انجام شد» از طرف دهنده"""
+    sid, me = g.user["space_id"], g.user["id"]
+    if not one("SELECT 1 FROM pets WHERE space_id=?", (sid,)):
+        return sec.err("no_pet", 404)
+    d = body(); act = d.get("action")
+    partner = sec.partner_of()
+    names = {u["id"]: u["display_name"] for u in services.members(get_db(), sid)}
+    if act == "gift":
+        kind, text = d.get("kind"), str(d.get("text") or "").strip()[:60]
+        if kind not in P.COUPONS or not partner or (kind == "custom" and not text):
+            return sec.err("bad_pet", 400)
+        if _balance(sid)[0] < P.COUPONS[kind]:
+            return sec.err("pet_no_points", 402)
+        run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, me, "coupon:" + kind, P.COUPONS[kind], util.iso()))
+        _log(sid, me, "coupon_buy", json.dumps({"k": kind, "t": text}, ensure_ascii=False))
+        notify(partner, "n_coupon", who=g.user["display_name"], what=text or tr(partner["lang"], "coupon_" + kind))
+    elif act in ("use", "done"):
+        c = next((x for x in _coupons(sid, me, names) if x["id"] == d.get("id")), None)
+        if not c:
+            return sec.err("bad_pet", 400)
+        if act == "use":
+            if c["giver"] or c["status"] != "new":
+                return sec.err("pet_coupon_state", 409)
+            _log(sid, me, "coupon_use", str(c["id"]))
+            if partner:
+                notify(partner, "n_coupon_use", who=g.user["display_name"], what=c["text"] or tr(partner["lang"], "coupon_" + c["kind"]))
+        else:
+            if not c["giver"] or c["status"] != "used":
+                return sec.err("pet_coupon_state", 409)
+            _log(sid, me, "coupon_done", str(c["id"]))
+    else:
+        return sec.err("bad_pet", 400)
+    return jsonify(_view())
 
 
 @bp.post("/pet/game")
