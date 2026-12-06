@@ -26,9 +26,10 @@ function blendSpec(stage, lvl) {
   return o;
 }
 
+// لکه‌ها نسبت به بدن‌اند (ux/uy بین ۱- و ۱ روی بیضی بدن) تا هیچ‌وقت روی چشم یا بیرون از بدن نیفتند
 const DIRT_SPOTS = [
-  { x: -16, y: -30, r: 7 }, { x: 15, y: -22, r: 7.5 }, { x: -4, y: -15, r: 6 },
-  { x: -20, y: -70, r: 5.5 }, { x: 18, y: -62, r: 5.5 }, { x: 3, y: -42, r: 7 },
+  { ux: -0.42, uy: 0.1, r: 7 }, { ux: 0.5, uy: 0.32, r: 7.5 }, { ux: -0.05, uy: 0.62, r: 6 },
+  { ux: -0.58, uy: 0.52, r: 5.5 }, { ux: 0.56, uy: -0.05, r: 5.5 }, { ux: 0.08, uy: 0.28, r: 7 },
 ];
 
 function mixHex(hex, targetHex, t) {
@@ -485,6 +486,58 @@ export function createPetStage(container, initial, onInteract) {
   const FISH = [["🐟", 1, 55], ["🐠", 2, 25], ["🐡", 3, 12], ["🦈", 6, 3], ["👢", 0, 5]];
   const fishPick = () => { let r = Math.random() * 100; for (const f of FISH) { if ((r -= f[2]) < 0) return f; } return FISH[0]; };
 
+  // ── ماهیگیری: چوب خم‌شونده با دسته، حلقه‌ها و چرخ؛ نخ، شناور و قلاب؛ انداختن، انتظار، نیش و بالا کشیدن ──
+  const dirtX = (sp) => petGeo.cx + sp.ux * petGeo.bodyRx * 0.62, dirtY = (sp) => petGeo.bodyY + sp.uy * petGeo.bodyRy * 0.62;
+  function drawFishing(m, now) {
+    const g = petGeo, tx = W * 0.76, ty = H * 0.64 + 8;
+    const base = { x: g.cx + g.bodyRx * 0.4, y: g.bodyY + g.bodyRy * 0.05 };
+    const ck = m.castT0 ? Math.min(1, (now - m.castT0) / 800) : 1;
+    let ang = -1.0, bend = 5 + Math.sin(now / 600) * 1.2;
+    if (m.phase === "wait" && ck < 1) { ang = ck < 0.3 ? -1.0 - 0.7 * (ck / 0.3) : ck < 0.55 ? -1.7 + 1.55 * ((ck - 0.3) / 0.25) : -0.15 - 0.85 * ((ck - 0.55) / 0.45); bend = ck > 0.3 && ck < 0.6 ? -13 : 8; }
+    else if (m.phase === "bite") bend = 17 + Math.sin(now / 45) * 5;
+    else if (m.phase === "result" && m.catchE) bend = 14;
+    const L = Math.min(W * 0.32, 150), nx = -Math.sin(ang), ny = Math.cos(ang);
+    const tip = { x: base.x + Math.cos(ang) * L + nx * bend * 0.8, y: base.y + Math.sin(ang) * L + ny * bend * 0.8 };
+    const ctl = { x: (base.x + tip.x) / 2 + nx * bend, y: (base.y + tip.y) / 2 + ny * bend };
+    const q = (u) => ({ x: (1 - u) * (1 - u) * base.x + 2 * (1 - u) * u * ctl.x + u * u * tip.x, y: (1 - u) * (1 - u) * base.y + 2 * (1 - u) * u * ctl.y + u * u * tip.y });
+    // موقعیت شناور
+    let bob = null, hang = false;
+    if (m.phase === "wait" && ck < 1) {
+      if (ck < 0.5) { hang = true; bob = { x: tip.x, y: tip.y + 30 }; }
+      else { const k = (ck - 0.5) / 0.5; bob = { x: tip.x + (tx - tip.x) * k, y: tip.y + (ty - tip.y) * k - Math.sin(k * Math.PI) * 80 }; }
+    } else if (m.phase === "wait" || m.phase === "bite") {
+      if (!m.landed) { m.landed = true; spawn("💦", tx, ty - 6, 3, 18); onInteract?.("idle:sniff"); }
+      const dip = m.phase === "bite" ? 9 + Math.sin(now / 50) * 4 : Math.sin(now / 420) * 2;
+      bob = { x: tx, y: ty + dip };
+    } else { hang = true; bob = { x: tip.x + Math.sin(now / 300) * 3, y: tip.y + 34 }; }
+    // چوب
+    c.save(); c.lineCap = "round";
+    for (let i = 0; i < 14; i++) {
+      const a = q(i / 14), b = q((i + 1) / 14), u = i / 14;
+      c.strokeStyle = u < 0.2 ? "#e9cba0" : u < 0.5 ? "#8a5a2c" : "#b57f45"; c.lineWidth = u < 0.2 ? 8 : 5.2 - 3.4 * u;
+      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+    }
+    const r0 = q(0.22); c.fillStyle = "#c7ccd4"; c.strokeStyle = "#6b7280"; c.lineWidth = 1.4; c.beginPath(); c.arc(r0.x + nx * 7, r0.y + ny * 7, 5, 0, 6.283); c.fill(); c.stroke();      // چرخ
+    c.strokeStyle = "#6b7280"; c.lineWidth = 1.2; for (const u of [0.45, 0.68, 0.88]) { const a = q(u); c.beginPath(); c.arc(a.x + nx * 2.6, a.y + ny * 2.6, 2, 0, 6.283); c.stroke(); }  // حلقه‌های نخ
+    c.fillStyle = "#6b7280"; c.beginPath(); c.arc(tip.x, tip.y, 2.4, 0, 6.283); c.fill();
+    // نخ
+    c.strokeStyle = "rgba(255,255,255,.85)"; c.lineWidth = 1.2; c.beginPath(); c.moveTo(tip.x, tip.y);
+    const sag = hang ? 4 : m.phase === "bite" ? 6 : 22;
+    c.quadraticCurveTo((tip.x + bob.x) / 2, Math.max(tip.y, bob.y) + (hang ? 0 : sag) - (hang ? 0 : Math.abs(tip.y - bob.y) * 0.1), bob.x, bob.y - 6); c.stroke();
+    // شناور: نیمه‌ی بالا قرمز، پایین سفید؛ هنگام نیش می‌رود زیر آب
+    const sunk = m.phase === "bite" ? 0.35 : 0;
+    c.save(); c.translate(bob.x, bob.y);
+    if (sunk) { c.beginPath(); c.rect(-12, -14, 24, 14 + (1 - sunk) * 4); c.clip(); }
+    c.fillStyle = "#fff"; c.beginPath(); c.ellipse(0, 0, 5.5, 7, 0, 0, 6.283); c.fill();
+    c.fillStyle = "#e53935"; c.beginPath(); c.ellipse(0, 0, 5.5, 7, 0, Math.PI, 2 * Math.PI); c.fill();
+    c.strokeStyle = "#e53935"; c.lineWidth = 1.6; c.beginPath(); c.moveTo(0, -7); c.lineTo(0, -12); c.stroke();
+    c.restore();
+    if (hang) { c.strokeStyle = "#cfd4dc"; c.lineWidth = 1.6; c.beginPath(); c.moveTo(bob.x, bob.y + 7); c.lineTo(bob.x, bob.y + 15); c.arc(bob.x - 3.5, bob.y + 15, 3.5, 0, Math.PI); c.stroke(); }   // قلاب
+    else { c.strokeStyle = "rgba(255,255,255,.5)"; c.lineWidth = 1.4; for (let i = 0; i < 2; i++) { const k = ((now / 900) + i * 0.5) % 1; c.globalAlpha = 0.6 * (1 - k); c.beginPath(); c.ellipse(bob.x, ty + 4, 8 + k * 22, 2.6 + k * 7, 0, 0, 6.283); c.stroke(); } c.globalAlpha = 1; }
+    if (m.phase === "result" && m.catchE && now - m.resAt < 1200) { c.font = "26px sans-serif"; c.textAlign = "center"; c.fillText(m.catchE, bob.x, bob.y + 26 + Math.sin(now / 90) * 3); }
+    c.restore();
+  }
+
   // ── مینی‌بازی‌ها: قایم‌باشک و آشپزی ──
   const SEEK = [[0.14, 0.7, "🪴"], [0.38, 0.8, "📦"], [0.62, 0.74, "🧺"], [0.86, 0.7, "🛏️"]];
   const FOODS = ["🥕", "🍅", "🥩", "🧀", "🍄", "🥦", "🐟", "🍎"];
@@ -507,9 +560,9 @@ export function createPetStage(container, initial, onInteract) {
     }
     if (m.kind === "jump") { if (!m.over && m.h <= 2) { m.vh = 430; onInteract?.("idle:hop"); } return; }
     if (m.kind === "fish") {
-      if (m.phase === "idle") { m.phase = "wait"; m.t0 = now; m.biteAt = now + 1300 + Math.random() * 2400; m.msg = null; spawn("💦", W * 0.78, H * 0.78, 3, 20); }
-      else if (m.phase === "wait") { m.phase = "result"; m.resAt = now; m.msg = "زود بود! 😅"; m.cast++; onInteract?.("idle:sigh"); }
-      else if (m.phase === "bite") { const f = fishPick(); m.score += f[1]; m.phase = "result"; m.resAt = now; m.cast++; m.catch = f[0]; m.msg = f[1] ? `${f[0]} +${f[1]}` : "بوت کهنه! 👢"; spawn(f[1] ? "⭐" : "💧", W * 0.78, H * 0.7, 3, 24); if (f[1]) { trigger("play"); onInteract?.("idle:hop"); } }
+      if (m.phase === "idle") { m.phase = "wait"; m.t0 = now; m.castT0 = now; m.landed = false; m.catchE = null; m.biteAt = now + 800 + 1300 + Math.random() * 2400; m.msg = null; onInteract?.("tap"); }
+      else if (m.phase === "wait") { if (now - m.castT0 < 800) return; m.phase = "result"; m.resAt = now; m.msg = "زود بود! 😅"; m.cast++; onInteract?.("idle:sigh"); }
+      else if (m.phase === "bite") { const f = fishPick(); m.score += f[1]; m.phase = "result"; m.resAt = now; m.cast++; m.catch = f[0]; m.catchE = f[1] ? [...f[0]][0] : "👢"; m.msg = f[1] ? `${f[0]} +${f[1]}` : "بوت کهنه! 👢"; spawn(f[1] ? "⭐" : "💧", W * 0.76, H * 0.64, 3, 24); if (f[1]) { trigger("play"); onInteract?.("idle:hop"); } }
       return;
     }
     if (m.kind === "memo") {
@@ -1094,13 +1147,29 @@ export function createPetStage(container, initial, onInteract) {
     c.fillStyle = dk; c.beginPath(); c.ellipse(x, y - paw * 1.0 + h * 1.15, paw * 0.88, 2.6, 0, 0, 6.283); c.fill();
   }
 
+  // شنل: پشت بدن تا زمین می‌ریزد؛ یقه و بندهای جلو روی شانه و کنار بدن می‌نشینند
+  function drawCape(back, spc) {
+    const rx = spc.bodyRx, ry = spc.bodyRy, nk = spc.headY + spc.headR * 0.98, by = -ry + 2;
+    if (back) {
+      const g = c.createLinearGradient(0, nk, 0, 0); g.addColorStop(0, "#d8485a"); g.addColorStop(1, "#9c2437");
+      c.fillStyle = g; c.beginPath(); c.moveTo(-rx * 0.5, nk); c.lineTo(rx * 0.5, nk); c.quadraticCurveTo(rx * 1.0, by, rx * 1.3, -3);
+      for (let k = 0; k < 5; k++) c.quadraticCurveTo(rx * (1.3 - (k + 0.5) * 0.52), 5, rx * (1.3 - (k + 1) * 0.52), -3);
+      c.quadraticCurveTo(-rx * 1.0, by, -rx * 0.5, nk); c.closePath(); c.fill();
+      c.strokeStyle = "rgba(0,0,0,.18)"; c.lineWidth = 1.5; for (const u of [-0.5, 0, 0.5]) { c.beginPath(); c.moveTo(u * rx * 0.5, nk + 4); c.lineTo(u * rx * 1.15, -6); c.stroke(); }
+    } else {
+      c.strokeStyle = "#c9384a"; c.lineCap = "round"; c.lineWidth = 8;
+      for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(sx * rx * 0.42, nk + 2); c.quadraticCurveTo(sx * rx * 0.95, by - ry * 0.2, sx * rx * 0.98, by + ry * 0.35); c.stroke(); }
+    }
+  }
+  function drawCapeCollar(spc) {
+    const rx = spc.bodyRx, nk = spc.headY + spc.headR * 0.98;
+    c.fillStyle = "#c9384a"; c.beginPath(); c.ellipse(0, nk + 1, rx * 0.5, 7, 0, 0, 6.283); c.fill();
+    c.fillStyle = "#a82a3b"; c.beginPath(); c.ellipse(0, nk + 3, rx * 0.42, 4.5, 0, 0, Math.PI); c.fill();
+    c.fillStyle = "#ffd23f"; c.beginPath(); c.arc(0, nk + 7, 4.4, 0, 6.283); c.fill(); c.fillStyle = "#fff6b0"; c.beginPath(); c.arc(-1.2, nk + 5.8, 1.5, 0, 6.283); c.fill();
+  }
+
   function drawAccessories(slot, worn, headR) {
     if (slot === "neck") {
-      if (worn.includes("cape")) {
-        c.fillStyle = "#c9384a";
-        c.beginPath(); c.moveTo(-24, 26); c.quadraticCurveTo(0, 34, 24, 26); c.lineTo(64, 62); c.quadraticCurveTo(0, 80, -64, 62); c.closePath(); c.fill();
-        c.fillStyle = "#a82a3b"; c.beginPath(); c.moveTo(-24, 26); c.quadraticCurveTo(0, 34, 24, 26); c.lineTo(40, 66); c.lineTo(-40, 66); c.closePath(); c.fill();
-      }
       if (worn.includes("bowtie")) {
         c.fillStyle = "#2c3550";
         c.beginPath(); c.moveTo(-3, 28); c.quadraticCurveTo(-10, 17, -21, 18); c.quadraticCurveTo(-17, 28, -21, 38); c.quadraticCurveTo(-10, 39, -3, 28); c.closePath(); c.fill();
@@ -1150,7 +1219,7 @@ export function createPetStage(container, initial, onInteract) {
         c.fillStyle = "#f97b22"; c.fillRect(-20, -headR - 6, 40, 5);
       }
       if (worn.includes("bow")) {                // پاپیون ساتن: دو حلقه + گره + دو دم؛ کنار سر، زیرِ گوش
-        c.save(); c.translate(headR * 0.86, -headR * 0.2); c.rotate(0.4);
+        c.save(); c.translate(headR * 0.84, -headR * 0.46); c.rotate(0.4);
         const loop = (sx) => { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(sx * 7, -13, sx * 22, -12, sx * 21, 0); c.bezierCurveTo(sx * 22, 12, sx * 7, 13, 0, 0); c.closePath(); };
         c.fillStyle = "#ff5f98"; c.beginPath(); c.moveTo(-1, 2); c.lineTo(-11, 18); c.lineTo(-4, 15); c.lineTo(0, 20); c.lineTo(3, 3); c.fill();
         c.beginPath(); c.moveTo(1, 2); c.lineTo(11, 17); c.lineTo(4, 14); c.lineTo(1, 19); c.lineTo(-2, 3); c.fill();
@@ -1161,7 +1230,7 @@ export function createPetStage(container, initial, onInteract) {
         c.fillStyle = "rgba(255,255,255,.35)"; c.beginPath(); c.ellipse(-1, -1.5, 1.8, 2.2, 0, 0, 6.283); c.fill(); c.restore();
       }
       if (worn.includes("flower")) {
-        c.save(); c.translate(-headR * 0.86, -headR * 0.2); c.scale(0.85, 0.85); c.fillStyle = "#ffb7d5";
+        c.save(); c.translate(-headR * 0.84, -headR * 0.46); c.scale(0.85, 0.85); c.fillStyle = "#ffb7d5";
         for (let i = 0; i < 5; i++) { const a = (i * 6.283) / 5; c.beginPath(); c.arc(Math.cos(a) * 7, Math.sin(a) * 7, 5.5, 0, 6.283); c.fill(); }
         c.fillStyle = "#ffd76a"; c.beginPath(); c.arc(0, 0, 4.5, 0, 6.283); c.fill(); c.restore();
       }
@@ -1364,7 +1433,7 @@ export function createPetStage(container, initial, onInteract) {
 
     const neckY = spc.headY + spc.headR * 1.02;       // محل گردن (شال/شنل/پاپیون روی گردن می‌نشینند)
     const atNeck = (id, base) => { c.save(); c.translate(0, neckY - base); drawAccessories("neck", [id], spc.headR); c.restore(); };
-    if (worn.includes("cape")) atNeck("cape", 26);
+    if (worn.includes("cape")) drawCape(true, spc);
 
     const by = -spc.bodyRy + 2 - breathe * 1.6;
     sphere(0, by, spc.bodyRx + breathe * 1.1, spc.bodyRy - breathe * 0.7, pal.hi, pal.body, pal.sh);
@@ -1372,8 +1441,18 @@ export function createPetStage(container, initial, onInteract) {
     if (st.kind === "dog" && (stage === "grown" || stage === "legend")) {
       sphere(0, by - 10, 14, 10, "#ffffff", pal.belly, pal.hi);
     }
+    if (!bath) {
+      const dp = getDirtProfile(st.hygiene);
+      if (dp.count > 0) {
+        c.save(); c.beginPath(); c.ellipse(0, by, spc.bodyRx - 2, spc.bodyRy - 2, 0, 0, 6.283); c.clip();
+        c.fillStyle = `rgba(92, 62, 36, ${dp.alpha})`;
+        for (let i = 0; i < dp.count; i++) { const sp = DIRT_SPOTS[i]; c.beginPath(); c.ellipse(sp.ux * spc.bodyRx * 0.7, by + sp.uy * spc.bodyRy * 0.7, sp.r, sp.r * 0.72, i, 0, 6.283); c.fill(); }
+        c.restore();
+      }
+    }
     const outfit = worn.find((w) => CLOTH[w]);
     if (outfit) drawClothes(outfit, by, spc.bodyRx, spc.bodyRy);
+    if (worn.includes("cape")) drawCape(false, spc);
 
     if (st.kind === "bird") {
       const flap = (activeAnim === "play" || activeAnim === "poke" || ball) ? Math.sin(t * 22) * 0.5 : Math.sin(t * 3) * 0.1;
@@ -1531,22 +1610,17 @@ export function createPetStage(container, initial, onInteract) {
       for (let i = 0; i < 2; i++) { c.beginPath(); c.arc(Math.cos(t * 5 + i * 3) * 36, -headR - 8 + Math.sin(t * 7 + i * 2) * 7, 1.7, 0, 6.283); c.fill(); }
     }
     if (!bath) {
-      if (stage === "baby" && !outfit && !worn.includes("scarf") && !worn.includes("bowtie")) { c.save(); c.translate(0, headR * 0.98); c.fillStyle = "#fff"; c.beginPath(); c.moveTo(-17, -4); c.quadraticCurveTo(0, 6, 17, -4); c.quadraticCurveTo(15, 20, 0, 22); c.quadraticCurveTo(-15, 20, -17, -4); c.fill(); c.fillStyle = "#ff8fa8"; c.font = "10px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("♥", 0, 11); c.restore(); }   // پیش‌بند نوزادی
-      for (const id of ["scarf", "bowtie"]) if (worn.includes(id)) { c.save(); c.translate(0, headR * 0.98 - (id === "scarf" ? 29 : 28)); drawAccessories("neck", [id], headR); c.restore(); }
       drawAccessories("face", worn, headR); drawAccessories("head", worn, headR);
     }
     c.restore();
-
-    if (!bath) {
-      const dp = getDirtProfile(st.hygiene);
-      if (dp.count > 0) {
-        c.fillStyle = `rgba(92, 62, 36, ${dp.alpha})`;
-        for (let i = 0; i < dp.count; i++) {
-          const sp = DIRT_SPOTS[i];
-          c.beginPath(); c.ellipse(sp.x, sp.y, sp.r, sp.r * 0.72, i, 0, 6.283); c.fill();
-        }
-      }
+    if (!bath) {                                   // آیتم‌های گردن به بدن وصل‌اند (با تکان سر جابه‌جا نمی‌شوند) و روی چانه/یقه می‌نشینند
+      const nk = spc.headY + spc.headR * 0.98;
+      if (stage === "baby" && !outfit && !worn.includes("scarf") && !worn.includes("bowtie")) { c.save(); c.translate(0, nk); c.fillStyle = "#fff"; c.beginPath(); c.moveTo(-17, -4); c.quadraticCurveTo(0, 6, 17, -4); c.quadraticCurveTo(15, 20, 0, 22); c.quadraticCurveTo(-15, 20, -17, -4); c.fill(); c.fillStyle = "#ff8fa8"; c.font = "10px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("♥", 0, 11); c.restore(); }
+      if (worn.includes("cape")) drawCapeCollar(spc);
+      for (const id of ["scarf", "bowtie"]) if (worn.includes(id)) { c.save(); c.translate(0, nk - (id === "scarf" ? 29 : 28) - 2); drawAccessories("neck", [id], spc.headR); c.restore(); }
     }
+
+
     c.restore();
 
     if (activeAnim === "eat") {
@@ -1568,7 +1642,7 @@ export function createPetStage(container, initial, onInteract) {
       for (const sp of bath.dirt) {
         if (sp.hp <= 0.05) continue;
         c.fillStyle = `rgba(92, 62, 36, ${(sp.hp * 0.72).toFixed(2)})`;
-        c.beginPath(); c.ellipse(W / 2 + sp.ox, H * 0.56 + sp.oy, sp.r, sp.r * 0.72, 0.4, 0, 6.283); c.fill();
+        c.beginPath(); c.ellipse(dirtX(sp), dirtY(sp), sp.r, sp.r * 0.72, 0.4, 0, 6.283); c.fill();
       }
       for (const sd of bath.suds) {
         const rr = Math.max(2, sd.r * sd.hp);
@@ -1594,7 +1668,7 @@ export function createPetStage(container, initial, onInteract) {
           }
         }
         for (const sp of bath.dirt) {
-          const sx = W / 2 + sp.ox, sy = H * 0.56 + sp.oy;
+          const sx = dirtX(sp), sy = dirtY(sp);
           if (sp.hp > 0 && Math.abs(sx - (nozzle.x - 10)) < 34 && sy > nozzle.y - 10 && sy < nozzle.y + 150) {
             sp.hp = Math.max(0, sp.hp - dt * 0.45);
           }
@@ -1760,11 +1834,9 @@ export function createPetStage(container, initial, onInteract) {
         if (m.over && now - m.overAt > 1200) { const cb = m.onDone, r = { score: memoScore(m) }; mini = null; cb?.(r); }
         else bar(`🧠 حافظه · جفت ${m.pairs}/6 · حرکت ${m.moves}/${MEMO_MAX}`);
       } else if (m.kind === "fish") {
-        const wy = H * 0.64, px0 = W * 0.52;
-                const bx = W * 0.78, dip = m.phase === "bite" ? 10 + Math.sin(now / 50) * 3 : m.phase === "wait" ? Math.sin(now / 400) * 2 : 0;
-        c.strokeStyle = "rgba(255,255,255,.7)"; c.lineWidth = 1.2; c.beginPath(); c.moveTo(W * 0.44, H * 0.5); c.quadraticCurveTo(W * 0.62, H * 0.42, bx, wy + 10 + dip); c.stroke();
-        c.font = "20px sans-serif"; c.fillText("🎣", W * 0.44, H * 0.47); c.fillText("🔴", bx, wy + 10 + dip);
-        if (m.phase === "wait" && now > m.biteAt) { m.phase = "bite"; m.t0 = now; spawn("❗", bx, wy - 14, 1, 10); onInteract?.("tap"); }
+        drawFishing(m, now);
+        const bx = W * 0.76, wy = H * 0.64;
+        if (m.phase === "wait" && now > m.biteAt) { m.phase = "bite"; m.t0 = now; spawn("❗", bx, wy - 26, 1, 10); onInteract?.("tap"); }
         if (m.phase === "bite" && now - m.t0 > 950) { m.phase = "result"; m.resAt = now; m.cast++; m.msg = "فرار کرد! 💨"; }
         if (m.phase === "result" && now - m.resAt > 1300) { if (m.cast >= m.casts) { const cb = m.onDone, r = { score: m.score }; mini = null; cb?.(r); } else { m.phase = "idle"; m.msg = null; } }
         if (mini) {
@@ -1927,7 +1999,7 @@ export function createPetStage(container, initial, onInteract) {
       bath = {
         tool: "soap", draggingTool: null, spraying: false, soaped: 0, suds: [],
         dirt: DIRT_SPOTS.slice(0, dp.count).map((sp) => ({
-          ox: sp.x * sc0, oy: (sp.y + 42) * sc0, r: sp.r * sc0, hp: dp.alpha / 0.76,
+          ux: sp.ux, uy: sp.uy, r: sp.r * sc0, hp: dp.alpha / 0.76,
         })),
         drops: [], ptr: null, onDone,
       };
