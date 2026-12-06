@@ -25,7 +25,7 @@ def _round_view(r, viewer_id):
     guesses = json.loads(r["guesses"]) if r["guesses"] else None
     out = {"id": r["id"], "status": r["status"], "subject_id": r["subject_id"], "guesser_id": r["guesser_id"], "mine_role": "subject" if subject else "guesser",
            "created_at": r["created_at"], "score": r["score"], "total": len(qs),
-           "questions": [{"t": x["t"], "o": x["o"], "src": x.get("src", "pool")} for x in qs]}
+           "questions": [{"t": x["t"], "o": x["o"], "src": x.get("src", "pool"), "c": x.get("c")} for x in qs]}
     if (subject or done) and answers is not None:
         out["answers"] = answers
     if (not subject or done) and guesses is not None:
@@ -48,17 +48,54 @@ def know_state():
     done = [r for r in rounds if r["status"] == "done"]
     avg = round(sum(r["score"] for r in done) / len(done) / ROUND_LEN * 100) if done else None
     return jsonify({"me": me, "partner": _partner_id(), "rounds": [_round_view(r, me) for r in rounds], "open": open_r["id"] if open_r else None,
-                    "custom": [_custom_row(c) for c in custom], "pool_size": len(know.POOL), "round_len": ROUND_LEN, "avg": avg})
+                    "custom": [_custom_row(c) for c in custom], "pool_size": len(know.POOL), "round_len": ROUND_LEN, "avg": avg,
+                    "asked": len({x["t"]["fa"] for r in rounds for x in json.loads(r["questions"]) if x.get("src", "pool") == "pool"}), "cats": _cats(done)})
+
+
+def _cats(done):
+    """درصد درست‌حدس‌زدن به تفکیک دسته (فقط دورهای تمام‌شده‌ای که دسته دارند)"""
+    tot, hit = {}, {}
+    for r in done:
+        a, gs = json.loads(r["answers"]), json.loads(r["guesses"])
+        for x, u, v in zip(json.loads(r["questions"]), a, gs):
+            c = x.get("c")
+            if c:
+                tot[c] = tot.get(c, 0) + 1; hit[c] = hit.get(c, 0) + (u == v)
+    return {c: {"n": tot[c], "pct": round(hit[c] / tot[c] * 100)} for c in tot}
 
 
 def _build_questions(sid):
     customs = q("SELECT * FROM know_custom WHERE space_id=?", (sid,))
     pick_c = random.sample(list(customs), min(len(customs), MAX_CUSTOM_IN_ROUND))
     qs = [{"t": {"fa": c["text"], "en": c["text"]}, "o": {"fa": json.loads(c["options"]), "en": json.loads(c["options"])}, "src": "custom"} for c in pick_c]
-    for fa, ofa, en, oen in random.sample(know.POOL, ROUND_LEN - len(qs)):
-        qs.append({"t": {"fa": fa, "en": en}, "o": {"fa": ofa, "en": oen}, "src": "pool"})
+    for i in _pick_pool(sid, ROUND_LEN - len(qs)):
+        fa, ofa, en, oen = know.POOL[i]
+        qs.append({"t": {"fa": fa, "en": en}, "o": {"fa": ofa, "en": oen}, "src": "pool", "c": know.POOL_CAT[i]})
     random.shuffle(qs)
     return qs
+
+
+def _pick_pool(sid, n):
+    """سؤال‌هایی که تا حالا کمتر (یا هرگز) پرسیده شده‌اند اول می‌آیند؛ تکرار فقط وقتی همه‌ی بانک مصرف شده باشد. در هر دور از یک دسته حداکثر ۲ سؤال."""
+    last = {}
+    for k, r in enumerate(q("SELECT questions FROM know_rounds WHERE space_id=? ORDER BY id", (sid,))):
+        for x in json.loads(r["questions"]):
+            if x.get("src", "pool") == "pool":
+                last[x["t"]["fa"]] = k
+    order = sorted(range(len(know.POOL)), key=lambda i: (last.get(know.POOL[i][0], -1), random.random()))
+    chosen, per = [], {}
+    for i in order:
+        if len(chosen) == n:
+            break
+        c = know.POOL_CAT[i]
+        if per.get(c, 0) < 2:
+            chosen.append(i); per[c] = per.get(c, 0) + 1
+    for i in order:
+        if len(chosen) == n:
+            break
+        if i not in chosen:
+            chosen.append(i)
+    return chosen
 
 
 @bp.post("/know/rounds")

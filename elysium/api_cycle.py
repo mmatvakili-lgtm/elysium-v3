@@ -243,7 +243,30 @@ def log_put(day):
     else:
         run("REPLACE INTO cycle_logs(user_id,day,flow,mood,energy,pain,symptoms,note,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
             (uid, when.isoformat(), flow, mood, energy, pain, ",".join(syms), note or None, util.iso()))
+        _tell_partner(uid, when, mood, pain, syms)
     return ok(**_summary())
+
+
+def _tell_partner(uid, when, mood, pain, syms):
+    """«حال امروزم» را (فقط اگر خودش سطح اشتراک ۲ و یادآور همراه را روشن کرده و همراه هم اعلان خواسته) با راهنمای مراقبت برای همراه می‌فرستد؛ روزی یک‌بار"""
+    from .texts import tr
+    if when != _today() or not (syms or (mood and mood <= 2) or (pain and pain >= 4)):
+        return
+    st = cycle.load_settings(get_db(), uid)
+    if st["share_level"] < 2 or not st["remind_partner"]:
+        return
+    partner = sec.partner_of()
+    if not partner or not cycle.load_settings(get_db(), partner["id"])["watch_partner"]:
+        return
+    from . import jobs
+    from .notify import notify
+    if not jobs._once(get_db(), uid, "p_status", when.isoformat()):
+        return
+    lang = partner["lang"]
+    shown = [tr(lang, "cyl_sym_" + k) for k in syms[:4]]
+    tip = tr(lang, "cyl_tip_" + syms[0]) if syms else tr(lang, "cyl_tip_mood_low" if mood and mood <= 2 else "cyl_tip_pain_high")
+    notify(partner, "n_cycle_status_partner", name=g.user["display_name"],
+           mood=tr(lang, "cyl_mood_%d" % mood) if mood else "", syms=((" · " if mood else "") + ("، " if lang == "fa" else ", ").join(shown)) if shown else "", tip=tip)
 
 
 @bp.delete("/cycle/log/<day>")

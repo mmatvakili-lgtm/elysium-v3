@@ -22,7 +22,7 @@ STALE_DAYS = 90                   # اگر از آخرین پریودِ ثبت�
 
 PHASES = ("menstrual", "follicular", "ovulation", "luteal")
 SYMPTOMS = ("cramps", "headache", "backache", "bloating", "tender", "acne", "nausea", "fatigue",
-            "cravings", "insomnia", "anxious", "irritable", "sad", "sensitive", "spotting")
+            "cravings", "insomnia", "anxious", "irritable", "sad", "sensitive", "spotting", "sleepy", "dizzy")
 PARTNER_STATES = ("period", "bright", "calm", "pms")
 SHARE_LEVELS = (0, 1, 2)          # ۰ خصوصی، ۱ فقط حال‌وهوای کلی، ۲ با حال امروز (بدون یادداشت)
 

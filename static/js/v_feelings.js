@@ -119,7 +119,7 @@ async function renderFeel(el, arg) {
   // --- کارت هر شیشه‌ی احساسی
   function makeFrame(p) {
     const f = { key: p.key, color: p.color, name: p.name, emoji: p.emoji, effect: p.effect, intensity: 3, pct: 0 };
-    const pctEl = h("span", { class: "fl-pct" }, pctText(0));
+    const pctEl = h("span", { class: "fl-pct" }, pctText(0)), lvEl = h("span", { class: "fl-jar-lv" }, "");
     const jar = createJarSvg(p.color, p.emoji, 0, true);
     const stage = h("div", {
       class: "fl-jar-stage", role: "slider", tabindex: "0",
@@ -138,7 +138,7 @@ async function renderFeel(el, arg) {
       f.pct = Math.max(0, Math.min(100, Math.round(val)));
       f.intensity = Math.max(1, Math.min(5, Math.ceil(f.pct / 20)));
       jar.setLevel(f.pct);
-      pctEl.textContent = pctText(f.pct);
+      pctEl.textContent = pctText(f.pct); lvEl.textContent = f.pct ? t("fl_lv_" + f.intensity) : "";
       slider.value = f.pct;
       stage.setAttribute("aria-valuenow", String(f.pct));
       f.node.classList.toggle("filled", f.pct > 0);
@@ -163,7 +163,7 @@ async function renderFeel(el, arg) {
     f.clear = () => { setPct(0, false); jar.setPouring(false); };
     f.node = h("div", { class: "fl-jar-card", style: { "--fc": p.color, "--p": "0" } },
       h("div", { class: "fl-jar-top" }, h("b", { class: "fl-jar-name" }, p.name), pctEl),
-      stage,
+      stage, lvEl,
       slider);
     return f;
   }

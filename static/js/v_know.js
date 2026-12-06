@@ -5,6 +5,7 @@ import { api, S } from "./api.js";
 import { burst } from "./fx.js";
 
 const LETTERS = ["A", "B", "C", "D"];
+const CAT_EM = {"food": "🍽️", "taste": "🎨", "daily": "☀️", "love": "💞", "social": "🎉", "dreams": "✨", "fun": "🎲", "values": "🧭"};
 
 export async function render(el) {
   let D = null, tab = "play", draft = null, customOpts = ["", ""];
@@ -75,6 +76,7 @@ export async function render(el) {
   function questionCards(r, picks, onPick, locked = false) {
     return r.questions.map((q, qi) => h("article", { class: "kn-q" + (picks[qi] != null ? " done" : "") },
       h("div", { class: "kn-q-n" }, num(qi + 1)),
+      q.c ? h("span", { class: "tag" }, (CAT_EM[q.c] || "") + " " + t("know_cat_" + q.c)) : null,
       h("h4", null, q.t[S.user.lang] || q.t.fa),
       h("div", { class: "kn-opts" }, q.o[S.user.lang]?.map((o, oi) => h("button", {
         type: "button", class: "kn-opt", "aria-pressed": String(picks[qi] === oi), disabled: locked || null,
@@ -166,7 +168,11 @@ export async function render(el) {
   function historyView() {
     const done = D.rounds.filter((r) => r.status === "done");
     if (!done.length) return h("div", { class: "panel glass kn-card" }, empty(t("know_history_empty")));
-    return h("div", { class: "stack" }, done.map((r) => {
+    const cats = Object.entries(D.cats || {}).sort((a, b) => b[1].pct - a[1].pct);
+    const insight = cats.length ? h("section", { class: "panel glass kn-card" }, h("h3", null, t("know_cat_title")),
+      h("p", { class: "muted small" }, t("know_bank_progress", { n: D.asked, total: D.pool_size })),
+      cats.map(([c, v]) => h("div", { class: "kn-cat" }, h("span", null, (CAT_EM[c] || "") + " " + t("know_cat_" + c)), h("div", { class: "kn-bar" }, h("i", { style: { inlineSize: v.pct + "%" } })), h("b", null, num(v.pct) + "٪")))) : null;
+    return h("div", { class: "stack" }, insight, done.map((r) => {
       const pct = Math.round((r.score / r.total) * 100);
       const subj = r.mine_role === "subject";
       const ansLabel = subj ? t("know_ans_me") : t("know_ans_them", { name: nameOf(r.subject_id) });
