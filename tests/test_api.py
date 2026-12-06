@@ -827,7 +827,7 @@ class T(unittest.TestCase):
         from elysium import notify as nt
         A, B = self.pair("cyta", "cytb")
         today = util.local_today("Asia/Tehran")
-        sql("UPDATE users SET tg_chat_id=8801 WHERE username='cyta_u'"); sql("UPDATE users SET tg_chat_id=8802 WHERE username='cytb_u'")
+        sql("UPDATE users SET tg_chat_id=6611801 WHERE username='cyta_u'"); sql("UPDATE users SET tg_chat_id=6611802 WHERE username='cytb_u'")
         A.req("put", "/api/cycle/settings", json={"enabled": True, "share_level": 2, "remind_partner": True})
         B.req("put", "/api/cycle/settings", json={"watch_partner": True})
         A.post("/api/cycle/period", {"start_day": (today - timedelta(days=1)).isoformat()})
@@ -835,15 +835,15 @@ class T(unittest.TestCase):
         r = A.req("put", f"/api/cycle/log/{today.isoformat()}", json={"mood": 2, "symptoms": ["sleepy", "cramps"]})       # خواب‌آلودگی یک نشانه‌ی معتبر است
         self.assertEqual(r.status_code, 200)
         self.assertEqual(B.get("/api/cycle/partner").json["today"]["symptoms"], ["sleepy", "cramps"])
-        keys = [m[1]["key"] for m in nt.OUTBOX if m[0] == "notify" and m[1]["chat_id"] == 8802]
+        keys = [m[1]["key"] for m in nt.OUTBOX if m[0] == "notify" and m[1]["chat_id"] == 6611802]
         self.assertIn("n_cycle_status_partner", keys)
         nt.OUTBOX.clear()
         A.req("put", f"/api/cycle/log/{today.isoformat()}", json={"mood": 2, "symptoms": ["sleepy"]})                      # همان روز دوباره پیام نمی‌رود
-        self.assertEqual([m for m in nt.OUTBOX if m[1].get("chat_id") == 8802], [])
+        self.assertEqual([m for m in nt.OUTBOX if m[1].get("chat_id") == 6611802], [])
         A.req("put", "/api/cycle/settings", json={"share_level": 1})
         nt.OUTBOX.clear()
         A.req("put", f"/api/cycle/log/{(today - timedelta(days=0)).isoformat()}", json={"mood": 1, "symptoms": ["sad"]})
-        self.assertEqual([m for m in nt.OUTBOX if m[1].get("chat_id") == 8802], [])
+        self.assertEqual([m for m in nt.OUTBOX if m[1].get("chat_id") == 6611802], [])
 
     def test_event_reminders_and_future_planned(self):
         from datetime import datetime
