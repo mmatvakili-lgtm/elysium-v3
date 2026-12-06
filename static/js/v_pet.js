@@ -28,6 +28,9 @@ const traitOf = (p) => { let x = 7; for (const ch of (p.name || "") + p.kind) x 
 const TRAIT_EMOJI = { playful: "😜", shy: "🙈", energetic: "⚡", sleepy: "😴" };
 const REACT_ACTS = new Set(["feed", "pet", "play", "bath", "game", "claim"]);
 const seasonNow = () => { const m = new Date().getMonth(); return m === 11 || m < 2 ? "winter" : m < 5 ? "spring" : m < 8 ? "summer" : "autumn"; };
+const SPORT_IDS = ["ball", "pen", "jump", "memo", "fish"], SPORT_EM = { ball: "🏀", pen: "⚽", jump: "🏃", memo: "🧠", fish: "🎣" };
+const COUPON_EM = { dinner: "🍽️", movie: "🎬", massage: "💆", hug: "🤗", dishes: "🧽", breakfast: "🥞", walk: "🚶", surprise: "🎁", custom: "✍️" };
+const fxOn = () => { try { return localStorage.getItem("elysium_pet_fx") !== "0"; } catch { return true; } };
 const PATH_EMOJI = { sun: "☀️", moon: "🌙", leaf: "🍃", star: "✨" };
 const DECOR_EMOJI = { plant: "🪴", rug: "🟣", cushion: "🛋️", frame: "🖼️", lamp: "🪔", toybox: "🧸", tree: "🌳", aquarium: "🐠" };
 const skyKind = () => S.sky?.me?.weather?.kind || "clear";   // آب‌وهوای واقعی شهر (همان داده‌ی آیینه‌ی آسمان)
@@ -35,9 +38,9 @@ const skyKind = () => S.sky?.me?.weather?.kind || "clear";   // آب‌وهوا�
 export async function render(el) {
   el.replaceChildren(h("div", { class: "center" }, spinner()));
   let D, picked = "dog", tab = "care", editing = false, prevSick = null, pathAsked = "", stageCtrl = null, sleepTimer = 0, fetchedAt = Date.now(), pollTimer = 0, seenLog = null, lastSig = "", welcomed = false;
-  const stageState = (p) => ({ ...p, weather: skyKind(), trait: traitOf(p), decor: p.decor.placed, aura: p.path.aura, sick: p.sick, season: seasonNow(), headWorn: (p.worn || []).some((w) => D.items.find((i) => i.id === w)?.slot === "head") });
+  const stageState = (p) => ({ ...p, weather: skyKind(), trait: traitOf(p), decor: p.decor.placed, wall: p.wall, aura: p.path.aura, sick: p.sick, season: seasonNow(), headWorn: (p.worn || []).some((w) => D.items.find((i) => i.id === w)?.slot === "head") });
   const markSeen = () => { try { localStorage.setItem("elysium_pet_seen", String(Date.now())); } catch {} };
-  const sigOf = (d) => { const p = d.pet; return p ? JSON.stringify([p.logs[0]?.id, p.fullness, p.happiness, p.energy, p.hygiene, p.sleeping, p.level, p.missions.map((m) => m.done + "" + m.claimed), p.duel?.open?.score, p.duel?.last?.as, p.stars_today, p.weekly?.days, p.weekly?.claimed, d.balance]) : ""; };
+  const sigOf = (d) => { const p = d.pet; return p ? JSON.stringify([p.logs[0]?.id, p.fullness, p.happiness, p.energy, p.hygiene, p.sleeping, p.level, p.missions.map((m) => m.done + "" + m.claimed), p.duel?.open?.score, p.duel?.last?.as, p.coupons?.map((c) => c.id + c.status).join(), p.stars_today, p.weekly?.days, p.weekly?.claimed, d.balance]) : ""; };
 
   const stopAll = () => { markSeen(); stageCtrl?.stop?.(); stageCtrl = null; clearInterval(sleepTimer); sleepTimer = 0; clearInterval(pollTimer); pollTimer = 0; };
 
@@ -175,7 +178,8 @@ export async function render(el) {
       stageBox = h("div", { class: "pet-canvas-wrap" });
       stageCtrl = createPetStage(stageBox, stageState(p), (kind) => {
         if (kind === "pet" && !p.sleeping && p.cooldowns.pet === 0) { sfx.petVoice?.("purr"); call("/api/pet/act", { action: "pet" }, null, null, "pet"); }
-        else if (kind?.startsWith?.("idle:")) sfx.petVoice?.(kind.slice(5));
+        else if (kind?.startsWith?.("idle:")) { if (fxOn()) sfx.petVoice?.(kind.slice(5)); }
+        else if (kind?.startsWith?.("sport:")) { if (fxOn()) { sfx.sport?.(kind.slice(6)); vibrate(kind === "sport:goal" ? [30, 40, 30] : kind === "sport:save" ? 40 : 15); } }
         else if (kind === "tap") sfx.pop?.();
       });
     } else {
@@ -201,6 +205,7 @@ export async function render(el) {
         h("button", { type: "button", class: "chip pet-tut-btn", onclick: openTutorial }, "❓ " + t("pet_tut_btn")),
         p.sick ? h("span", { class: "chip warn" }, "🤒 " + t("pet_sick")) : null,
         p.path.open ? h("button", { type: "button", class: "chip pet-tut-btn", onclick: openPath }, "🌱 " + t("pet_path_btn")) : null,
+        h("button", { type: "button", class: "chip pet-tut-btn", "aria-label": t("pet_fx"), onclick: () => { try { localStorage.setItem("elysium_pet_fx", fxOn() ? "0" : "1"); } catch {} paint(); } }, fxOn() ? "🔊" : "🔇"),
         h("button", { type: "button", class: "chip pet-tut-btn", onclick: () => { editing = !editing; stageCtrl?.setEdit(editing, (id, x, y) => call("/api/pet/decor", { id, action: "place", x, y })); if (editing) toast(t("pet_decor_hint")); paint(); } }, editing ? "✅ " + t("pet_decor_done") : "🛠 " + t("pet_decor_edit")),
         h("span", { class: "chip" }, "⭐ " + t("pet_balance", { n: num(D.balance) }))));
 
@@ -239,7 +244,7 @@ export async function render(el) {
       if (id !== "sleep" && p.sleeping) return t("e_pet_sleeping");
       if (id === "bath" && p.hygiene > 70) return t("e_pet_already_clean");
       if (id === "cook" && p.fullness >= 95) return t("e_pet_already_full");
-      if ((id === "play" && p.energy < 8) || (id === "seek" && p.energy < 8) || (id === "pen" && p.energy < 8) || (id === "game" && p.energy < 12)) return t("e_pet_tired");
+      if ((id === "play" && p.energy < 8) || (id === "seek" && p.energy < 8) || (SPORT_IDS.includes(id) && p.energy < 8) || (id === "game" && p.energy < 12)) return t("e_pet_tired");
       if (cd > 0) return t("e_pet_cooldown", { seconds: num(cd) });
       return "";
     };
@@ -249,8 +254,9 @@ export async function render(el) {
       if (reason) { toast(reason, true); return; }
       gameIntro(game, () => {
         stageBox.scrollIntoView?.({ behavior: "smooth", block: "center" });
-        toast(t(game === "ball" ? "pet_play_hint" : "pet_pen_hint"));
-        (game === "ball" ? stageCtrl?.startBall : stageCtrl?.startPen)?.call(stageCtrl, (r) => sport(game, r.score, duel));
+        toast(t(game === "ball" ? "pet_play_hint" : "pet_" + game + "_hint"));
+        const fn = { ball: "startBall", pen: "startPen", jump: "startJump", memo: "startMemo", fish: "startFish" }[game];
+        stageCtrl?.[fn]?.((r) => sport(game, r.score, duel));
       });
     };
 
@@ -269,8 +275,8 @@ export async function render(el) {
             startSport("ball");
             return;
           }
-          if (id === "pen") {
-            startSport("pen");
+          if (SPORT_IDS.includes(id)) {
+            startSport(id);
             return;
           }
           if (id === "seek") {
@@ -317,7 +323,7 @@ export async function render(el) {
       gameBtn,
       actBtn("sleep", p.sleeping ? "☀️" : "🌙", 0));
 
-    const more = h("div", { class: "pet-actions more" }, actBtn("seek", "🙈", 0), actBtn("pen", "⚽", 0), actBtn("cook", "🍲", 0));
+    const more = h("div", { class: "pet-actions more" }, actBtn("seek", "🙈", 0), actBtn("pen", "⚽", 0), actBtn("cook", "🍲", 0), actBtn("jump", "🏃", 0), actBtn("memo", "🧠", 0), actBtn("fish", "🎣", 0));
     const hero = h("section", { class: "panel glass stack pet-hero" }, head, stageBox,
       sleepBanner, h("small", { class: "muted center" }, t("pet_touch_hint")), xpRow, vitals, actions, more);
 
@@ -378,16 +384,14 @@ export async function render(el) {
             h("small", null, free ? (p.fed_today ? t("pet_fed_today") : t("pet_free")) : t("pet_cost", { n: num(f.cost) })));
         }))));
     } else if (tab === "arena") {
-      const du = p.duel, gEm = (g) => (g === "ball" ? "🏀" : "⚽");
+      const du = p.duel, gEm = (g) => SPORT_EM[g] || "🎮";
       const duelBody = du.open
         ? (du.open.mine
           ? h("p", { class: "muted" }, t("pet_duel_mine", { n: num(du.open.score), who: S.partner?.display_name || "" }))
           : h("div", { class: "stack" }, h("b", null, t("pet_duel_theirs", { who: du.open.who, g: gEm(du.open.game), n: num(du.open.score) })),
               h("button", { type: "button", class: "btn", onclick: () => startSport(du.open.game, "reply") }, t("pet_duel_accept") + " " + gEm(du.open.game))))
         : h("div", { class: "stack" }, h("p", { class: "muted" }, t("pet_duel_none")),
-            h("div", { class: "row wrap" },
-              h("button", { type: "button", class: "btn small", onclick: () => startSport("ball", "start") }, t("pet_duel_ball")),
-              h("button", { type: "button", class: "btn small", onclick: () => startSport("pen", "start") }, t("pet_duel_pen"))));
+            h("div", { class: "row wrap" }, SPORT_IDS.map((g) => h("button", { type: "button", class: "btn small", onclick: () => startSport(g, "start") }, t("pet_rec_" + g)))));
       const wins = Object.entries(du.wins || {});
       const duelSec = h("section", { class: "panel glass stack" }, h("h3", null, t("pet_duel")), duelBody,
         du.last ? h("small", { class: "muted" }, gEm(du.last.game) + " " + t("pet_duel_last", { a: du.last.a, as: num(du.last.as), bs: num(du.last.bs), b: du.last.b })) : null,
@@ -401,7 +405,7 @@ export async function render(el) {
           toast(t("pet_m_got", { pts: num(res.mission_pts), xp: num(res.mission_xp) })); load(res, "levelup");
         } catch (x) { toast(errMsg(x.code, x.data), true); }
       };
-      const rows = ["ball", "pen"].flatMap((g) => (bd.week[g] || []).map((x, i) =>
+      const rows = SPORT_IDS.flatMap((g) => (bd.week[g] || []).map((x, i) =>
         h("div", { class: "item" }, h("span", { class: "grow" }, (i === 0 ? "🥇 " : "🥈 ") + t("pet_rec_" + g) + " · " + (x.who || "—")), h("b", null, num(x.best)))));
       const boardSec = h("section", { class: "panel glass stack" }, h("h3", null, t("pet_board")),
         rows.length ? h("div", { class: "list" }, rows) : h("p", { class: "muted" }, t("pet_board_empty")),
@@ -424,7 +428,24 @@ export async function render(el) {
             h("small", { class: "muted", style: { display: "block" } }, `${num(a.prog)} / ${num(a.goal)} · ${num(a.pts)}⭐ + ${num(a.xp)} XP`)),
           a.claimed ? h("span", { class: "chip ok" }, t("pet_m_claimed"))
             : h("button", { type: "button", class: "btn small", disabled: !a.done, onclick: () => achClaim(a) }, t("pet_m_claim"))))));
-      bodySec = h("div", { class: "stack" }, duelSec, boardSec, achSec);
+      const cpCall = async (body_) => {
+        try { const d = await api.post("/api/pet/coupon", body_); try { sfx.success?.(); vibrate(20); } catch {} load(d); return true; }
+        catch (x) { toast(errMsg(x.code, x.data), true); }
+      };
+      const giftSheet = (it) => {
+        const inp = it.id === "custom" ? h("input", { class: "input", maxlength: 60, placeholder: t("pet_coupon_ph"), "aria-label": t("pet_coupon_ph") }) : null;
+        const s2 = sheet(t("pet_coupon_" + it.id), h("div", { class: "stack" }, h("p", { class: "muted" }, t("pet_coupon_gift_q", { n: num(it.cost) })), inp,
+          h("div", { class: "actions" }, h("button", { type: "button", class: "btn", onclick: async () => { if (await cpCall({ action: "gift", kind: it.id, text: inp?.value || "" })) s2.close(); } }, t("pet_coupon_gift")))));
+      };
+      const cpLabel = (c) => COUPON_EM[c.kind] + " " + (c.text || t("pet_coupon_" + c.kind));
+      const cpSec = h("section", { class: "panel glass stack" }, h("h3", null, "🎟 " + t("pet_coupons")), h("p", { class: "muted small" }, t("pet_coupons_hint")),
+        h("div", { class: "pet-grid" }, p.coupon_items.map((it) => h("button", { class: "pet-card", disabled: D.balance < it.cost, onclick: () => giftSheet(it) },
+          h("span", { class: "em" }, COUPON_EM[it.id]), h("b", null, t("pet_coupon_" + it.id)), h("small", null, t("pet_cost", { n: num(it.cost) }))))),
+        p.coupons.length ? h("div", { class: "list" }, p.coupons.map((c) => h("div", { class: "item pet-mission" + (c.status === "done" ? " done" : "") },
+          h("span", { class: "grow" }, h("b", null, cpLabel(c)), h("small", { class: "muted", style: { display: "block" } }, (c.giver ? t("pet_coupon_from_me") : t("pet_coupon_from", { who: c.from })) + " · " + t("pet_coupon_st_" + c.status))),
+          c.status === "new" && !c.giver ? h("button", { type: "button", class: "btn small", onclick: () => cpCall({ action: "use", id: c.id }) }, t("pet_coupon_use"))
+            : c.status === "used" && c.giver ? h("button", { type: "button", class: "btn small", onclick: () => cpCall({ action: "done", id: c.id }) }, t("pet_coupon_done")) : null))) : null);
+      bodySec = h("div", { class: "stack" }, duelSec, boardSec, cpSec, achSec);
     } else if (tab === "shop") {
       const owned = new Set(p.owned), worn = new Set(p.worn);
       const gear = D.items.filter((i) => i.slot !== "room");
@@ -462,7 +483,7 @@ export async function render(el) {
         h("div", { class: "list" }, stt.per.map((x) => h("div", { class: "item" }, h("span", { class: "grow" }, x.who || "—"), h("b", null, "🤗 " + num(x.n))))),
         h("small", { class: "muted" }, t("pet_stat_care")),
         h("h3", null, t("pet_records")),
-        h("div", { class: "list" }, ["ball", "pen"].flatMap((g) => (stt.records?.[g] || []).map((x) =>
+        h("div", { class: "list" }, SPORT_IDS.flatMap((g) => (stt.records?.[g] || []).map((x) =>
           h("div", { class: "item" }, h("span", { class: "grow" }, t("pet_rec_" + g) + " · " + (x.who || "—")), h("b", null, "🏆 " + num(x.best)))))));
       const mem = p.memory, memLines = [];
       if (mem.fav_food) memLines.push("🍽 " + t("pet_mem_food", { f: t("pet_food_" + mem.fav_food) }));

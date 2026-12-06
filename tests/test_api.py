@@ -1224,6 +1224,27 @@ class T(unittest.TestCase):
         A.post("/api/pet/feed", {"food": "daily"})
         self.assertEqual(A.get("/api/pet").json["pet"]["memory"]["fav_food"], "daily")
 
+    def test_pet_coupons(self):
+        A, B = self.pair("pcp_a", "pcp_b")
+        A.post("/api/pet", {"kind": "cat", "name": "Cpn"})
+        self.assertEqual(A.post("/api/pet/coupon", {"action": "gift", "kind": "hug"}).status_code, 402)          # امتیاز ندارد
+        with self.app.app_context():
+            from elysium.db import get_db
+            db = get_db(); sid = db.execute("SELECT space_id FROM pets WHERE name='Cpn'").fetchone()[0]
+            db.execute("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, 1, "reward:x", -40, "2026-01-01T00:00:00Z")); db.commit()
+        self.assertEqual(A.post("/api/pet/coupon", {"action": "gift", "kind": "custom"}).status_code, 400)       # متن می‌خواهد
+        r = A.post("/api/pet/coupon", {"action": "gift", "kind": "custom", "text": "یه شام شمالی"}); self.assertEqual(r.status_code, 200)
+        self.assertEqual(A.post("/api/pet/coupon", {"action": "gift", "kind": "hug"}).status_code, 200)
+        cps = B.get("/api/pet").json["pet"]["coupons"]; self.assertEqual((len(cps), cps[0]["status"], cps[0]["giver"]), (2, "new", False))
+        cid = [c for c in cps if c["kind"] == "custom"][0]["id"]
+        self.assertEqual(A.post("/api/pet/coupon", {"action": "use", "id": cid}).status_code, 409)              # دهنده نمی‌تواند خرج کند
+        self.assertEqual(B.post("/api/pet/coupon", {"action": "done", "id": cid}).status_code, 409)             # هنوز استفاده نشده
+        self.assertEqual(B.post("/api/pet/coupon", {"action": "use", "id": cid}).status_code, 200)
+        self.assertEqual(B.post("/api/pet/coupon", {"action": "use", "id": cid}).status_code, 409)
+        self.assertEqual(A.post("/api/pet/coupon", {"action": "done", "id": cid}).status_code, 200)
+        self.assertEqual([c["status"] for c in A.get("/api/pet").json["pet"]["coupons"] if c["id"] == cid], ["done"])
+        self.assertIsInstance(A.get("/api/pet").json["pet"]["wall"], list)
+
     def test_together_missions_dreams_journal(self):
         from elysium import missions as M
         A, B = self.pair("toa", "tob")
