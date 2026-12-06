@@ -160,7 +160,7 @@ def main():
         A.get_by_role("button", name="میدان").click(); A.wait_for_selector(".pet-mission"); time.sleep(.3)
         check("arena tab shows duel and achievements", A.get_by_text("دوئل دو نفره").count() > 0 and A.get_by_text("کوپن‌های عشق").count() > 0 and A.locator(".pet-mission").count() >= 15)
         A.get_by_role("button", name="مراقبت و غذا").click(); time.sleep(.3)
-        A.locator(".pet-actions.more .pet-act").first.click(); time.sleep(.5)
+        A.get_by_role("button", name="سرگرمی").click(); time.sleep(.3); A.locator(".pet-fun .pet-act").first.click(); time.sleep(.5)
         check("first game shows its how-to-play sheet", A.get_by_text("راهنمای بازی").count() > 0)
         A.get_by_role("button", name="بزن بریم!").click(); time.sleep(.4)
 

@@ -9,7 +9,7 @@ import { createPetStage } from "./pet_render.js";
 const KIND_EMOJI = { dog: "🐶", cat: "🐱", rabbit: "🐰", bird: "🐦", fox: "🦊", panda: "🐼" };
 const ACC_EMOJI = {
   bow: "🎀", hat: "🎩", crown: "👑", flower: "🌸", headphones: "🎧", glasses: "🕶️", scarf: "🧣", cape: "🧥",
-  bowtie: "👔", halo: "😇", wizard: "🧙",
+  bowtie: "👔", halo: "😇", wizard: "🧙", tshirt: "👕", hoodie: "🧥", dress: "👗", sweater: "🧶", overalls: "👖",
   room_cozy: "🛋️", room_garden: "🌿", room_beach: "🏖️", room_space: "🌌", room_winter: "❄️", room_library: "📚",
 };
 const MISSION_EMOJI = { feed: "🍖", play: "⚽", care: "🤗", duo: "💞", stars: "⭐" };
@@ -38,7 +38,7 @@ const skyKind = () => S.sky?.me?.weather?.kind || "clear";   // آب‌وهوا�
 export async function render(el) {
   el.replaceChildren(h("div", { class: "center" }, spinner()));
   let D, picked = "dog", tab = "care", editing = false, prevSick = null, pathAsked = "", stageCtrl = null, sleepTimer = 0, fetchedAt = Date.now(), pollTimer = 0, seenLog = null, lastSig = "", welcomed = false;
-  const stageState = (p) => ({ ...p, weather: skyKind(), trait: traitOf(p), decor: p.decor.placed, wall: p.wall, aura: p.path.aura, sick: p.sick, season: seasonNow(), headWorn: (p.worn || []).some((w) => D.items.find((i) => i.id === w)?.slot === "head") });
+  const stageState = (p) => ({ ...p, lvl: p.level, weather: skyKind(), trait: traitOf(p), decor: p.decor.placed, wall: p.wall, aura: p.path.aura, sick: p.sick, season: seasonNow(), headWorn: (p.worn || []).some((w) => D.items.find((i) => i.id === w)?.slot === "head") });
   const markSeen = () => { try { localStorage.setItem("elysium_pet_seen", String(Date.now())); } catch {} };
   const sigOf = (d) => { const p = d.pet; return p ? JSON.stringify([p.logs[0]?.id, p.fullness, p.happiness, p.energy, p.hygiene, p.sleeping, p.level, p.missions.map((m) => m.done + "" + m.claimed), p.duel?.open?.score, p.duel?.last?.as, p.coupons?.map((c) => c.id + c.status).join(), p.stars_today, p.weekly?.days, p.weekly?.claimed, d.balance]) : ""; };
 
@@ -260,10 +260,10 @@ export async function render(el) {
       });
     };
 
-    const actBtn = (id, em, cd) => {
+    const actBtn = (id, em, cd, desc) => {
       const reason = lockReason(id, cd);
       return h("button", {
-        class: "pet-act" + (id === "sleep" && p.sleeping ? " on" : "") + (reason ? " is-locked" : ""),
+        class: "pet-act" + (desc ? " tile" : "") + (id === "sleep" && p.sleeping ? " on" : "") + (reason ? " is-locked" : ""),
         onclick: (e) => {
           if (reason) { toast(reason, true); return; }
           if (id === "bath") {
@@ -295,13 +295,13 @@ export async function render(el) {
           }
           call("/api/pet/act", { action: id }, e, [em, "✦"], id === "sleep" ? null : id);
         },
-      }, h("span", { class: "em" }, em), h("b", null, t("pet_act_" + (id === "sleep" && p.sleeping ? "wake" : id))),
-        cd > 0 ? h("small", null, num(cd) + "s") : null);
+      }, h("span", { class: "em" }, em), h("span", { class: "tx" }, h("b", null, t("pet_act_" + (id === "sleep" && p.sleeping ? "wake" : id))),
+        desc ? h("small", null, t("pet_fd_" + id)) : null, cd > 0 ? h("small", null, num(cd) + "s") : null));
     };
 
     const gReason = lockReason("game", p.cooldowns.game);
     const gameBtn = h("button", {
-      class: "pet-act" + (gReason ? " is-locked" : ""),
+      class: "pet-act tile" + (gReason ? " is-locked" : ""),
       onclick: () => {
         if (gReason) { toast(gReason, true); return; }
         gameIntro("game", () => { toast(t("pet_game_hint"));
@@ -313,25 +313,27 @@ export async function render(el) {
           } catch (x) { toast(errMsg(x.code, x.data), true); }
         }); });
       },
-    }, h("span", { class: "em" }, "⭐"), h("b", null, t("pet_act_game")),
-      p.cooldowns.game > 0 ? h("small", null, num(p.cooldowns.game) + "s") : null);
+    }, h("span", { class: "em" }, "⭐"), h("span", { class: "tx" }, h("b", null, t("pet_act_game")), h("small", null, t("pet_fd_game")),
+      p.cooldowns.game > 0 ? h("small", null, num(p.cooldowns.game) + "s") : null));
 
-    const actions = h("div", { class: "pet-actions" },
+    const actions = h("div", { class: "pet-actions three" },
       actBtn("pet", "🤗", p.cooldowns.pet),
-      actBtn("play", "⚽", p.cooldowns.play),
       actBtn("bath", "🛁", p.cooldowns.bath),
-      gameBtn,
       actBtn("sleep", p.sleeping ? "☀️" : "🌙", 0));
 
-    const more = h("div", { class: "pet-actions more" }, actBtn("seek", "🙈", 0), actBtn("pen", "⚽", 0), actBtn("cook", "🍲", 0), actBtn("jump", "🏃", 0), actBtn("memo", "🧠", 0), actBtn("fish", "🎣", 0));
+    const funSec = h("section", { class: "panel stack" }, h("h3", null, "🎮 " + t("pet_fun")), h("p", { class: "muted small" }, t("pet_fun_hint")),
+      h("div", { class: "pet-fun" }, actBtn("play", "🏀", p.cooldowns.play, 1), actBtn("pen", "⚽", 0, 1), actBtn("jump", "🏃", 0, 1), actBtn("fish", "🎣", 0, 1),
+        actBtn("memo", "🧠", 0, 1), gameBtn, actBtn("seek", "🙈", 0, 1), actBtn("cook", "🍲", 0, 1)));
     const hero = h("section", { class: "panel glass stack pet-hero" }, head, stageBox,
-      sleepBanner, h("small", { class: "muted center" }, t("pet_touch_hint")), xpRow, vitals, actions, more);
+      sleepBanner, h("small", { class: "muted center" }, t("pet_touch_hint")), xpRow, vitals, actions);
 
-    const tabs = h("div", { class: "seg" }, ["care", "arena", "shop", "diary"].map((k) =>
+    const tabs = h("div", { class: "seg" }, ["care", "fun", "arena", "shop", "diary"].map((k) =>
       h("button", { type: "button", "aria-selected": String(tab === k), onclick: () => { tab = k; paint(); } }, t("pet_tab_" + k))));
 
     let bodySec;
-    if (tab === "care") {
+    if (tab === "fun") {
+      bodySec = funSec;
+    } else if (tab === "care") {
       const fMap = STAGE_FOOD_EMOJI[p.stage] || FOOD_EMOJI;
       const lblKey = (fid) => (p.stage === "baby" ? "pet_bfood_" : "pet_food_") + fid;
       const claim = async (m, ev) => {

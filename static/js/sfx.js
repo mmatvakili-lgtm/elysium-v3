@@ -63,7 +63,12 @@ export const sfx = {
       else if (kind === "hop") tone(420, 0, 0.12, { gain: 0.07, to: 760 });
       else if (kind === "sigh") tone(260, 0, 0.8, { gain: 0.045, to: 190 });
       else if (kind === "hum") [523.25, 587.33, 659.25].forEach((f, i) => tone(f, i * 0.28, 0.4, { gain: 0.035 }));
-      else if (kind === "purr") for (let i = 0; i < 10; i++) tone(95 + (i % 2) * 12, i * 0.07, 0.1, { type: "sawtooth", gain: 0.03 });
+      else if (kind === "purr") {                 // نازشِ ملایم: «میو»ی کوچولو و نرم، نه خرخر
+        const k = Math.random() < 0.5;
+        tone(k ? 520 : 600, 0, 0.16, { gain: 0.04, to: k ? 700 : 760 });
+        tone(k ? 700 : 760, 0.15, 0.22, { gain: 0.035, to: k ? 560 : 620 });
+        tone(k ? 1040 : 1180, 0.1, 0.18, { type: "triangle", gain: 0.012 });
+      }
     });
   },
   // صدای بازی‌ها (گل، سووش، مهار، تیر دروازه، سکه)؛ مثل petVoice فقط بعد از اولین تعامل

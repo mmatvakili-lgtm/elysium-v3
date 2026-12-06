@@ -1204,7 +1204,7 @@ class T(unittest.TestCase):
         self.assertEqual(A.post("/api/pet/path", {"choice": "sun"}).status_code, 400)
         with self.app.app_context():
             from elysium.db import get_db
-            db = get_db(); db.execute("UPDATE pets SET xp=6000 WHERE name='Foxy'"); db.commit()
+            db = get_db(); db.execute("UPDATE pets SET xp=14000 WHERE name='Foxy'"); db.commit()
         p = A.get("/api/pet").json["pet"]; self.assertNotEqual(p["stage"], "baby"); self.assertTrue(p["path"]["open"])
         self.assertEqual(A.post("/api/pet/path", {"choice": "nope"}).status_code, 400)
         self.assertEqual(B.post("/api/pet/path", {"choice": "moon"}).status_code, 200)
