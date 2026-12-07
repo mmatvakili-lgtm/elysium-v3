@@ -163,6 +163,16 @@ def main():
         A.get_by_role("button", name="سرگرمی").click(); time.sleep(.3); A.locator(".pet-fun .pet-act").first.click(); time.sleep(.5)
         check("first game shows its how-to-play sheet", A.get_by_text("راهنمای بازی").count() > 0)
         A.get_by_role("button", name="بزن بریم!").click(); time.sleep(.4)
+        with app.app_context():                       # امتیاز کافی بده تا خرید دکور از داخل UI تست شود
+            from elysium.db import get_db
+            db = get_db(); sp = db.execute("SELECT space_id FROM pets WHERE name='میمی'").fetchone()[0]
+            db.execute("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sp, 1, "reward:e2e", -300, "2026-01-01T00:00:00Z")); db.commit()
+        A.reload(); A.wait_for_selector(".pet-hero"); A.get_by_role("button", name="کمد و اتاق").click(); time.sleep(.5)
+        A.locator(".pet-card", has_text="کلبه").first.click(); time.sleep(.7)               # خرید اتاق زمستانی
+        A.locator(".chip", has_text="کلبه").first.click(); time.sleep(.4)                   # فروشگاه همان اتاق
+        A.locator(".pet-card", has_text="فانوس").first.click(); time.sleep(.7)
+        t = A.locator(".pet-card", has_text="فانوس").first.inner_text()
+        check("winter lantern bought from the room shop", "بچین" in t or "دربیار" in t)
 
         print("8) echoes (text + voice) and canvas (drawing + photo)")
         A.goto(BASE + "/#/feelings/echo"); A.wait_for_selector(".composer textarea"); A.locator(".composer textarea").fill("سلام از امیر"); A.keyboard.press("Enter"); A.wait_for_selector(".bubble")
