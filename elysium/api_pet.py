@@ -216,9 +216,29 @@ def _path(sid, stage):
 
 
 def _decor(sid):
-    owned = {r["item"][6:] for r in q("SELECT DISTINCT item FROM pet_buys WHERE space_id=? AND item LIKE 'decor:%'", (sid,))}
-    placed = [{"id": r["item"], "x": r["x"], "y": r["y"]} for r in q("SELECT * FROM pet_decor WHERE space_id=?", (sid,)) if r["item"] in owned]
-    return {"items": [{"id": k, "cost": c} for k, c in P.DECOR.items()], "owned": sorted(owned & set(P.DECOR)), "placed": placed}
+    owned = ({r["item"][6:] for r in q("SELECT DISTINCT item FROM pet_buys WHERE space_id=? AND item LIKE 'decor:%'", (sid,))} & set(P.DECOR)) | set(P.BUILTIN_DECOR)
+    rows = {r["item"]: r for r in q("SELECT * FROM pet_decor WHERE space_id=?", (sid,))}
+    sel = _colors(sid)["sel"]
+    placed = []
+    for k in sorted(owned):
+        _, room, zone, _c = P.DECOR_DEF[k]
+        if k in P.BUILTIN_DECOR:
+            placed.append({"id": k, "x": 0.5, "y": P.ZONE_Y["surface"][0], "zone": zone, "room": room, "color": sel.get(k, "default")})
+        elif k in rows:
+            lo, hi = P.ZONE_Y[zone]
+            placed.append({"id": k, "x": rows[k]["x"], "y": max(lo, min(hi, rows[k]["y"])), "zone": zone, "room": room, "color": sel.get(k, "default")})
+    items = [{"id": k, "cost": v[0], "room": v[1], "zone": v[2], "colors": list(v[3]), "builtin": k in P.BUILTIN_DECOR, "color_cost": P.color_cost(k) if v[3] else 0} for k, v in P.DECOR_DEF.items()]
+    return {"items": items, "owned": sorted(owned), "placed": placed}
+
+
+def _colors(sid):
+    """رنگ‌های خریداری‌شده و رنگ انتخاب‌شده‌ی هر لباس/دکور"""
+    owned = {}
+    for r in q("SELECT item FROM pet_buys WHERE space_id=? AND item LIKE 'color:%'", (sid,)):
+        _, it, col = r["item"].split(":", 2)
+        owned.setdefault(it, []).append(col)
+    sel = {r["item"]: r["color"] for r in q("SELECT item, color FROM pet_colors WHERE space_id=?", (sid,))}
+    return {"sel": sel, "owned": owned}
 
 
 def _memory(sid, names):
@@ -270,7 +290,7 @@ def _view():
     out = {
         "balance": bal, "earned": earned, "kinds": list(P.KINDS),
         "foods": [{"id": k, "cost": c, "gain": gn, "happy": hp, "energy": en, "xp": xp} for k, (c, gn, hp, en, xp) in P.FOODS.items()],
-        "items": [{"id": k, "cost": c, "slot": s} for k, (c, s) in P.ITEMS.items()],
+        "items": [{"id": k, "cost": c, "slot": s, "colors": list(P.color_options(k)), "color_cost": P.color_cost(k) if P.color_options(k) else 0} for k, (c, s) in P.ITEMS.items()],
         "pet": None,
     }
     if row:
@@ -309,6 +329,7 @@ def _view():
         out["pet"]["sick"] = _sick(st)
         out["pet"]["path"] = _path(sid, stage)
         out["pet"]["decor"] = _decor(sid)
+        out["pet"]["colors"] = _colors(sid)
         out["pet"]["memory"] = _memory(sid, names)
         out["pet"]["coupons"] = _coupons(sid, me, names)
         out["pet"]["coupon_items"] = [{"id": k, "cost": c} for k, c in P.COUPONS.items()]
@@ -581,34 +602,69 @@ def pet_path():
 @bp.post("/pet/decor")
 @sec.in_space
 def pet_decor():
-    """خرید/چیدن/برداشتن دکور اتاق؛ x و y بین ۰ و ۱"""
+    """خرید/چیدن/برداشتن دکور؛ هر دکور فقط در محیط خودش و فقط در ناحیه‌ی مجازش (دیوار/زمین/هوا) قرار می‌گیرد"""
     sid, me = g.user["space_id"], g.user["id"]
     if not one("SELECT 1 FROM pets WHERE space_id=?", (sid,)):
         return sec.err("no_pet", 404)
     d = body(); item = d.get("id")
-    if item not in P.DECOR:
+    if item not in P.DECOR_DEF:
         return sec.err("bad_pet", 400)
+    _, room, zone, _c = P.DECOR_DEF[item]
+    lo, hi = P.ZONE_Y[zone]
     owned = item in _decor(sid)["owned"]
     act = d.get("action")
+    default_x = {"wall": 0.5, "floor": 0.2, "air": 0.3, "surface": 0.5}[zone]
+    if item in P.BUILTIN_DECOR:
+        return sec.err("bad_pet", 400)                       # فرش داخلی: فقط رنگ دارد
     if act == "buy":
         if owned:
             return sec.err("pet_owned", 409)
         if _balance(sid)[0] < P.DECOR[item]:
             return sec.err("pet_no_points", 402)
         run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, me, "decor:" + item, P.DECOR[item], util.iso()))
-        run("INSERT OR REPLACE INTO pet_decor(space_id,item,x,y) VALUES(?,?,?,?)", (sid, item, 0.5, 0.78))
+        run("INSERT OR REPLACE INTO pet_decor(space_id,item,x,y) VALUES(?,?,?,?)", (sid, item, default_x, (lo + hi) / 2 if zone != "floor" else 0.86))
     elif not owned:
         return sec.err("bad_pet", 400)
     elif act == "remove":
         run("DELETE FROM pet_decor WHERE space_id=? AND item=?", (sid, item))
     elif act == "place":
         try:
-            x, y = max(0.05, min(0.95, float(d.get("x")))), max(0.3, min(0.95, float(d.get("y"))))
+            x, y = max(0.06, min(0.94, float(d.get("x")))), max(lo, min(hi, float(d.get("y"))))
         except (TypeError, ValueError):
             return sec.err("bad_pet", 400)
+        if zone == "surface":
+            x = 0.5
         run("INSERT OR REPLACE INTO pet_decor(space_id,item,x,y) VALUES(?,?,?,?)", (sid, item, x, y))
     else:
         return sec.err("bad_pet", 400)
+    return jsonify(_view())
+
+
+@bp.post("/pet/color")
+@sec.in_space
+def pet_color():
+    """خرید و انتخاب رنگ برای لباس یا دکور (رنگ پیش‌فرض رایگان است؛ هر رنگ دیگر جدا خریده می‌شود)"""
+    sid, me = g.user["space_id"], g.user["id"]
+    if not one("SELECT 1 FROM pets WHERE space_id=?", (sid,)):
+        return sec.err("no_pet", 404)
+    d = body(); item, color, act = d.get("item"), d.get("color"), d.get("action", "set")
+    opts = P.color_options(item)
+    if not opts or (color != "default" and color not in opts):
+        return sec.err("bad_pet", 400)
+    if item not in _owned(sid) and item not in _decor(sid)["owned"]:
+        return sec.err("bad_pet", 400)
+    have = color == "default" or color in _colors(sid)["owned"].get(item, ())
+    if act == "buy":
+        if have:
+            return sec.err("pet_owned", 409)
+        cost = P.color_cost(item)
+        if _balance(sid)[0] < cost:
+            return sec.err("pet_no_points", 402)
+        run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, me, f"color:{item}:{color}", cost, util.iso()))
+        have = True
+    if not have:
+        return sec.err("bad_pet", 400)
+    run("INSERT OR REPLACE INTO pet_colors(space_id,item,color) VALUES(?,?,?)", (sid, item, color))
     return jsonify(_view())
 
 

@@ -1240,9 +1240,24 @@ class T(unittest.TestCase):
             db.execute("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, 1, "reward:x", -20, "2026-01-01T00:00:00Z")); db.commit()
         self.assertEqual(A.post("/api/pet/decor", {"id": "plant", "action": "buy"}).status_code, 200)
         d = A.post("/api/pet/decor", {"id": "plant", "action": "place", "x": 9, "y": 0}).json["pet"]["decor"]
-        self.assertEqual(d["placed"], [{"id": "plant", "x": 0.95, "y": 0.3}])                      # به محدوده‌ی اتاق کلمپ می‌شود
+        pl = [x for x in d["placed"] if x["id"] == "plant"][0]
+        self.assertEqual((pl["x"], pl["y"], pl["zone"], pl["room"]), (0.94, 0.76, "floor", "room_cozy"))   # به ناحیه‌ی زمین کلمپ می‌شود
+        self.assertEqual(A.post("/api/pet/decor", {"id": "frame", "action": "buy"}).status_code, 200)
+        fr = [x for x in A.post("/api/pet/decor", {"id": "frame", "action": "place", "x": .5, "y": .9}).json["pet"]["decor"]["placed"] if x["id"] == "frame"][0]
+        self.assertEqual(fr["y"], 0.46)                                                              # قاب فقط روی دیوار
+        self.assertEqual(A.post("/api/pet/decor", {"id": "rug", "action": "remove"}).status_code, 400)  # فرش داخلی ثابت است
+        self.assertEqual(A.post("/api/pet/decor", {"id": "cushion", "action": "buy"}).status_code, 400)  # کوسن حذف شده
+        self.assertEqual(A.post("/api/pet/color", {"item": "rug", "color": "blue"}).status_code, 400)    # رنگ نخریده
+        self.assertEqual(A.post("/api/pet/color", {"item": "rug", "color": "blue", "action": "buy"}).status_code, 200)
+        pc = A.post("/api/pet/color", {"item": "rug", "color": "blue"}).json["pet"]
+        self.assertEqual(pc["colors"]["sel"]["rug"], "blue"); self.assertEqual(pc["colors"]["owned"]["rug"], ["blue"])
+        self.assertEqual(A.post("/api/pet/color", {"item": "rug", "color": "blue", "action": "buy"}).status_code, 409)
+        self.assertEqual(A.post("/api/pet/color", {"item": "rug", "color": "black"}).status_code, 400)   # رنگ مجاز نیست
+        self.assertEqual(A.post("/api/pet/color", {"item": "rug", "color": "default"}).status_code, 200)
+        self.assertEqual(A.post("/api/pet/color", {"item": "tshirt", "color": "red", "action": "buy"}).status_code, 400)  # لباس را نخریده
+        A.post("/api/pet/decor", {"id": "frame", "action": "remove"})
         self.assertEqual(A.post("/api/pet/decor", {"id": "plant", "action": "buy"}).status_code, 409)
-        self.assertEqual(A.post("/api/pet/decor", {"id": "plant", "action": "remove"}).json["pet"]["decor"]["placed"], [])
+        self.assertEqual([x["id"] for x in A.post("/api/pet/decor", {"id": "plant", "action": "remove"}).json["pet"]["decor"]["placed"]], ["l_rug", "rug", "w_rug"])
         A.post("/api/pet/feed", {"food": "daily"})
         self.assertEqual(A.get("/api/pet").json["pet"]["memory"]["fav_food"], "daily")
 
