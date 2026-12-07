@@ -48,7 +48,56 @@ COOK_PER_DAY = 3
 CARE_ACTS = ("feed", "pet", "play", "bath", "game", "seek", "cook", "ball", "pen", "jump", "memo", "fish")
 SPORTS = {"ball": (60, (12, 24, 36)), "pen": (45, (8, 16, 24)), "jump": (70, (10, 20, 35)), "memo": (40, (14, 26, 38)), "fish": (40, (8, 16, 26))}   # بازی → (سقف امتیاز، آستانه‌ی ۱/۲/۳ ستاره)
 SPORT_REWARDED, SPORT_STAR_PTS, SPORT_RECORD_PTS = 5, (0, 1, 2, 4), 5
-DECOR = {"plant": 3, "rug": 4, "cushion": 3, "frame": 4, "lamp": 5, "toybox": 6, "tree": 8, "aquarium": 10}   # دکور اتاق (قیمت به امتیاز)
+# ── دکور هر محیط: id → (قیمت، محیط، ناحیه، رنگ‌های قابل خرید) ──
+# ناحیه: wall = فقط روی دیوار، floor = فقط روی زمین، air = معلق (کهکشان/آسمان)، surface = فرش/پتو/حوله‌ی ثابتِ زمین
+# رنگ‌ها: رنگ اول همیشه «پیش‌فرض» و رایگان است؛ بقیه جدا جدا خریده می‌شوند
+PAL = ("rose", "blue", "green", "purple", "gold", "red", "teal", "orange", "black", "white")
+ROOMS = ("room_cozy", "room_garden", "room_beach", "room_space", "room_winter", "room_library")
+INDOOR = ("room_cozy", "room_winter", "room_library")          # فضای بسته: باران و برف فقط پشت پنجره
+ZONE_Y = {"wall": (0.10, 0.46), "floor": (0.76, 0.95), "air": (0.10, 0.66), "surface": (0.84, 0.84)}
+_FR, _LA, _CH = ("gold", "black", "white", "rose"), ("gold", "red", "teal"), ("red", "blue", "green", "purple", "gold")
+_RUG = ("rose", "blue", "green", "purple", "gold", "teal")
+DECOR_DEF = {
+    # اتاق دنج
+    "rug": (0, "room_cozy", "surface", _RUG), "plant": (3, "room_cozy", "floor", ()), "frame": (4, "room_cozy", "wall", _FR),
+    "lamp": (5, "room_cozy", "floor", _LA), "toybox": (6, "room_cozy", "floor", ("red", "blue", "green", "purple")),
+    "aquarium": (10, "room_cozy", "floor", ()), "beanbag": (5, "room_cozy", "floor", ("rose", "blue", "green", "purple", "orange")),
+    # باغچه
+    "tree": (8, "room_garden", "floor", ()), "g_flowers": (3, "room_garden", "floor", ()), "g_bench": (6, "room_garden", "floor", ("red", "blue", "green", "teal")),
+    "g_bird": (4, "room_garden", "air", ()), "g_blanket": (4, "room_garden", "surface", ("rose", "blue", "red", "green", "gold")),
+    # ساحل
+    "b_umbrella": (6, "room_beach", "floor", ("rose", "blue", "red", "teal", "gold")), "b_boat": (7, "room_beach", "floor", ()),
+    "b_castle": (4, "room_beach", "floor", ()), "b_ball": (3, "room_beach", "floor", ("rose", "blue", "red", "teal", "gold")),
+    "b_towel": (3, "room_beach", "surface", ("rose", "blue", "red", "teal", "gold")), "b_bucket": (3, "room_beach", "floor", ()),
+    # کهکشان
+    "s_rocket": (8, "room_space", "air", ()), "s_ufo": (7, "room_space", "air", ()), "s_sat": (6, "room_space", "air", ()),
+    "s_planet": (5, "room_space", "air", ("rose", "blue", "green", "orange")), "s_comet": (4, "room_space", "air", ()),
+    "s_flag": (3, "room_space", "floor", ("red", "blue", "green")),
+    # کلبه‌ی زمستانی
+    "w_rug": (0, "room_winter", "surface", _RUG), "w_tree": (8, "room_winter", "floor", ()), "w_wreath": (4, "room_winter", "wall", ()),
+    "w_stock": (4, "room_winter", "wall", ()), "w_chair": (6, "room_winter", "floor", _CH), "w_lamp": (5, "room_winter", "floor", _LA), "w_frame": (4, "room_winter", "wall", _FR),
+    # کتابخانه
+    "l_rug": (0, "room_library", "surface", _RUG), "l_globe": (6, "room_library", "floor", ()), "l_chair": (6, "room_library", "floor", _CH),
+    "l_plant": (3, "room_library", "floor", ()), "l_frame": (4, "room_library", "wall", _FR), "l_lamp": (5, "room_library", "floor", _LA), "l_scope": (8, "room_library", "floor", ()),
+}
+DECOR = {k: v[0] for k, v in DECOR_DEF.items()}                 # قیمت هر دکور (سازگار با کد قبلی)
+BUILTIN_DECOR = ("rug", "w_rug", "l_rug")                      # فرش داخلی اتاق: همیشه هست و فقط رنگش عوض می‌شود (روی فرش، فرش نمی‌افتد)
+CLOTH_COLORS = {k: PAL for k in ("tshirt", "hoodie", "dress", "sweater", "overalls", "cape", "scarf", "bowtie", "bow", "hat")}
+
+
+def color_options(item):
+    """رنگ‌های قابل خرید برای یک لباس یا دکور (خالی = رنگ‌پذیر نیست)"""
+    if item in DECOR_DEF:
+        return DECOR_DEF[item][3]
+    return CLOTH_COLORS.get(item, ())
+
+
+def color_cost(item):
+    """هر رنگ تازه نصف قیمت خود کالا (حداقل ۱ امتیاز؛ فرش داخلی ۲)"""
+    base = DECOR[item] if item in DECOR else ITEMS.get(item, (2,))[0]
+    return max(1, base // 2) if base else 2
+
+
 PATHS = ("sun", "moon", "leaf", "star")                                                                        # مسیر رشد: آورای پت در هر مرحله
 STAGE_ORDER = ("baby", "young", "grown", "legend")
 COUPONS = {"dinner": 8, "movie": 8, "massage": 6, "hug": 3, "dishes": 5, "breakfast": 6, "walk": 4, "surprise": 10, "custom": 12}   # کوپن هدیه‌ی زوج (امتیاز)

@@ -18,14 +18,14 @@ KEY_RE = re.compile(r"^[a-z0-9_]{1,24}$")
 MAX_FRAMES, MAX_PALETTE = 8, 12
 
 _BASE = [("red", "#ef4444", "🔥", "glow"), ("pink", "#ff6b9d", "💖", "glitter"), ("green", "#10b981", "🌿", "soft"),
-         ("blue", "#3b82f6", "🌧️", "soft"), ("yellow", "#f59e0b", "☀️", "glow"), ("purple", "#8b5cf6", "🔮", "hearts")]
+         ("blue", "#3b82f6", "🌧️", "soft"), ("yellow", "#f59e0b", "☀️", "glow"), ("purple", "#8b5cf6", "😢", "soft")]
 _TEXT = {
     "fa": {"red": ("هیجان شدید", "عصبانیت، هیجان یا احساس شدید"), "pink": ("عشق", "عشق، محبت، ذوق و حس اکلیلی"),
            "green": ("آرامش", "آرامش، شادابی و حال خوب"), "blue": ("دلتنگی", "دلتنگی، آرامش یا غم"),
-           "yellow": ("شادی", "شادی، ذوق و انرژی"), "purple": ("رویا", "حال رویایی و خیال‌پردازی")},
+           "yellow": ("شادی", "شادی، ذوق و انرژی"), "purple": ("ناراحتی", "غم، دلشکستگی یا حال گرفته")},
     "en": {"red": ("Intense", "Anger, excitement or a strong feeling"), "pink": ("Love", "Love, affection, sparkly joy"),
            "green": ("Calm", "Calm, fresh, feeling good"), "blue": ("Missing you", "Missing, calm or sadness"),
-           "yellow": ("Joy", "Joy, delight and energy"), "purple": ("Dreamy", "Dreamy and imaginative")},
+           "yellow": ("Joy", "Joy, delight and energy"), "purple": ("Sad", "Sadness, hurt or feeling down")},
 }
 
 
@@ -63,6 +63,10 @@ def get_palette(user):
         try:
             pal = clean_palette(json.loads(row["data"]))
             if pal:
+                sad = next(x for x in default_palette(user["lang"]) if x["key"] == "purple")
+                for it in pal:                       # فیلد قدیمی «رویا» به «ناراحتی» تبدیل می‌شود
+                    if it["key"] == "purple" and it["name"] in ("رویا", "Dreamy"):
+                        it.update(name=sad["name"], meaning=sad["meaning"], emoji=sad["emoji"], effect=sad["effect"])
                 return pal
         except ValueError:
             pass

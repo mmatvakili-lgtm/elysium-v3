@@ -32,13 +32,19 @@ const SPORT_IDS = ["ball", "pen", "jump", "memo", "fish"], SPORT_EM = { ball: "�
 const COUPON_EM = { dinner: "🍽️", movie: "🎬", massage: "💆", hug: "🤗", dishes: "🧽", breakfast: "🥞", walk: "🚶", surprise: "🎁", custom: "✍️" };
 const fxOn = () => { try { return localStorage.getItem("elysium_pet_fx") !== "0"; } catch { return true; } };
 const PATH_EMOJI = { sun: "☀️", moon: "🌙", leaf: "🍃", star: "✨" };
-const DECOR_EMOJI = { plant: "🪴", rug: "🟣", cushion: "🛋️", frame: "🖼️", lamp: "🪔", toybox: "🧸", tree: "🌳", aquarium: "🐠" };
+const DECOR_EMOJI = {
+  plant: "🪴", rug: "🟫", frame: "🖼️", lamp: "🏮", toybox: "🧸", aquarium: "🐠", beanbag: "🛋️", tree: "🌳", g_flowers: "🌷", g_bench: "🪑", g_bird: "🐦", g_blanket: "🧺",
+  b_umbrella: "⛱️", b_boat: "⛵", b_castle: "🏰", b_ball: "🏐", b_towel: "🏖️", b_bucket: "🪣", s_rocket: "🚀", s_ufo: "🛸", s_sat: "🛰️", s_planet: "🪐", s_comet: "☄️", s_flag: "🚩",
+  w_rug: "🟥", w_tree: "🎄", w_wreath: "🎄", w_stock: "🧦", w_chair: "🪑", w_lamp: "🏮", w_frame: "🖼️", l_rug: "🟩", l_globe: "🌍", l_chair: "💺", l_plant: "🪴", l_frame: "🖼️", l_lamp: "🏮", l_scope: "🔭",
+};
+const SWATCH = { rose: "#ff7aa8", blue: "#4da3ff", green: "#52c47a", purple: "#9a7cff", gold: "#f0b84f", red: "#e8564a", teal: "#35c2c2", orange: "#ff9442", black: "#4a4d5a", white: "#fafafa" };
+const floatPref = () => { try { return localStorage.getItem("elysium_pet_float") !== "0"; } catch { return true; } };
 const skyKind = () => S.sky?.me?.weather?.kind || "clear";   // آب‌وهوای واقعی شهر (همان داده‌ی آیینه‌ی آسمان)
 
 export async function render(el) {
   el.replaceChildren(h("div", { class: "center" }, spinner()));
-  let D, picked = "dog", tab = "care", editing = false, prevSick = null, pathAsked = "", stageCtrl = null, sleepTimer = 0, fetchedAt = Date.now(), pollTimer = 0, seenLog = null, lastSig = "", welcomed = false;
-  const stageState = (p) => ({ ...p, lvl: p.level, weather: skyKind(), trait: traitOf(p), decor: p.decor.placed, wall: p.wall, aura: p.path.aura, sick: p.sick, season: seasonNow(), headWorn: (p.worn || []).some((w) => D.items.find((i) => i.id === w)?.slot === "head") });
+  let D, picked = "dog", tab = "care", shopRoom = "", editing = false, prevSick = null, pathAsked = "", stageCtrl = null, sleepTimer = 0, fetchedAt = Date.now(), pollTimer = 0, seenLog = null, lastSig = "", welcomed = false;
+  const stageState = (p) => ({ ...p, lvl: p.level, weather: skyKind(), trait: traitOf(p), decor: p.decor.placed, colors: p.colors.sel, float: floatPref(), wall: p.wall, aura: p.path.aura, sick: p.sick, season: seasonNow(), headWorn: (p.worn || []).some((w) => D.items.find((i) => i.id === w)?.slot === "head") });
   const markSeen = () => { try { localStorage.setItem("elysium_pet_seen", String(Date.now())); } catch {} };
   const sigOf = (d) => { const p = d.pet; return p ? JSON.stringify([p.logs[0]?.id, p.fullness, p.happiness, p.energy, p.hygiene, p.sleeping, p.level, p.missions.map((m) => m.done + "" + m.claimed), p.duel?.open?.score, p.duel?.last?.as, p.coupons?.map((c) => c.id + c.status).join(), p.stars_today, p.weekly?.days, p.weekly?.claimed, d.balance]) : ""; };
 
@@ -50,7 +56,7 @@ export async function render(el) {
     try {
       const d = await api.get("/api/pet");
       const lg = d.pet?.logs?.[0];
-      if (lg && seenLog != null && lg.id > seenLog && !lg.mine && REACT_ACTS.has(lg.action)) stageCtrl?.react(lg.action, lg.who);
+      if (lg && seenLog != null && lg.id > seenLog && !lg.mine && REACT_ACTS.has(lg.action)) stageCtrl?.react(lg.action, lg.who, lg.detail);
       if (lg) seenLog = lg.id;
       if (sigOf(d) !== lastSig) { D = d; fetchedAt = Date.now(); paint(); }
     } catch {}
@@ -132,6 +138,19 @@ export async function render(el) {
     } catch (x) { toast(errMsg(x.code, x.data), true); }
   };
 
+  // رنگ‌ها: رنگ پیش‌فرض رایگان؛ هر رنگ دیگر جدا خریده می‌شود و بعد انتخاب
+  function openColors(item, label, colors, cost) {
+    const p = D.pet, owned = new Set(p.colors.owned[item] || []), sel = p.colors.sel[item] || "default";
+    const s = sheet(t("pet_col_title", { name: label }), h("div", { class: "stack" }, h("p", { class: "muted small" }, t("pet_col_hint")),
+      h("div", { class: "pet-sw-grid" }, ["default", ...colors].map((cl) => {
+        const have = cl === "default" || owned.has(cl);
+        return h("button", { type: "button", class: "pet-sw" + (sel === cl ? " on" : ""), disabled: !have && D.balance < cost,
+          onclick: async () => { if (await call("/api/pet/color", { item, color: cl, action: have ? "set" : "buy" }, null, ["🎨", "✦"])) { s.close(); openColors(item, label, colors, cost); } } },
+          h("i", { style: { background: cl === "default" ? "linear-gradient(135deg,#e5e7eb 50%,#9ca3af 50%)" : SWATCH[cl] } }),
+          h("b", null, t("pet_col_" + cl)), h("small", null, have ? (sel === cl ? t("pet_col_used") : "") : t("pet_col_buy", { n: num(cost) })));
+      }))));
+  }
+
   const statBar = (label, val, cls, extra = "") => {
     const numEl = h("b", null, num(val) + "٪");
     const fillEl = h("i", { style: { "inline-size": val + "%" } });
@@ -205,6 +224,7 @@ export async function render(el) {
         h("button", { type: "button", class: "chip pet-tut-btn", onclick: openTutorial }, "❓ " + t("pet_tut_btn")),
         p.sick ? h("span", { class: "chip warn" }, "🤒 " + t("pet_sick")) : null,
         p.path.open ? h("button", { type: "button", class: "chip pet-tut-btn", onclick: openPath }, "🌱 " + t("pet_path_btn")) : null,
+        (p.worn || []).includes("room_space") ? h("button", { type: "button", class: "chip pet-tut-btn", onclick: () => { try { localStorage.setItem("elysium_pet_float", floatPref() ? "0" : "1"); } catch {} stageCtrl?.update({ float: floatPref() }); paint(); } }, floatPref() ? t("pet_float_off") : t("pet_float_on")) : null,
         h("button", { type: "button", class: "chip pet-tut-btn", "aria-label": t("pet_fx"), onclick: () => { try { localStorage.setItem("elysium_pet_fx", fxOn() ? "0" : "1"); } catch {} paint(); } }, fxOn() ? "🔊" : "🔇"),
         h("button", { type: "button", class: "chip pet-tut-btn", onclick: () => { editing = !editing; stageCtrl?.setEdit(editing, (id, x, y) => call("/api/pet/decor", { id, action: "place", x, y })); if (editing) toast(t("pet_decor_hint")); paint(); } }, editing ? "✅ " + t("pet_decor_done") : "🛠 " + t("pet_decor_edit")),
         h("span", { class: "chip" }, "⭐ " + t("pet_balance", { n: num(D.balance) }))));
@@ -379,7 +399,7 @@ export async function render(el) {
             disabled: off,
             onclick: (e) => {
               if (p.fullness >= 95) { toast(t("e_pet_already_full"), true); return; }
-              call("/api/pet/feed", { food: f.id }, e, ["❤", fMap[f.id], "✦"], "eat");
+              call("/api/pet/feed", { food: f.id }, e, ["❤", fMap[f.id], "✦"], "eat:" + f.id);
             },
           }, h("span", { class: "em" }, fMap[f.id]),
             h("b", null, t(lblKey(f.id))),
@@ -452,29 +472,39 @@ export async function render(el) {
       const owned = new Set(p.owned), worn = new Set(p.worn);
       const gear = D.items.filter((i) => i.slot !== "room");
       const rooms = D.items.filter((i) => i.slot === "room");
+      const colBtn = (item, label, colors, cost) => h("button", { type: "button", class: "pet-col-btn", "aria-label": t("pet_col_btn"), onclick: (e) => { e.stopPropagation(); openColors(item, label, colors, cost); } }, "🎨");
       const mkCard = (it) => {
         const has = owned.has(it.id);
         const hasRoom = p.worn.some((w) => w.startsWith("room_"));
         const on = it.id === "room_cozy" ? (!hasRoom || worn.has("room_cozy")) : worn.has(it.id);
-        return h("button", {
+        const card = h("button", {
           class: "pet-card" + (on ? " on" : ""),
           disabled: !has && D.balance < it.cost,
           onclick: (e) => has ? call("/api/pet/wear", { item: it.id, on: it.slot === "room" ? true : !on }, e) : call("/api/pet/buy", { item: it.id }, e, ["🎁", ACC_EMOJI[it.id], "✦"]),
         }, h("span", { class: "em" }, ACC_EMOJI[it.id]), h("b", null, t("pet_item_" + it.id)),
           h("small", null, has ? (on ? t("pet_take_off") : t("pet_wear")) : t("pet_cost", { n: num(it.cost) })));
+        return has && it.colors?.length ? h("div", { class: "pet-card-wrap" }, card, colBtn(it.id, t("pet_item_" + it.id), it.colors, it.color_cost)) : card;
+      };
+      const curRoom = p.worn.find((w) => w.startsWith("room_")) || "room_cozy";
+      const ownedRooms = rooms.filter((r) => owned.has(r.id) || r.id === "room_cozy").map((r) => r.id);
+      const sr = ownedRooms.includes(shopRoom) ? shopRoom : curRoom;
+      const decCard = (it) => {
+        const has = p.decor.owned.includes(it.id), placed = p.decor.placed.some((x) => x.id === it.id);
+        const lbl = t("pet_decor_" + it.id);
+        const sub = it.builtin ? t("pet_col_btn") : has ? (placed ? t("pet_take_off") : t("pet_decor_place")) : t("pet_cost", { n: num(it.cost) });
+        const card = h("button", { class: "pet-card" + (placed && !it.builtin ? " on" : ""), disabled: !it.builtin && !has && D.balance < it.cost,
+          onclick: (e) => it.builtin ? openColors(it.id, lbl, it.colors, it.color_cost)
+            : has ? call("/api/pet/decor", { id: it.id, action: placed ? "remove" : "place", x: it.zone === "floor" ? 0.2 : 0.5, y: it.zone === "floor" ? 0.86 : it.zone === "wall" ? 0.28 : 0.3 }, e)
+              : call("/api/pet/decor", { id: it.id, action: "buy" }, e, ["🎁", DECOR_EMOJI[it.id], "✦"]) },
+          h("span", { class: "em" }, DECOR_EMOJI[it.id]), h("b", null, lbl), h("small", null, sub), h("small", { class: "pet-zone" }, t("pet_zone_" + it.zone)));
+        return (has || it.builtin) && it.colors.length && !it.builtin ? h("div", { class: "pet-card-wrap" }, card, colBtn(it.id, lbl, it.colors, it.color_cost)) : card;
       };
       bodySec = h("div", { class: "stack" },
         h("section", { class: "panel glass stack" }, h("h3", null, t("pet_shop")), h("p", { class: "muted small" }, t("pet_earn_hint")), h("div", { class: "pet-grid" }, gear.map(mkCard))),
         h("section", { class: "panel glass stack" }, h("h3", null, t("pet_rooms")), h("div", { class: "pet-grid" }, rooms.map(mkCard))),
-        h("section", { class: "panel glass stack" }, h("h3", null, t("pet_decor")), h("p", { class: "muted small" }, t("pet_decor_hint")),
-          h("div", { class: "pet-grid" }, p.decor.items.map((it) => {
-            const has = p.decor.owned.includes(it.id), placed = p.decor.placed.some((x) => x.id === it.id);
-            return h("button", { class: "pet-card" + (placed ? " on" : ""), disabled: !has && D.balance < it.cost,
-              onclick: (e) => has ? call("/api/pet/decor", { id: it.id, action: placed ? "remove" : "place", x: 0.5, y: 0.78 }, e)
-                : call("/api/pet/decor", { id: it.id, action: "buy" }, e, ["🎁", DECOR_EMOJI[it.id], "✦"]) },
-              h("span", { class: "em" }, DECOR_EMOJI[it.id]), h("b", null, t("pet_decor_" + it.id)),
-              h("small", null, has ? (placed ? t("pet_take_off") : t("pet_decor_place")) : t("pet_cost", { n: num(it.cost) })));
-          }))));
+        h("section", { class: "panel glass stack" }, h("h3", null, t("pet_shop_room", { room: t("pet_item_" + sr) })), h("p", { class: "muted small" }, t("pet_decor_hint")),
+          h("div", { class: "row wrap" }, ownedRooms.map((r) => h("button", { type: "button", class: "chip" + (r === sr ? " on" : ""), onclick: () => { shopRoom = r; paint(); } }, ACC_EMOJI[r] + " " + t("pet_item_" + r)))),
+          h("div", { class: "pet-grid" }, p.decor.items.filter((it) => it.room === sr).map(decCard))));
     } else {
       const stt = p.stats;
       const statsSec = h("section", { class: "panel glass stack" },

@@ -1,5 +1,7 @@
 """متن‌های دوزبانه‌ی ربات و اعلان‌ها. کلیدها در هر دو زبان یکسان‌اند."""
 
+import re
+
 T = {
     "fa": {
         # منو
@@ -131,7 +133,9 @@ T = {
         "push_test_title": "🔔 تست اعلان بوم احساسی", "push_test_body": "اگر این را می‌بینی، اعلان گوشی درست کار می‌کند ✨",
         "n_pet_hungry": "🐾 شکم «{name}» خالی شده و منتظر غذاست! یه سر به بخش پت بزن.",
         "n_cycle_3d_partner": "🌙 حدود ۳ روز دیگه پریود {name} شروع می‌شه. از الان یه کم مهربون‌تر، صبورتر و حواس‌جمع‌تر باش 🤍",
-        "n_cycle_status_partner": "💗 {name} امروز حالش این‌طوریه: {mood}{syms}\n\n{tip}",
+        "n_cycle_status_partner": "💗 حال امروزِ {name}\n━━━━━━━━━━━━\n{lines}\n\n{tip}",
+        "cyl_lbl_mood": "حال کلی",
+        "cyl_lbl_syms": "نشانه‌ها",
         "cyl_sym_cramps": "🔥 گرفتگی", "cyl_tip_cramps": "کیسه آب گرم و یه نوشیدنی گرم کنارش بذار و بذار استراحت کنه 🔥",
         "cyl_sym_headache": "🤕 سردرد", "cyl_tip_headache": "محیط رو آروم و کم‌نور کن، یه لیوان آب بده و سر و صدا نکن 🤫",
         "cyl_sym_backache": "🦴 کمردرد", "cyl_tip_backache": "یه ماساژ ملایم کمر یا یه بالش زیر کمرش خیلی کمک می‌کنه 💆",
@@ -158,11 +162,11 @@ T = {
         "cyl_mood_4": "خوب 🙂",
         "cyl_mood_5": "عالی 😍",
         "n_cycle_started_partner": "🌸 {name} همین الان ثبت کرد پریودش شروع شده. یه پیام قشنگ، چای گرم یا خوراکی مورد علاقه‌ش خیلی حالشو خوب می‌کنه 🫂",
-        "n_cycle_day_1": "🌸 روز اول پریود {name}: معمولاً روز اول درد و بی‌حالی بیشتره. امروز فقط گوش بده، نازشو بکش و اصلاً روش فشار نیار 🤍",
-        "n_cycle_day_2": "🌸 روز دوم پریود {name}: احتمالاً هنوز خسته و حساسه و ممکنه دل‌درد داشته باشه. یه پیام عاشقانه‌ی بی‌مقدمه و کلی حوصله معجزه می‌کنه 🫂",
-        "n_cycle_day_3": "🌸 روز سوم پریود {name}: کم‌کم شدت درد کمتر می‌شه ولی هنوز انرژی پایینه و ممکنه هوس خوراکی یا بغل کنه. حواست بهش باشه 🍫",
-        "n_cycle_day_4": "🌸 روز چهارم پریود {name}: حالش رو به بهتر شدنه ولی هنوز نیاز به آرامش و محبت داره. یه تعریف قشنگ ازش بکن ✨",
-        "n_cycle_day_5": "🌸 روز {day} پریود {name}: دیگه آخرای دوره‌ست و انرژی‌ش داره برمی‌گرده! یه برنامه‌ی سبک و حال‌خوب‌کن برای هم بچینید 🌿",
+        "n_cycle_day_1": "🌸 پریودِ {name} · روز اول\n━━━━━━━━━━━━\nمعمولاً روز اول درد و بی‌حالی بیشتره. امروز فقط گوش بده، نازشو بکش و اصلاً روش فشار نیار 🤍",
+        "n_cycle_day_2": "🌸 پریودِ {name} · روز دوم\n━━━━━━━━━━━━\nاحتمالاً هنوز خسته و حساسه و ممکنه دل‌درد داشته باشه. یه پیام عاشقانه‌ی بی‌مقدمه و کلی حوصله معجزه می‌کنه 🫂",
+        "n_cycle_day_3": "🌸 پریودِ {name} · روز سوم\n━━━━━━━━━━━━\nکم‌کم شدت درد کمتر می‌شه ولی هنوز انرژی پایینه و ممکنه هوس خوراکی یا بغل کنه. حواست بهش باشه 🍫",
+        "n_cycle_day_4": "🌸 پریودِ {name} · روز چهارم\n━━━━━━━━━━━━\nحالش رو به بهتر شدنه ولی هنوز نیاز به آرامش و محبت داره. یه تعریف قشنگ ازش بکن ✨",
+        "n_cycle_day_5": "🌸 پریودِ {name} · روز {day}\n━━━━━━━━━━━━\nدیگه آخرای دوره‌ست و انرژی‌ش داره برمی‌گرده! یه برنامه‌ی سبک و حال‌خوب‌کن برای هم بچینید 🌿",
     },
     "en": {
         "m_counters": "⏳ Counters", "m_memory": "📸 A memory", "m_songs": "🎵 A song",
@@ -285,7 +289,9 @@ T = {
         "push_test_title": "🔔 Feelings notification test", "push_test_body": "If you can see this, phone notifications work ✨",
         "n_pet_hungry": "🐾 {name} is getting hungry and waiting for a meal! Drop by the Pet page.",
         "n_cycle_3d_partner": "🌙 {name}'s period is expected in about 3 days. Be extra gentle, patient, and attentive 🤍",
-        "n_cycle_status_partner": "💗 How {name} is today: {mood}{syms}\n\n{tip}",
+        "n_cycle_status_partner": "💗 How {name} is today\n━━━━━━━━━━━━\n{lines}\n\n{tip}",
+        "cyl_lbl_mood": "Overall mood",
+        "cyl_lbl_syms": "Symptoms",
         "cyl_sym_cramps": "🔥 Cramps", "cyl_tip_cramps": "Put a warm water bottle and a hot drink beside them and let them rest 🔥",
         "cyl_sym_headache": "🤕 Headache", "cyl_tip_headache": "Keep it quiet and dim, offer water and avoid noise 🤫",
         "cyl_sym_backache": "🦴 Backache", "cyl_tip_backache": "A gentle back rub or a pillow behind the back helps a lot 💆",
@@ -312,11 +318,11 @@ T = {
         "cyl_mood_4": "Good 🙂",
         "cyl_mood_5": "Great 😍",
         "n_cycle_started_partner": "🌸 {name} just logged that their period started today. A warm message or their favorite treat will mean a lot 🫂",
-        "n_cycle_day_1": "🌸 Day 1 of {name}'s period: cramps and fatigue are usually strongest today. Just listen, comfort them, and keep things stress-free 🤍",
-        "n_cycle_day_2": "🌸 Day 2 of {name}'s period: they may still feel tired and sensitive. An unexpected sweet text and extra patience help a ton 🫂",
-        "n_cycle_day_3": "🌸 Day 3 of {name}'s period: discomfort usually starts easing up, though energy is still low. A cozy treat or extra affection goes a long way 🍫",
-        "n_cycle_day_4": "🌸 Day 4 of {name}'s period: things are getting lighter, though gentleness still matters. Give them a sweet compliment today ✨",
-        "n_cycle_day_5": "🌸 Day {day} of {name}'s period: almost done and energy is returning! Plan something light and fun together 🌿",
+        "n_cycle_day_1": "🌸 {name}'s period · Day 1\n━━━━━━━━━━━━\ncramps and fatigue are usually strongest today. Just listen, comfort them, and keep things stress-free 🤍",
+        "n_cycle_day_2": "🌸 {name}'s period · Day 2\n━━━━━━━━━━━━\nthey may still feel tired and sensitive. An unexpected sweet text and extra patience help a ton 🫂",
+        "n_cycle_day_3": "🌸 {name}'s period · Day 3\n━━━━━━━━━━━━\ndiscomfort usually starts easing up, though energy is still low. A cozy treat or extra affection goes a long way 🍫",
+        "n_cycle_day_4": "🌸 {name}'s period · Day 4\n━━━━━━━━━━━━\nthings are getting lighter, though gentleness still matters. Give them a sweet compliment today ✨",
+        "n_cycle_day_5": "🌸 {name}'s period · Day {day}\n━━━━━━━━━━━━\nalmost done and energy is returning! Plan something light and fun together 🌿",
     },
 }
 
@@ -325,10 +331,16 @@ CATS = ("love", "funny", "miss", "daily")
 
 def tr(lang, key, **kw):
     s = T.get(lang, T["fa"]).get(key) or T["fa"].get(key, key)
+    cyc = key.startswith("n_cycle")
+    if cyc and lang == "fa":            # نام لاتین وسط متن راست‌به‌چپ جابه‌جا نشود
+        kw = {k: (f"\u2068{v}\u2069" if isinstance(v, str) and "\n" not in v and re.search("[A-Za-z]", v) else v) for k, v in kw.items()}
     try:
-        return s.format(**kw) if kw else s
+        out = s.format(**kw) if kw else s
     except (KeyError, IndexError):
-        return s
+        out = s
+    if cyc and lang == "fa":            # هر خط راست‌چین بماند
+        out = "\n".join("\u200f" + ln if ln.strip() else ln for ln in out.split("\n"))
+    return out
 
 
 def all_labels(key):

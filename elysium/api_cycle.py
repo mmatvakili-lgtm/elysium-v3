@@ -265,8 +265,13 @@ def _tell_partner(uid, when, mood, pain, syms):
     lang = partner["lang"]
     shown = [tr(lang, "cyl_sym_" + k) for k in syms[:4]]
     tip = tr(lang, "cyl_tip_" + syms[0]) if syms else tr(lang, "cyl_tip_mood_low" if mood and mood <= 2 else "cyl_tip_pain_high")
-    notify(partner, "n_cycle_status_partner", name=g.user["display_name"],
-           mood=tr(lang, "cyl_mood_%d" % mood) if mood else "", syms=((" · " if mood else "") + ("، " if lang == "fa" else ", ").join(shown)) if shown else "", tip=tip)
+    sep = "، " if lang == "fa" else ", "
+    lines = []
+    if mood:
+        lines.append(f"{tr(lang, 'cyl_lbl_mood')}: {tr(lang, 'cyl_mood_%d' % mood)}")
+    if shown:
+        lines.append(f"{tr(lang, 'cyl_lbl_syms')}: {sep.join(shown)}")
+    notify(partner, "n_cycle_status_partner", name=g.user["display_name"], lines="\n".join(lines), tip=tip)
 
 
 @bp.delete("/cycle/log/<day>")
