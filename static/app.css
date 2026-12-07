@@ -9717,3 +9717,5 @@ html[dir="rtl"] .fl-jar-range { --dir: to left; }
 .pet-sw small { color: var(--muted); min-block-size: 1em; }
 .pet-sw.on { border-color: rgba(var(--accent-rgb), 0.7); background: rgba(var(--accent-rgb), 0.16); }
 .pet-sw:disabled { opacity: 0.42; }
+
+.pet-card.dim, .pet-sw.dim { opacity: 0.5; }

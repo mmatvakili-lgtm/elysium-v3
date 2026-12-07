@@ -112,7 +112,7 @@ export async function render(el) {
       const lvlUp = d.pet && d.pet.level > prevLvl;
       load(d, lvlUp ? "levelup" : anim);
       return true;
-    } catch (x) { toast(errMsg(x.code, x.data), true); }
+    } catch (x) { toast(errMsg(x.code, x.data), true); if (x.code === "pet_no_points") api.get("/api/pet").then((d) => load(d)).catch(() => {}); }
   };
 
   const gameIntro = (game, go) => {          // راهنمای کوتاه، فقط بار اول هر بازی
@@ -144,7 +144,7 @@ export async function render(el) {
     const s = sheet(t("pet_col_title", { name: label }), h("div", { class: "stack" }, h("p", { class: "muted small" }, t("pet_col_hint")),
       h("div", { class: "pet-sw-grid" }, ["default", ...colors].map((cl) => {
         const have = cl === "default" || owned.has(cl);
-        return h("button", { type: "button", class: "pet-sw" + (sel === cl ? " on" : ""), disabled: !have && D.balance < cost,
+        return h("button", { type: "button", class: "pet-sw" + (sel === cl ? " on" : "") + (!have && D.balance < cost ? " dim" : ""),
           onclick: async () => { if (await call("/api/pet/color", { item, color: cl, action: have ? "set" : "buy" }, null, ["🎨", "✦"])) { s.close(); openColors(item, label, colors, cost); } } },
           h("i", { style: { background: cl === "default" ? "linear-gradient(135deg,#e5e7eb 50%,#9ca3af 50%)" : SWATCH[cl] } }),
           h("b", null, t("pet_col_" + cl)), h("small", null, have ? (sel === cl ? t("pet_col_used") : "") : t("pet_col_buy", { n: num(cost) })));
@@ -478,8 +478,7 @@ export async function render(el) {
         const hasRoom = p.worn.some((w) => w.startsWith("room_"));
         const on = it.id === "room_cozy" ? (!hasRoom || worn.has("room_cozy")) : worn.has(it.id);
         const card = h("button", {
-          class: "pet-card" + (on ? " on" : ""),
-          disabled: !has && D.balance < it.cost,
+          class: "pet-card" + (on ? " on" : "") + (!has && D.balance < it.cost ? " dim" : ""),
           onclick: (e) => has ? call("/api/pet/wear", { item: it.id, on: it.slot === "room" ? true : !on }, e) : call("/api/pet/buy", { item: it.id }, e, ["🎁", ACC_EMOJI[it.id], "✦"]),
         }, h("span", { class: "em" }, ACC_EMOJI[it.id]), h("b", null, t("pet_item_" + it.id)),
           h("small", null, has ? (on ? t("pet_take_off") : t("pet_wear")) : t("pet_cost", { n: num(it.cost) })));
@@ -492,7 +491,7 @@ export async function render(el) {
         const has = p.decor.owned.includes(it.id), placed = p.decor.placed.some((x) => x.id === it.id);
         const lbl = t("pet_decor_" + it.id);
         const sub = it.builtin ? t("pet_col_btn") : has ? (placed ? t("pet_take_off") : t("pet_decor_place")) : t("pet_cost", { n: num(it.cost) });
-        const card = h("button", { class: "pet-card" + (placed && !it.builtin ? " on" : ""), disabled: !it.builtin && !has && D.balance < it.cost,
+        const card = h("button", { class: "pet-card" + (placed && !it.builtin ? " on" : "") + (!it.builtin && !has && D.balance < it.cost ? " dim" : ""),
           onclick: (e) => it.builtin ? openColors(it.id, lbl, it.colors, it.color_cost)
             : has ? call("/api/pet/decor", { id: it.id, action: placed ? "remove" : "place", x: it.zone === "floor" ? 0.2 : 0.5, y: it.zone === "floor" ? 0.86 : it.zone === "wall" ? 0.28 : 0.3 }, e)
               : call("/api/pet/decor", { id: it.id, action: "buy" }, e, ["🎁", DECOR_EMOJI[it.id], "✦"]) },

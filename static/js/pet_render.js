@@ -212,9 +212,8 @@ export function createPetStage(container, initial, onInteract) {
     if (mini && mini.drag) { mini.drag.h.push({ x: p.x, y: p.y, t: performance.now() }); if (mini.drag.h.length > 8) mini.drag.h.shift(); }
     if (ball && ball.dragging) {
       const now = performance.now();
-      const dt = Math.max(0.008, (now - ball.lastT) / 1000);
-      ball.vx = Math.max(-750, Math.min(750, (p.x - ball.lastX) / dt));
-      ball.vy = Math.max(-750, Math.min(750, (p.y - ball.lastY) / dt));
+      (ball.h = ball.h || []).push({ x: p.x, y: p.y, t: now }); while (ball.h.length > 2 && now - ball.h[0].t > 140) ball.h.shift();
+      const fv = ballFlick(now); ball.vx = fv.vx; ball.vy = fv.vy;
       ball.x = Math.max(ball.r, Math.min(W - ball.r, p.x));
       ball.y = Math.max(H * 0.56, Math.min(H - ball.r, p.y));   // توپ رو نمیشه بالا برد و توی سبد گذاشت
       ball.lastX = p.x; ball.lastY = p.y; ball.lastT = now;
@@ -423,6 +422,35 @@ export function createPetStage(container, initial, onInteract) {
 
   // ── بسکتبال: ۱۰ شوت، سه سطح (حلقه‌ی ثابت ← متحرک ← متحرک + باد)، شوت طلایی، رکورد ──
   const BALL_SHOTS = 10;
+  const ballG = () => 820 * Math.max(0.8, Math.min(1.4, H / 250));          // گرانش (px/s²)
+  const ballHoopX = (tm) => { const lv = ballLevel(ball); return lv >= 1 ? W * 0.79 + Math.sin(tm / 1000 * 1.3) * W * 0.1 : W * 0.8; };
+  // سرعت رهاکردن از روی حرکت ۱۲۰ms آخر انگشت؛ اگر انگشت قبل از رها شدن ایستاده باشد، پرتاب ضعیف می‌شود
+  function ballFlick(now) {
+    const h = ball.h || []; if (h.length < 2) return { vx: 0, vy: 0 };
+    const a = h.find((q) => now - q.t < 130) || h[0], b = h[h.length - 1], dt = Math.max(0.016, (b.t - a.t) / 1000);
+    const age = (now - b.t) / 1000, fade = age > 0.07 ? Math.max(0, 1 - (age - 0.07) / 0.08) : 1;
+    let vx = ((b.x - a.x) / dt) * fade, vy = ((b.y - a.y) / dt) * fade;
+    const m = Math.hypot(vx, vy), cap = 1250 * Math.max(0.85, H / 250 * 0.9); if (m > cap) { vx *= cap / m; vy *= cap / m; }
+    return { vx: vx * 0.8, vy: vy * 0.8 };
+  }
+  // نقطه‌ی عبور از ارتفاع حلقه و زمانش، برای راهنما و کمک‌هدف
+  function ballAim(x, y, vx, vy, wind) {
+    const g = ballG(), hy = H * 0.3, disc = vy * vy + 2 * g * (hy - y);
+    if (disc < 0) return null;
+    const t = (-vy + Math.sqrt(disc)) / g;
+    return { t, x: x + vx * t + 0.5 * (wind || 0) * t * t };
+  }
+  function ballLaunch(v) {   // کمک‌هدف ملایم: اگر نزدیک حلقه بود کمی به سمت حلقه هدایتش می‌کند
+    const b = ball, a = ballAim(b.x, b.y, v.vx, v.vy, b.wind);
+    if (a && a.t > 0.15) { const err = ballHoopX(performance.now() + a.t * 1000) - a.x; if (Math.abs(err) < 70) v.vx += (err * 0.45) / a.t; }
+    b.vx = v.vx; b.vy = v.vy;
+  }
+  function ballGuide(x, y, vx, vy) {   // فقط ابتدای مسیر با چند نقطه؛ نه کل مسیر
+    const g = ballG(), a = ballAim(x, y, vx, vy, ball.wind), T = a ? a.t * 0.42 : 0.5;
+    c.save(); c.fillStyle = "#fff";
+    for (let i = 1; i <= 7; i++) { const tt = (T * i) / 7; c.globalAlpha = 0.85 * (1 - (i - 1) / 7); c.beginPath(); c.arc(x + vx * tt + 0.5 * (ball.wind || 0) * tt * tt, y + vy * tt + 0.5 * g * tt * tt, 3.4 - i * 0.22, 0, 6.283); c.fill(); }
+    c.restore();
+  }
   const ballLevel = (b) => (b.shot < 3 ? 0 : b.shot < 6 ? 1 : 2);
   function ballNewShot() {
     const b = ball, lv = ballLevel(b);
@@ -786,7 +814,10 @@ export function createPetStage(container, initial, onInteract) {
     if (bath) { bath.draggingTool = null; bath.spraying = false; }
     if (ball && ball.dragging) {
       ball.dragging = false;
-      if (ball.vy < -170) { ball.thrown = true; ball.t0 = performance.now(); ball.restAt = 0; trigger("play"); }   // رها کردن آرام = پرتاب نیست
+      const fv = ballFlick(performance.now());
+      if (fv.vy < -230) { ballLaunch(fv); ball.thrown = true; ball.t0 = performance.now(); ball.lt = ball.t0; ball.restAt = 0; trigger("play"); }   // رها کردن آرام = پرتاب نیست
+      else { ball.vx = 0; ball.vy = 0; }
+      ball.h = [];
     }
     if (mini && mini.kind === "pen" && mini.drag) penRelease();
   };
@@ -1860,37 +1891,42 @@ export function createPetStage(container, initial, onInteract) {
       c.strokeStyle = col; c.lineWidth = 3.4; c.lineCap = "round"; c.beginPath(); c.ellipse(hx, hy, hw2, 5, 0, 0, 6.283); c.stroke();
       if (b.over) { if (now > b.over) { ballFinish(); } }
       else if (!b.dragging) {
-        const pyBall = b.y;
-        b.vy += 420 * 0.016;
-        if (b.thrown && b.wind) b.vx += b.wind * 0.016;
-        b.x += b.vx * 0.016; b.y += b.vy * 0.016;
-        b.vx *= 0.992; b.rot += b.vx * 0.0028;
+        const G = ballG(), dtF = Math.min(0.034, Math.max(0.004, (now - (b.lt || now)) / 1000)); b.lt = now;
+        const steps = Math.ceil(dtF / 0.008), dt = dtF / steps;
         let hit = false;
-        if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.84; hit = true; }
-        if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * 0.84; hit = true; }
-        if (b.y < b.r + 44) { b.y = b.r + 44; b.vy = Math.abs(b.vy) * 0.82; hit = true; }
-        if (b.y > H - b.r - 6) {
-          b.y = H - b.r - 6;
-          if (Math.abs(b.vy) > 45) { b.vy = -Math.abs(b.vy) * 0.72; hit = true; }
-          else { b.vy = 0; b.vx *= 0.9; }
-        }
-        // برخورد با لبه‌های حلقه و تخته
-        for (const rx of [hx - hw2, hx + hw2]) {
-          const ddx = b.x - rx, ddy = b.y - hy, dd = Math.hypot(ddx, ddy), rr = b.r * 0.55 + 3;
-          if (dd < rr && dd > 0.01) {
-            const nx = ddx / dd, ny = ddy / dd, vn = b.vx * nx + b.vy * ny;
-            if (vn < 0) { b.vx = (b.vx - 1.7 * vn * nx) * 0.8; b.vy = (b.vy - 1.7 * vn * ny) * 0.8; b.rim = true; spawn("✨", rx, hy, 1, 12); onInteract?.("tap"); }
-            b.x = rx + nx * rr; b.y = hy + ny * rr;
+        for (let k = 0; k < steps; k++) {
+          const pyBall = b.y;
+          b.vy += G * dt;
+          if (b.thrown && b.wind) b.vx += b.wind * dt;
+          b.x += b.vx * dt; b.y += b.vy * dt;
+          b.vx *= 1 - 0.12 * dt;
+          b.rot += (b.vx * dt / b.r) * 0.8;
+          // دیوارهای کنار: فقط یک جهش ملایم؛ سقف ندارد و توپ می‌تواند از بالای صفحه بگذرد و با قوس برگردد
+          if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.5; hit = true; }
+          if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * 0.5; hit = true; }
+          if (b.y > H - b.r - 6) {
+            b.y = H - b.r - 6;
+            if (Math.abs(b.vy) > 70) { b.vy = -Math.abs(b.vy) * 0.58; b.vx *= 0.9; hit = true; }
+            else { b.vy = 0; b.vx *= 0.94; }
           }
-        }
-        if (b.x + b.r * 0.6 > hx + hw2 + 3 && b.x < hx + hw2 + 12 && b.y > hy - 36 && b.y < hy + 10 && b.vx > 0) { b.vx = -Math.abs(b.vx) * 0.55; b.rim = true; onInteract?.("tap"); }
-        if (!b.scored && b.thrown && pyBall < hy && b.y >= hy && b.vy > 0 && Math.abs(b.x - hx) < hw2 - 5) {
-          b.scored = true; b.scoredAt = now; b.streak++; b.made++; b.best = Math.max(b.best, b.streak);
-          const swish = !b.rim, far = Math.abs(hx - b.sx) > W * 0.5;
-          let pts = 2 + (swish ? 1 : 0) + (far ? 1 : 0) + Math.min(3, b.streak - 1); if (b.gold) pts *= 2;
-          b.score += pts;
-          b.pop = { txt: `+${pts}${swish ? " سووش!" : ""}${far ? " دور!" : ""}`, x: hx, y: hy - 24, t0: now };
-          spawn("⭐", hx, hy + 10, 4, 30); spawn("💛", cx, baseY - 90 * sc, 2, 28); trigger("play"); hopUntil = now + 480; onInteract?.(swish ? "sport:swish" : "sport:goal");
+          // برخورد با لبه‌های حلقه و تخته
+          for (const rx of [hx - hw2, hx + hw2]) {
+            const ddx = b.x - rx, ddy = b.y - hy, dd = Math.hypot(ddx, ddy), rr = b.r * 0.55 + 3;
+            if (dd < rr && dd > 0.01) {
+              const nx = ddx / dd, ny = ddy / dd, vn = b.vx * nx + b.vy * ny;
+              if (vn < 0) { b.vx = (b.vx - 1.5 * vn * nx) * 0.88; b.vy = (b.vy - 1.5 * vn * ny) * 0.88; b.rim = true; spawn("✨", rx, hy, 1, 12); onInteract?.("tap"); }
+              b.x = rx + nx * rr; b.y = hy + ny * rr;
+            }
+          }
+          if (b.x + b.r * 0.6 > hx + hw2 + 3 && b.x < hx + hw2 + 12 && b.y > hy - 36 && b.y < hy + 10 && b.vx > 0) { b.vx = -Math.abs(b.vx) * 0.45; b.rim = true; onInteract?.("tap"); }
+          if (!b.scored && b.thrown && pyBall < hy && b.y >= hy && b.vy > 0 && Math.abs(b.x - hx) < hw2 - 5) {
+            b.scored = true; b.scoredAt = now; b.streak++; b.made++; b.best = Math.max(b.best, b.streak);
+            const swish = !b.rim, far = Math.abs(hx - b.sx) > W * 0.5;
+            let pts = 2 + (swish ? 1 : 0) + (far ? 1 : 0) + Math.min(3, b.streak - 1); if (b.gold) pts *= 2;
+            b.score += pts;
+            b.pop = { txt: `+${pts}${swish ? " سووش!" : ""}${far ? " دور!" : ""}`, x: hx, y: hy - 24, t0: now };
+            spawn("⭐", hx, hy + 10, 4, 30); spawn("💛", cx, baseY - 90 * sc, 2, 28); trigger("play"); hopUntil = now + 480; onInteract?.(swish ? "sport:swish" : "sport:goal");
+          }
         }
         if (hit && Math.hypot(b.vx, b.vy) > 90) {
           trigger("play"); spawn("✨", b.x, b.y, 2, 18);
@@ -1902,7 +1938,10 @@ export function createPetStage(container, initial, onInteract) {
           if ((b.restAt && now - b.restAt > 550) || (b.scored && now - b.scoredAt > 1500) || now - b.t0 > 7000) ballResolve(now);
         }
       }
-      if (!b.over) {
+      if (b.dragging && b.vy < -230) ballGuide(b.x, b.y, b.vx, b.vy);
+      if (!b.over && b.y < -b.r) {   // توپ بالاتر از صفحه است: نشانگر کوچک بالای صفحه
+        c.save(); c.globalAlpha = Math.max(0.35, 1 - (-b.y) / (H * 0.9)); c.fillStyle = "#fff"; c.font = "13px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("🏀", b.x, 9); c.restore();
+      } else if (!b.over) {
         c.save();
         c.globalAlpha = 1; c.fillStyle = "#ffffff";
         c.translate(b.x, b.y); c.rotate(b.rot);
