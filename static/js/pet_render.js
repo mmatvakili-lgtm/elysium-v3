@@ -1368,6 +1368,28 @@ export function createPetStage(container, initial, onInteract) {
     c.fillStyle = "#ffd23f"; c.beginPath(); c.arc(0, nk + 7, 4.4, 0, 6.283); c.fill(); c.fillStyle = "#fff6b0"; c.beginPath(); c.arc(-1.2, nk + 5.8, 1.5, 0, 6.283); c.fill();
   }
 
+  // شال: حلقه‌ای سه‌بعدی دور گردن (پشتِ چانه، بالای شانه‌ها). قوس پشتی تیره‌تر، قوس جلویی روشن با سایه و چین، یک دمِ آویزان روی سینه.
+  // همه‌چیز از headR هر مرحله/حیوان می‌آید و پیش از سر کشیده می‌شود تا چانه لبه‌ی بالایی را بپوشاند.
+  function drawScarf(spc) {
+    const sp2 = PALS[st.colors?.scarf] || ["#ff8585", "#e85d5d"];
+    const R = spc.headR, ny = spc.headY + R * 0.78, rx = R * 0.74, ry = R * 0.23, th = R * 0.3, PI = Math.PI;
+    c.save(); c.translate(0, ny); c.lineCap = "round";
+    c.strokeStyle = "rgba(0,0,0,.16)"; c.lineWidth = th; c.beginPath(); c.ellipse(0, 3, rx, ry, 0, 0.05, PI - 0.05); c.stroke();
+    c.strokeStyle = sp2[1]; c.lineWidth = th * 0.92; c.beginPath(); c.ellipse(0, 0, rx, ry, 0, PI, 6.283); c.stroke();
+    const g = c.createLinearGradient(0, ry - th * 0.5, 0, ry + th * 0.5); g.addColorStop(0, sp2[0]); g.addColorStop(1, sp2[1]);
+    c.strokeStyle = g; c.lineWidth = th; c.beginPath(); c.ellipse(0, 0, rx, ry, 0, 0, PI); c.stroke();
+    c.strokeStyle = "rgba(255,255,255,.3)"; c.lineWidth = th * 0.16; c.beginPath(); c.ellipse(0, -th * 0.1, rx, ry, 0, 0.3, PI - 0.3); c.stroke();
+    c.strokeStyle = "rgba(0,0,0,.13)"; c.lineWidth = 1.4;
+    for (const a of [0.18, 0.36, 0.64, 0.82]) { const x = rx * Math.cos(a * PI), y = ry * Math.sin(a * PI); c.beginPath(); c.moveTo(x, y - th * 0.32); c.lineTo(x, y + th * 0.32); c.stroke(); }
+    c.save(); c.translate(rx * 0.42, ry * 0.9); c.rotate(0.08);
+    const tl = R * 0.52, tw = th * 0.95, tg = c.createLinearGradient(0, 0, 0, tl); tg.addColorStop(0, sp2[0]); tg.addColorStop(1, sp2[1]);
+    c.fillStyle = "rgba(0,0,0,.14)"; c.beginPath(); c.roundRect(-tw / 2 + 1.5, 2, tw, tl, 4); c.fill();
+    c.fillStyle = tg; c.beginPath(); c.roundRect(-tw / 2, 0, tw, tl, 4); c.fill();
+    c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = 1.3; for (const u of [-0.28, 0.28]) { c.beginPath(); c.moveTo(u * tw, tl - 4.5); c.lineTo(u * tw, tl - 0.5); c.stroke(); }
+    c.restore();
+    c.restore();
+  }
+
   function drawAccessories(slot, worn, headR) {
     if (slot === "neck") {
       if (worn.includes("bowtie")) {
@@ -1377,11 +1399,6 @@ export function createPetStage(container, initial, onInteract) {
         c.beginPath(); c.moveTo(3, 28); c.quadraticCurveTo(10, 17, 21, 18); c.quadraticCurveTo(17, 28, 21, 38); c.quadraticCurveTo(10, 39, 3, 28); c.closePath(); c.fill();
         c.fillStyle = bp[0]; c.beginPath(); c.roundRect(-4.5, 22, 9, 12, 4); c.fill();
         c.fillStyle = "rgba(255,255,255,.18)"; c.beginPath(); c.ellipse(-12, 24, 5, 2, -0.3, 0, 6.283); c.ellipse(12, 24, 5, 2, 0.3, 0, 6.283); c.fill();
-      }
-      if (worn.includes("scarf")) {
-        const sp2 = PALS[st.colors?.scarf] || ["#ff8585", "#e85d5d"];
-        c.fillStyle = sp2[1]; c.beginPath(); c.roundRect(-30, 22, 60, 14, 7); c.fill();
-        c.fillStyle = sp2[0]; c.beginPath(); c.roundRect(9, 31, 11, 17, 5); c.fill();
       }
     }
     if (slot === "face" && worn.includes("glasses")) {
@@ -1437,9 +1454,12 @@ export function createPetStage(container, initial, onInteract) {
         c.save(); c.translate(headR * 0.84, -headR * 0.46); c.rotate(0.4);
         const loop = (sx) => { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(sx * 7, -13, sx * 22, -12, sx * 21, 0); c.bezierCurveTo(sx * 22, 12, sx * 7, 13, 0, 0); c.closePath(); };
         const wp = PALS[st.colors?.bow] || ["#ff6b9d", "#e0447f"];
-        c.fillStyle = wp[0];                                  // دو دم کاملاً جدا از هم (با فاصله‌ی روشن بینشان)
-        c.save(); c.rotate(-0.5); c.scale(0.72, 0.84);        // دم‌ها به‌سمت بیرون و پایین می‌افتند تا روی چشم نیایند
-        for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(sx * 2.5, 3); c.lineTo(sx * 5.5, 2.5); c.lineTo(sx * 18, 20); c.lineTo(sx * 13, 18.5); c.lineTo(sx * 11, 24.5); c.closePath(); c.fill(); }
+        c.save(); c.rotate(-0.4);                              // دم‌ها در چارچوب بدون چرخش: از گره آویزان، به‌سمت بیرونِ صورت؛ بلند و از هم جدا، نه روی چشم و نه پشتِ حلقه‌ها
+        for (const [ang, col] of [[0.04, wp[0]], [-0.62, wp[1]]]) {
+          c.save(); c.translate(0, 2); c.rotate(ang); c.fillStyle = col;
+          c.beginPath(); c.moveTo(-2.4, 0); c.lineTo(2.4, 0); c.lineTo(4.2, 24); c.lineTo(0, 20); c.lineTo(-4.2, 24); c.closePath(); c.fill();
+          c.strokeStyle = "rgba(160,30,80,.35)"; c.lineWidth = 1; c.stroke(); c.restore();
+        }
         c.restore();
         c.fillStyle = wp[0]; loop(-1); c.fill(); loop(1); c.fill();
         c.fillStyle = "rgba(255,255,255,.28)"; c.beginPath(); c.ellipse(-12, -3.5, 6, 2.4, -0.25, 0, 6.283); c.ellipse(12, -3.5, 6, 2.4, 0.25, 0, 6.283); c.fill();
@@ -1705,9 +1725,7 @@ export function createPetStage(container, initial, onInteract) {
 
 
     const headR = spc.headR;
-    if (!bath && worn.includes("scarf")) {            // شال دور گردن است: به بدن وصل، زیر چانه و پشتِ سر (لبه‌ی بالایش زیر سر می‌رود)
-      c.save(); c.translate(0, spc.headY + spc.headR * 0.98 - 26); drawAccessories("neck", ["scarf"], spc.headR); c.restore();
-    }
+    if (!bath && worn.includes("scarf")) drawScarf(spc);   // شال دور گردن: به بدن وصل، پشتِ چانه و پیش از سر (چانه لبه‌ی بالایش را می‌پوشاند)
     c.save(); c.translate(0, spc.headY - breathe * 2.3 + headDrop); c.rotate(tilt);
     c.fillStyle = "rgba(0,0,0,.14)"; c.beginPath(); c.ellipse(0, headR - 4, 28, 7, 0, 0, 6.283); c.fill();
 
