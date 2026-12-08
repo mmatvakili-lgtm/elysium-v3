@@ -265,6 +265,12 @@ def _tell_partner(uid, when, mood, pain, syms):
     lang = partner["lang"]
     shown = [tr(lang, "cyl_sym_" + k) for k in syms[:4]]
     tip = tr(lang, "cyl_tip_" + syms[0]) if syms else tr(lang, "cyl_tip_mood_low" if mood and mood <= 2 else "cyl_tip_pain_high")
+    try:                                                          # راهنمای تحلیل‌شده (هوش مصنوعی یا تحلیل ترکیبی محلی) جای نکته‌ی ساده می‌نشیند
+        gd = cycle.partner_card(get_db(), partner, use_ai=True).get("guide")
+        if gd:
+            tip = gd["headline"] + "\n" + "\n".join("• " + x for x in gd["do"][:3]) + (("\n⚠️ " + gd["watch"]) if gd.get("watch") else "")
+    except Exception:
+        pass
     sep = "، " if lang == "fa" else ", "
     lines = []
     if mood:
@@ -287,6 +293,16 @@ def log_delete(day):
 @sec.in_space
 def partner_view():
     return ok(**cycle.partner_card(get_db(), g.user))
+
+
+@bp.get("/cycle/partner/guide")
+@sec.in_space
+def partner_guide():
+    """همان کارتِ همراه ولی با تحلیل هوش مصنوعی (اگر در دسترس باشد)؛ فرانت اول نسخه‌ی محلی را نشان می‌دهد و بعد این را جایگزین می‌کند"""
+    if not sec.hit(f"cycle-guide:{g.user['id']}", 30, 3600):
+        return sec.err("rate_limited", 429)
+    card = cycle.partner_card(get_db(), g.user, use_ai=True)
+    return ok(guide=card.get("guide"))
 
 
 @bp.post("/cycle/erase")

@@ -383,7 +383,7 @@ def insights(periods, logs, L, P):
 
 
 # ---------------------------------------------------------------- کارت همراه و خروجی
-def partner_card(db, viewer):
+def partner_card(db, viewer, use_ai=False):
     """آنچه همراهِ بیننده اجازه‌ی دیدنش را داده. اگر چیزی به اشتراک گذاشته نشده باشد، حتی وجود ردیابی هم لو نمی‌رود."""
     if not viewer["space_id"]:
         return {"shared": False}
@@ -403,10 +403,15 @@ def partner_card(db, viewer):
     if ps:
         out["days_to_next"] = max(state["days_to_next"], 0)
     if ps and st["share_level"] >= 2:
-        row = db.execute("SELECT mood,energy,pain,symptoms FROM cycle_logs WHERE user_id=? AND day=?", (owner["id"], today.isoformat())).fetchone()
+        row = db.execute("SELECT mood,energy,pain,flow,symptoms FROM cycle_logs WHERE user_id=? AND day=?", (owner["id"], today.isoformat())).fetchone()
         if row:
-            out["today"] = {"mood": row["mood"], "energy": row["energy"], "pain": row["pain"],
+            out["today"] = {"mood": row["mood"], "energy": row["energy"], "pain": row["pain"], "flow": row["flow"],
                             "symptoms": [s for s in (row["symptoms"] or "").split(",") if s in SYMPTOMS]}
+    if ps:
+        from . import cycle_guide
+        snap = cycle_guide.snapshot(ps, out.get("today"), st["share_level"])
+        snap["period_day"] = state["phase_day"] if ps == "period" else None
+        out["guide"] = cycle_guide.guide(snap, viewer["lang"], use_ai=use_ai)
     return out
 
 
