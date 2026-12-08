@@ -1381,7 +1381,7 @@ export function createPetStage(container, initial, onInteract) {
       if (worn.includes("scarf")) {
         const sp2 = PALS[st.colors?.scarf] || ["#ff8585", "#e85d5d"];
         c.fillStyle = sp2[1]; c.beginPath(); c.roundRect(-30, 22, 60, 14, 7); c.fill();
-        c.fillStyle = sp2[0]; c.beginPath(); c.roundRect(10, 30, 12, 24, 5); c.fill();
+        c.fillStyle = sp2[0]; c.beginPath(); c.roundRect(9, 31, 11, 17, 5); c.fill();
       }
     }
     if (slot === "face" && worn.includes("glasses")) {
@@ -1438,7 +1438,9 @@ export function createPetStage(container, initial, onInteract) {
         const loop = (sx) => { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(sx * 7, -13, sx * 22, -12, sx * 21, 0); c.bezierCurveTo(sx * 22, 12, sx * 7, 13, 0, 0); c.closePath(); };
         const wp = PALS[st.colors?.bow] || ["#ff6b9d", "#e0447f"];
         c.fillStyle = wp[0];                                  // دو دم کاملاً جدا از هم (با فاصله‌ی روشن بینشان)
+        c.save(); c.rotate(-0.5); c.scale(0.72, 0.84);        // دم‌ها به‌سمت بیرون و پایین می‌افتند تا روی چشم نیایند
         for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(sx * 2.5, 3); c.lineTo(sx * 5.5, 2.5); c.lineTo(sx * 18, 20); c.lineTo(sx * 13, 18.5); c.lineTo(sx * 11, 24.5); c.closePath(); c.fill(); }
+        c.restore();
         c.fillStyle = wp[0]; loop(-1); c.fill(); loop(1); c.fill();
         c.fillStyle = "rgba(255,255,255,.28)"; c.beginPath(); c.ellipse(-12, -3.5, 6, 2.4, -0.25, 0, 6.283); c.ellipse(12, -3.5, 6, 2.4, 0.25, 0, 6.283); c.fill();
         c.strokeStyle = "rgba(160,30,80,.35)"; c.lineWidth = 1; loop(-1); c.stroke(); loop(1); c.stroke();
@@ -1703,6 +1705,9 @@ export function createPetStage(container, initial, onInteract) {
 
 
     const headR = spc.headR;
+    if (!bath && worn.includes("scarf")) {            // شال دور گردن است: به بدن وصل، زیر چانه و پشتِ سر (لبه‌ی بالایش زیر سر می‌رود)
+      c.save(); c.translate(0, spc.headY + spc.headR * 0.98 - 26); drawAccessories("neck", ["scarf"], spc.headR); c.restore();
+    }
     c.save(); c.translate(0, spc.headY - breathe * 2.3 + headDrop); c.rotate(tilt);
     c.fillStyle = "rgba(0,0,0,.14)"; c.beginPath(); c.ellipse(0, headR - 4, 28, 7, 0, 0, 6.283); c.fill();
 
@@ -1853,7 +1858,7 @@ export function createPetStage(container, initial, onInteract) {
       const nk = spc.headY + spc.headR * 0.98;
       if (stage === "baby" && !outfit && !worn.includes("scarf") && !worn.includes("bowtie")) { c.save(); c.translate(0, nk); c.fillStyle = "#fff"; c.beginPath(); c.moveTo(-17, -4); c.quadraticCurveTo(0, 6, 17, -4); c.quadraticCurveTo(15, 20, 0, 22); c.quadraticCurveTo(-15, 20, -17, -4); c.fill(); c.fillStyle = "#ff8fa8"; c.font = "10px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("♥", 0, 11); c.restore(); }
       if (worn.includes("cape")) drawCapeCollar(spc);
-      for (const id of ["scarf", "bowtie"]) if (worn.includes(id)) { c.save(); c.translate(0, nk - (id === "scarf" ? 19 : 28) - 2); drawAccessories("neck", [id], spc.headR); c.restore(); }
+      for (const id of ["bowtie"]) if (worn.includes(id)) { c.save(); c.translate(0, nk - 28 - 2); drawAccessories("neck", [id], spc.headR); c.restore(); }
     }
 
 
