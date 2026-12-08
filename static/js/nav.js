@@ -9,8 +9,9 @@ export const GROUPS = [
   { id: "talk", icon: "mail", label: "grp_talk", items: [["letters", "mail", "nav_letters"], ["pigeon", "bird", "nav_pigeon"], ["feelings", "palette", "nav_feelings"], ["vault", "lock", "nav_vault"]] },
   { id: "mem", icon: "image", label: "grp_mem", items: [["gallery", "image", "nav_gallery"], ["gallery/galaxy", "sparkle", "nav_galaxy"], ["music", "music", "nav_music"]] },
   { id: "us", icon: "heart", label: "grp_us", items: [["timeline", "calendar", "nav_timeline"], ["map", "pin", "nav_map"], ["sky", "cloud", "nav_sky"], ["keepsakes", "gem", "nav_keepsakes"], ["keepsakes/reasons", "heart", "nav_reasons"], ["constellation", "star", "nav_constellation"]] },
+  { id: "together", icon: "star", label: "grp_together", items: [["know", "heart", "nav_know"], ["missions", "check", "nav_missions"], ["journal", "book", "nav_journal"], ["wrapped", "gem", "nav_wrapped"]] },
+  { id: "pet", single: true, icon: "heart", route: "pet", label: "nav_pet" },
   { id: "cycle", single: true, icon: "moon", route: "cycle", label: "nav_cycle" },
-  { id: "together", icon: "star", label: "grp_together", items: [["know", "heart", "nav_know"], ["missions", "check", "nav_missions"], ["pet", "heart", "nav_pet"], ["journal", "book", "nav_journal"], ["wrapped", "gem", "nav_wrapped"]] },
   { id: "me", icon: "gear", label: "grp_me", items: [["settings/profile", "user", "nav_profile"], ["settings/look", "palette", "nav_look"], ["settings/security", "shield", "nav_security"], ["settings/telegram", "send", "nav_telegram"], ["settings/space", "home", "nav_space"], ["admin", "shield", "nav_admin"]] },
 ];
 const DOCK = [["home", "home", "nav_home"], ["letters", "mail", "nav_letters"], ["gallery", "image", "nav_gallery"], ["music", "music", "nav_music"]];

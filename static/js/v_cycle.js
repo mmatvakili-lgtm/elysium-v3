@@ -378,6 +378,22 @@ export async function render(el, arg) {
       PC.shared ? h("p", { class: "hint" }, PC.notify ? t("cy_watch_on", { name, n: num(PC.remind_days || 2) }) : t("cy_watch_off", { name })) : null);
   }
 
+  // راهنمای رفتار: اول تحلیل محلی فوری، بعد (اگر هوش مصنوعی در دسترس باشد) نسخه‌ی دقیق‌تر جایگزین می‌شود
+  function guideBox() {
+    const box = h("section", { class: "panel glass reveal cy-guide" });
+    const list = (title, arr, ic) => arr?.length ? h("div", { class: "cyg-sec" }, h("h4", null, ic + " " + title), h("ul", { class: "cy-points" }, arr.map((x) => h("li", null, x)))) : null;
+    const paint = (gd, loading) => box.replaceChildren(
+      h("div", { class: "cyg-top" }, h("span", { class: "cyg-badge cyg-" + gd.level }, t("cyg_lv_" + gd.level)),
+        h("small", { class: "muted" }, loading ? t("cyg_loading") : gd.source === "ai" ? t("cyg_ai") : t("cyg_local"))),
+      h("h3", null, gd.headline), gd.feel ? h("p", { class: "muted" }, gd.feel) : null,
+      gd.watch ? h("p", { class: "cyg-watch" }, "⚠️ " + gd.watch) : null,
+      list(t("cyg_do"), gd.do, "💗"), list(t("cyg_avoid"), gd.avoid, "🚫"), list(t("cyg_bring"), gd.bring, "🛍"),
+      gd.say?.length ? h("div", { class: "cyg-sec" }, h("h4", null, "💬 " + t("cyg_say")), gd.say.map((x) => h("p", { class: "cyg-say" }, "«" + x + "»"))) : null);
+    paint(PC.guide, true);
+    api.get("/api/cycle/partner/guide").then((r) => paint(r.guide || PC.guide, false)).catch(() => paint(PC.guide, false));
+    return box;
+  }
+
   function partnerView() {
     const name = S.partner?.display_name || "";
     if (!PC.shared) return h("div", { class: "stack" }, h("section", { class: "panel glass reveal" }, empty(t("cy_partner_none"))), watchPanel());
@@ -392,7 +408,7 @@ export async function render(el, arg) {
       PC.days_to_next > 0 ? h("p", { class: "muted" }, t("cy_partner_next", { n: num(PC.days_to_next) })) : null,
       td ? h("div", { class: "cy-chips" }, td.mood ? h("span", { class: "chip" }, MOODS[td.mood - 1] + " " + t("cmood_" + td.mood)) : null, td.energy ? h("span", { class: "chip" }, "⚡ " + num(td.energy) + "/" + num(5)) : null,
         td.pain ? h("span", { class: "chip" }, "🌀 " + num(td.pain) + "/" + num(5)) : null, td.symptoms.map((k) => h("span", { class: "chip" }, t("sym_" + k)))) : null),
-    h("section", { class: "panel glass reveal" }, h("h3", null, t("cyt_title")), h("p", { class: "muted" }, t("cyt_state_" + PC.state)),
+    PC.guide ? guideBox() : h("section", { class: "panel glass reveal" }, h("h3", null, t("cyt_title")), h("p", { class: "muted" }, t("cyt_state_" + PC.state)),
       careTips.length ? h("ul", { class: "cy-points" }, careTips.map((k) => h("li", null, icon("heart"), t("cyt_" + k)))) : null),
     h("section", { class: "panel glass reveal" }, h("h3", null, t("cy_care_title")), h("p", { class: "muted" }, t("cy_care_text", { name })),
       h("div", { class: "cy-care" }, CARE[PC.state].map((k) => h("button", { class: "cy-carebtn", onclick: () => send(k) }, h("span", { class: "cy-careic" }, CARE_EMOJI[k]), t("cyc_" + k))))),

@@ -289,7 +289,7 @@ export function createPetStage(container, initial, onInteract) {
     return null;
   };
   const shadowAt = (x, y, w) => { c.fillStyle = "rgba(0,0,0,.28)"; c.beginPath(); c.ellipse(x, y, w, w * 0.22, 0, 0, 6.283); c.fill(); };
-  const emo = (e, x, y, size, rot = 0) => { c.save(); c.translate(x, y); if (rot) c.rotate(rot); c.font = size + "px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(e, 0, 0); c.restore(); };
+  const emo = (e, x, y, size, rot = 0) => { c.save(); c.translate(x, y); if (rot) c.rotate(rot); c.fillStyle = "#fff"; c.globalAlpha = 1; c.font = size + "px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(e, 0, 0); c.restore(); };
   const emoFloor = (e, size) => (x, y, t, u) => { shadowAt(x, y, size * u * 0.42); emo(e, x, y - size * u * 0.48, size * u); };
   const emoAir = (e, size, spin) => (x, y, t, u) => { const bob = Math.sin(t * 1.1 + x) * 4 * u; emo(e, x, y + bob, size * u, Math.sin(t * 0.6 + x) * spin); };
   const rnd = (x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
@@ -594,7 +594,7 @@ export function createPetStage(container, initial, onInteract) {
       c.fillStyle = lg(0, H * 0.55, "#8fd0ff", "#e8f6ff"); c.fillRect(0, 0, W, H * 0.55);
       c.fillStyle = "#b98a54"; c.fillRect(0, H * 0.34, W, H * 0.22); c.fillStyle = "rgba(0,0,0,.14)"; for (let x = 0; x < W; x += 22) c.fillRect(x, H * 0.34, 2, H * 0.22);
       c.fillStyle = lg(H * 0.56, H, "#6fc16a", "#3f8f4a"); c.fillRect(0, H * 0.56, W, H * 0.44);
-      c.font = "16px sans-serif"; c.textAlign = "center"; for (let i = 0; i < 8; i++) c.fillText(["🌼", "🌷", "🌸"][i % 3], (i * 113) % W, H * 0.62 + ((i * 37) % 60));
+      drawGarden();
     }
   }
 
@@ -679,9 +679,50 @@ export function createPetStage(container, initial, onInteract) {
   }
 
   // ── مینی‌بازی‌ها: قایم‌باشک و آشپزی ──
-  const SEEK = [[0.14, 0.7, "🪴"], [0.38, 0.8, "📦"], [0.62, 0.74, "🧺"], [0.86, 0.7, "🛏️"]];
+  const SEEK = [[0.13, 0.72, "tree"], [0.37, 0.82, "bush"], [0.63, 0.76, "barrel"], [0.87, 0.72, "house"]];
   const FOODS = ["🥕", "🍅", "🥩", "🧀", "🍄", "🥦", "🐟", "🍎"];
   const seekSpots = () => SEEK.map(([fx, fy, e]) => ({ x: W * fx, y: H * fy, e }));
+  // مخفیگاه‌های حیاط: درخت، بوته‌ی توت، بشکه‌ی چوبی، خانه‌ی سگ (وکتور، با سایه و جزئیات)
+  function drawSeekSpot(id, x, y, t, shake) {
+    const k = Math.max(0.8, Math.min(1.3, H / 260)), sw = Math.sin(t * 1.3 + x) * 1.2;
+    c.save(); c.translate(x + shake, y); c.scale(k, k); c.fillStyle = "rgba(0,0,0,.22)"; c.beginPath(); c.ellipse(0, 25, id === "tree" ? 26 : 22, 5, 0, 0, 6.283); c.fill();
+    if (id === "tree") {
+      const tg = c.createLinearGradient(-7, 0, 7, 0); tg.addColorStop(0, "#8a5a2b"); tg.addColorStop(1, "#5e3a18"); c.fillStyle = tg; c.beginPath(); c.moveTo(-7, 26); c.lineTo(-5, -4); c.lineTo(5, -4); c.lineTo(7, 26); c.closePath(); c.fill();
+      c.strokeStyle = "rgba(40,20,5,.35)"; c.lineWidth = 1; c.beginPath(); c.moveTo(-2, 22); c.lineTo(-2, 4); c.moveTo(2.5, 20); c.lineTo(3, 8); c.stroke();
+      for (const [cx, cy, r, col] of [[-13, -8, 14, "#2f7f3d"], [13, -8, 14, "#2f7f3d"], [0, -22, 17, "#3f9a4a"], [-6, -10, 15, "#4fb35a"], [8, -12, 13, "#58bd62"]]) { c.fillStyle = col; c.beginPath(); c.arc(cx + sw, cy, r, 0, 6.283); c.fill(); }
+      c.fillStyle = "rgba(255,255,255,.16)"; c.beginPath(); c.ellipse(-7 + sw, -26, 8, 4, -0.5, 0, 6.283); c.fill();
+      c.fillStyle = "#e8564a"; for (const [ax, ay] of [[-12, -4], [9, -14], [2, -24], [14, -3]]) { c.beginPath(); c.arc(ax + sw, ay, 2.4, 0, 6.283); c.fill(); }
+    } else if (id === "bush") {
+      for (const [cx, cy, r, col] of [[-16, 8, 13, "#2a7a3a"], [16, 8, 13, "#2a7a3a"], [0, 0, 17, "#3a9449"], [-8, 6, 14, "#46a656"], [9, 4, 13, "#4fb35a"]]) { c.fillStyle = col; c.beginPath(); c.arc(cx + sw * 0.5, cy, r, 0, 6.283); c.fill(); }
+      c.fillStyle = "#d8344f"; for (const [bx, by2] of [[-10, -2], [6, -8], [14, 6], [-3, 10], [-18, 10]]) { c.beginPath(); c.arc(bx, by2, 2.3, 0, 6.283); c.fill(); c.fillStyle = "rgba(255,255,255,.7)"; c.beginPath(); c.arc(bx - 0.7, by2 - 0.7, 0.7, 0, 6.283); c.fill(); c.fillStyle = "#d8344f"; }
+    } else if (id === "barrel") {
+      const bg = c.createLinearGradient(-17, 0, 17, 0); bg.addColorStop(0, "#9a6430"); bg.addColorStop(0.5, "#c08246"); bg.addColorStop(1, "#7d4f25");
+      c.fillStyle = bg; c.beginPath(); c.moveTo(-14, -14); c.quadraticCurveTo(-21, 6, -14, 26); c.lineTo(14, 26); c.quadraticCurveTo(21, 6, 14, -14); c.closePath(); c.fill();
+      c.fillStyle = "#5f5f6e"; for (const by2 of [-8, 18]) { c.beginPath(); c.roundRect(-17, by2, 34, 4, 1.5); c.fill(); }
+      c.strokeStyle = "rgba(60,30,10,.35)"; c.lineWidth = 1; for (const bx of [-6, 0, 6]) { c.beginPath(); c.moveTo(bx, -12); c.lineTo(bx, 25); c.stroke(); }
+      c.fillStyle = "#6e4420"; c.beginPath(); c.ellipse(0, -14, 14, 4.5, 0, 0, 6.283); c.fill(); c.fillStyle = "#3b2410"; c.beginPath(); c.ellipse(0, -14, 11, 3, 0, 0, 6.283); c.fill();
+    } else {
+      c.fillStyle = "#d9a066"; c.fillRect(-20, -4, 40, 30); c.fillStyle = "rgba(90,50,20,.25)"; for (let yy = 2; yy < 26; yy += 7) c.fillRect(-20, yy, 40, 1.2);
+      c.fillStyle = "#c2412f"; c.beginPath(); c.moveTo(-26, -3); c.lineTo(0, -26); c.lineTo(26, -3); c.closePath(); c.fill(); c.fillStyle = "#9c2e20"; c.beginPath(); c.moveTo(0, -26); c.lineTo(26, -3); c.lineTo(20, -3); c.lineTo(0, -20); c.closePath(); c.fill();
+      c.fillStyle = "#3b2410"; c.beginPath(); c.moveTo(-9, 26); c.lineTo(-9, 8); c.arc(0, 8, 9, Math.PI, 0); c.lineTo(9, 26); c.closePath(); c.fill();
+      c.fillStyle = "#fff6e8"; c.beginPath(); c.roundRect(-5, -12, 10, 5, 2); c.fill(); c.fillStyle = "#c2412f"; c.font = "6px sans-serif"; c.textAlign = "center"; c.fillText("🦴", 0, -8);
+    }
+    c.restore();
+  }
+  function drawGarden() {                                                       // پس‌زمینه‌ی حیاط: تپه، خورشید و ابر، سنگ‌فرش، علف و پروانه
+    const now = performance.now() / 1000;
+    c.fillStyle = "#fff3b0"; c.beginPath(); c.arc(W * 0.84, H * 0.13, 15, 0, 6.283); c.fill(); c.fillStyle = "rgba(255,243,176,.3)"; c.beginPath(); c.arc(W * 0.84, H * 0.13, 24, 0, 6.283); c.fill();
+    c.fillStyle = "rgba(255,255,255,.85)"; for (const [cx, cy, r] of [[0.2, 0.14, 1], [0.55, 0.2, 0.8]]) { const px = ((cx * W + now * 4 * r) % (W + 80)) - 40; for (const [dx, dy, rr] of [[0, 0, 12], [13, 3, 9], [-13, 4, 8]]) { c.beginPath(); c.arc(px + dx, cy * H + dy, rr * r, 0, 6.283); c.fill(); } }
+    c.fillStyle = "#7ec27a"; c.beginPath(); c.ellipse(W * 0.25, H * 0.35, W * 0.4, H * 0.07, 0, Math.PI, 6.283); c.fill(); c.fillStyle = "#68b36a"; c.beginPath(); c.ellipse(W * 0.78, H * 0.35, W * 0.36, H * 0.055, 0, Math.PI, 6.283); c.fill();
+    c.fillStyle = "rgba(255,255,255,.55)"; for (let i = 0; i < 7; i++) { c.beginPath(); c.ellipse(W * (0.3 + i * 0.07) + (i % 2) * 6, H * (0.6 + i * 0.055), 11 - i * 0.4, 4 + i * 0.25, 0, 0, 6.283); c.fill(); }
+    c.strokeStyle = "rgba(30,90,40,.55)"; c.lineWidth = 1.4; c.lineCap = "round";
+    for (let i = 0; i < 26; i++) { const gx = (i * 71 + 13) % W, gy = H * 0.6 + ((i * 53) % Math.floor(H * 0.36)); for (let j = -1; j <= 1; j++) { c.beginPath(); c.moveTo(gx + j * 3, gy); c.lineTo(gx + j * 4.5, gy - 6 - (j === 0 ? 3 : 0)); c.stroke(); } }
+    for (const [fx, fy, col] of [[0.05, 0.9, "#ffd23f"], [0.5, 0.93, "#ff8fb0"], [0.95, 0.88, "#ffffff"]]) { c.fillStyle = col; c.beginPath(); c.arc(W * fx, H * fy, 2.6, 0, 6.283); c.fill(); }
+    if (!LOW_END) for (const [bx, by2, col] of [[0.3, 0.5, "#ff9ec4"], [0.7, 0.46, "#ffd76a"]]) {
+      const px = W * bx + Math.sin(now * 0.7 + bx * 9) * 30, py = H * by2 + Math.cos(now * 1.1 + bx * 5) * 12, fl = Math.abs(Math.sin(now * 9 + bx * 7));
+      c.fillStyle = col; c.beginPath(); c.ellipse(px - 3.5, py, 3.4 * fl + 0.6, 4.2, -0.3, 0, 6.283); c.ellipse(px + 3.5, py, 3.4 * fl + 0.6, 4.2, 0.3, 0, 6.283); c.fill();
+    }
+  }
   const cookSpot = () => ({ x: W * 0.14, y: H * 0.62 });
   const cookItems = () => mini.pool.map((e, i) => ({ e, x: W * (i + 1) / (mini.pool.length + 1), y: H - 30 }));
   function seekHide() {
@@ -726,7 +767,7 @@ export function createPetStage(container, initial, onInteract) {
       if (m.phase !== "hidden") return;
       const sp = seekSpots();
       let hit = -1;
-      for (let i = 0; i < sp.length; i++) if (Math.hypot(p.x - sp[i].x, p.y - sp[i].y) < 38) hit = i;
+      for (let i = 0; i < sp.length; i++) if (Math.hypot(p.x - sp[i].x, p.y - sp[i].y) < 48) hit = i;
       if (hit < 0) return;
       if (hit === m.hide) {
         m.phase = "found"; m.found++; m.next = now + 1300;
@@ -843,15 +884,16 @@ export function createPetStage(container, initial, onInteract) {
     const eatLines = EAT_LINES[fk][eatFood];
     const lines = {
       poke: st.stage === "baby" ? ["اوخ! قلقلکم اومد 🍼", "هی هی! ✨"] : ["بپر بپر! ✨", "اینجام! 🐾"],
-      pet:  ["آخ جون نوازش 💖", "میو~ عاشقتم 🥹", "بازم نازَم کن!"],
+      pet:  ["آخ جون نوازش 💖", (VOICE[st.kind] || "") + " عاشقتم 🥹", "بازم نازَم کن!"],
       eat:  eatLines,
-      play: ["بگیرمش! ⚽", "ایول چه بازی‌ای! 💛"],
+      play: mini?.kind === "fish" ? ["صبر می‌کنم… 🎣", "ایول چه صیدی! 🐟"] : mini?.kind === "seek" ? ["پیدام کن! 🙈", "ایول! 💛"] : ball ? ["پرتاب! 🏀", "ایول چه شوتی! 💛"] : mini?.kind === "pen" ? ["بگیرمش! ⚽", "ایول چه شوتی! 💛"] : ["بگیرمش! 🎾", "ایول چه بازی‌ای! 💛"],
       bath: ["آخیش تمیز و خوشبو شدم! 🫧", "برق افتادم ✨"],
       levelup: ["بزرگ‌تر شدم! 🎉⭐"],
     };
     if (lines[kind] && !st.sleeping) say(lines[kind][Math.floor(Math.random() * lines[kind].length)]);
   }
 
+  const VOICE = { dog: "هاپ هاپ~", cat: "میو~", rabbit: "فیت‌فیت~", bird: "جیک‌جیک~", fox: "یپ‌یپ~", panda: "بع‌بع~" };
   const sphere = (x, y, rx, ry, hi, base, sh) => {
     c.save(); c.translate(x, y); c.scale(1, ry / rx);
     const g = c.createRadialGradient(-rx * 0.32, -rx * 0.36, rx * 0.08, 0, 0, rx);
@@ -1367,11 +1409,23 @@ export function createPetStage(container, initial, onInteract) {
         c.strokeStyle = "rgba(255,226,122,.3)"; c.lineWidth = 9; c.beginPath(); c.ellipse(0, -headR - 12 + hb, 19, 5.6, 0, 0, 6.283); c.stroke();
         c.strokeStyle = "#ffe27a"; c.lineWidth = 3.6; c.beginPath(); c.ellipse(0, -headR - 12 + hb, 19, 5.6, 0, 0, 6.283); c.stroke();
       }
-      if (worn.includes("wizard")) {
-        c.fillStyle = "#4b3a8f"; c.beginPath(); c.ellipse(0, -headR + 4, 32, 6.5, 0, 0, 6.283); c.fill();
-        c.beginPath(); c.moveTo(-21, -headR + 3); c.quadraticCurveTo(-4, -headR - 20, 8, -headR - 50); c.quadraticCurveTo(14, -headR - 20, 21, -headR + 3); c.closePath(); c.fill();
-        c.fillStyle = "#ffd76a"; c.fillRect(-21, -headR - 4, 42, 5);
-        c.beginPath(); c.arc(-4, -headR - 16, 2.4, 0, 6.283); c.arc(7, -headR - 28, 1.9, 0, 6.283); c.arc(3, -headR - 8, 1.6, 0, 6.283); c.fill();
+      if (worn.includes("wizard")) {               // کلاه جادوگر: مخروط بنفش با ماه و ستاره‌های روشن، نوار و سگک طلایی، لبه‌ی پهن
+        const cone = () => { c.beginPath(); c.moveTo(-22, -headR + 3); c.quadraticCurveTo(-5, -headR - 20, 9, -headR - 50); c.quadraticCurveTo(15, -headR - 22, 22, -headR + 3); c.closePath(); };
+        const g = c.createLinearGradient(-20, -headR - 50, 20, -headR + 4); g.addColorStop(0, "#8a6cf0"); g.addColorStop(1, "#3d2b86");
+        c.fillStyle = "#2f2166"; c.beginPath(); c.ellipse(0, -headR + 4, 34, 7.5, 0, 0, 6.283); c.fill();
+        c.fillStyle = "#4a37a0"; c.beginPath(); c.ellipse(0, -headR + 2.6, 32, 6, 0, Math.PI, 6.283); c.fill();
+        c.fillStyle = g; cone(); c.fill();
+        c.save(); cone(); c.clip();
+        c.fillStyle = "#ffe27a"; c.beginPath(); c.arc(-3, -headR - 20, 6.4, 0, 6.283); c.fill();                                // هلال
+        c.fillStyle = "#5b45b8"; c.beginPath(); c.arc(-0.4, -headR - 22, 5.6, 0, 6.283); c.fill();
+        const star = (x, y, r) => { c.beginPath(); c.moveTo(x, y - r); c.quadraticCurveTo(x, y, x + r, y); c.quadraticCurveTo(x, y, x, y + r); c.quadraticCurveTo(x, y, x - r, y); c.quadraticCurveTo(x, y, x, y - r); c.fill(); };
+        c.fillStyle = "#fff6c2"; star(6.5, -headR - 30, 4.2); star(-1, -headR - 36, 2.8); star(8, -headR - 14, 3.2); star(-9, -headR - 9, 2.4);
+        c.fillStyle = "rgba(255,255,255,.18)"; c.beginPath(); c.moveTo(-14, -headR); c.quadraticCurveTo(-3, -headR - 22, 4, -headR - 44); c.lineTo(1, -headR - 44); c.quadraticCurveTo(-8, -headR - 20, -18, -headR); c.fill();
+        c.restore();
+        c.fillStyle = "#ffd23f"; c.fillRect(-21.5, -headR - 5, 43, 6.5);                                                         // نوار
+        c.fillStyle = "#c98d24"; c.fillRect(-21.5, -headR + 0.5, 43, 1.3);
+        c.fillStyle = "#fff2a6"; c.beginPath(); c.roundRect(-5, -headR - 6.6, 10, 9, 1.6); c.fill();                           // سگک
+        c.fillStyle = "#5b45b8"; c.beginPath(); c.roundRect(-2.6, -headR - 4.2, 5.2, 4.4, 1); c.fill();
       }
       if (worn.includes("hat")) {
         const hp = PALS[st.colors?.hat] ? [PALS[st.colors.hat][1], PALS[st.colors.hat][0]] : ["#24222c", "#f97b22"];
@@ -1383,8 +1437,8 @@ export function createPetStage(container, initial, onInteract) {
         c.save(); c.translate(headR * 0.84, -headR * 0.46); c.rotate(0.4);
         const loop = (sx) => { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(sx * 7, -13, sx * 22, -12, sx * 21, 0); c.bezierCurveTo(sx * 22, 12, sx * 7, 13, 0, 0); c.closePath(); };
         const wp = PALS[st.colors?.bow] || ["#ff6b9d", "#e0447f"];
-        c.fillStyle = wp[0]; c.beginPath(); c.moveTo(-1, 2); c.lineTo(-11, 18); c.lineTo(-4, 15); c.lineTo(0, 20); c.lineTo(3, 3); c.fill();
-        c.beginPath(); c.moveTo(1, 2); c.lineTo(11, 17); c.lineTo(4, 14); c.lineTo(1, 19); c.lineTo(-2, 3); c.fill();
+        c.fillStyle = wp[0];                                  // دو دم کاملاً جدا از هم (با فاصله‌ی روشن بینشان)
+        for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(sx * 2.5, 3); c.lineTo(sx * 5.5, 2.5); c.lineTo(sx * 18, 20); c.lineTo(sx * 13, 18.5); c.lineTo(sx * 11, 24.5); c.closePath(); c.fill(); }
         c.fillStyle = wp[0]; loop(-1); c.fill(); loop(1); c.fill();
         c.fillStyle = "rgba(255,255,255,.28)"; c.beginPath(); c.ellipse(-12, -3.5, 6, 2.4, -0.25, 0, 6.283); c.ellipse(12, -3.5, 6, 2.4, 0.25, 0, 6.283); c.fill();
         c.strokeStyle = "rgba(160,30,80,.35)"; c.lineWidth = 1; loop(-1); c.stroke(); loop(1); c.stroke();
@@ -1424,6 +1478,7 @@ export function createPetStage(container, initial, onInteract) {
       else if (st.stage === "legend" && r < 0.2) kind = ["hum", "look", "stretch"][Math.floor(Math.random() * 3)];       // افسانه: باوقار
       else if (!toy && !LOW_END && (st.mood === "happy" || st.mood === "ecstatic") && r < (tr === "playful" ? 0.3 : 0.08)) kind = "toy";
     }
+    if (!force && (kind === "yawn" || kind === "nod") && st.energy >= 20) kind = "stretch";            // خمیازه و «خوابم میاد» فقط وقتی انرژی زیر ۲۰٪ است
     if (kind === "toy") toy = { x: W * (0.3 + Math.random() * 0.4), vx: 0, until: t + IDLE_DUR.toy, kickCd: 0 };
     idle = { kind, start: t, until: t + IDLE_DUR[kind] };
     const px = W / 2 + posX, py = H * 0.4, nowMs = performance.now();
@@ -1600,7 +1655,7 @@ export function createPetStage(container, initial, onInteract) {
 
     const neckY = spc.headY + spc.headR * 1.02;       // محل گردن (شال/شنل/پاپیون روی گردن می‌نشینند)
     const atNeck = (id, base) => { c.save(); c.translate(0, neckY - base); drawAccessories("neck", [id], spc.headR); c.restore(); };
-    if (worn.includes("cape")) drawCape(true, spc);
+    if (worn.includes("cape") && !bath) drawCape(true, spc);
 
     const by = -spc.bodyRy + 2 - breathe * 1.6;
     sphere(0, by, spc.bodyRx + breathe * 1.1, spc.bodyRy - breathe * 0.7, pal.hi, pal.body, pal.sh);
@@ -1617,17 +1672,17 @@ export function createPetStage(container, initial, onInteract) {
         c.restore();
       }
     }
-    const outfit = worn.find((w) => CLOTH[w]);
+    const outfit = bath ? undefined : worn.find((w) => CLOTH[w]);                // در حمام لخت است
     const pawCol = st.kind === "panda" ? (stage === "baby" ? pal.ear : "#262830") : pal.body;
     const pawSh = st.kind === "panda" ? (stage === "baby" ? "#7a6670" : "#111216") : pal.sh;
-    const drawFeet = () => {
-      sphere(-20, -4 + stepSwing * 0.4, spc.paw, spc.paw * 0.78, pal.hi, pawCol, pawSh);
-      sphere(20, -4 - stepSwing * 0.4, spc.paw, spc.paw * 0.78, pal.hi, pawCol, pawSh);
+    const drawFeet = (dy = 0) => {
+      sphere(-20, -4 + dy + stepSwing * 0.4, spc.paw, spc.paw * 0.78, pal.hi, pawCol, pawSh);
+      sphere(20, -4 + dy - stepSwing * 0.4, spc.paw, spc.paw * 0.78, pal.hi, pawCol, pawSh);
     };
-    if (outfit === "overalls") drawFeet();                           // پاها زیر لبه‌ی شلوار؛ نصفشان پیدا و نصف دیگر زیر پارچه
+    if (outfit === "overalls" || outfit === "dress") drawFeet(outfit === "dress" ? 7 : 0);     // پاها زیر لبه‌ی شلوار؛ نصفشان پیدا و نصف دیگر زیر پارچه
     if (outfit) drawClothes(outfit, by, spc.bodyRx, spc.bodyRy);
-    if (worn.includes("cape")) drawCape(false, spc);
-    if (outfit !== "overalls") drawFeet();
+    if (worn.includes("cape") && !bath) drawCape(false, spc);
+    if (outfit !== "overalls" && outfit !== "dress") drawFeet();
 
     if (st.kind === "bird") {
       const flap = (activeAnim === "play" || activeAnim === "poke" || ball) ? Math.sin(t * 22) * 0.5 : Math.sin(t * 3) * 0.1;
@@ -1798,7 +1853,7 @@ export function createPetStage(container, initial, onInteract) {
       const nk = spc.headY + spc.headR * 0.98;
       if (stage === "baby" && !outfit && !worn.includes("scarf") && !worn.includes("bowtie")) { c.save(); c.translate(0, nk); c.fillStyle = "#fff"; c.beginPath(); c.moveTo(-17, -4); c.quadraticCurveTo(0, 6, 17, -4); c.quadraticCurveTo(15, 20, 0, 22); c.quadraticCurveTo(-15, 20, -17, -4); c.fill(); c.fillStyle = "#ff8fa8"; c.font = "10px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("♥", 0, 11); c.restore(); }
       if (worn.includes("cape")) drawCapeCollar(spc);
-      for (const id of ["scarf", "bowtie"]) if (worn.includes(id)) { c.save(); c.translate(0, nk - (id === "scarf" ? 29 : 28) - 2); drawAccessories("neck", [id], spc.headR); c.restore(); }
+      for (const id of ["scarf", "bowtie"]) if (worn.includes(id)) { c.save(); c.translate(0, nk - (id === "scarf" ? 19 : 28) - 2); drawAccessories("neck", [id], spc.headR); c.restore(); }
     }
 
 
@@ -2030,10 +2085,9 @@ export function createPetStage(container, initial, onInteract) {
         }
         if (mini) {
           const sp = seekSpots();
-          c.font = "34px sans-serif";
           sp.forEach((s, i) => {
             if (m.phase === "found" && i === m.hide) return;
-            c.fillText(s.e, s.x + (m.wrong[i] > now ? Math.sin(now / 30) * 5 : 0), s.y);
+            drawSeekSpot(s.e, s.x, s.y, now / 1000, m.wrong[i] > now ? Math.sin(now / 30) * 5 : 0);
           });
           if (m.phase === "hidden" && now - m.t0 > 4000) {
             const s = sp[m.hide]; c.globalAlpha = 0.5 + 0.5 * Math.sin(now / 200); c.font = "16px sans-serif"; c.fillText("👀", s.x + 22, s.y - 24); c.globalAlpha = 1;
@@ -2162,7 +2216,7 @@ export function createPetStage(container, initial, onInteract) {
       if (st.sleeping || game || ball || bath || mini) return;
       const nm = who || "";
       const L = {
-        feed: [`${nm} بهم غذا داد 🥹`, "mp"], pet: [`${nm} نازم کرد 💖`, "pet"], play: [`${nm} باهام بازی کرد ⚽`, "play"],
+        feed: [`${nm} بهم غذا داد 🥹`, "mp"], pet: [`${nm} نازم کرد 💖`, "pet"], play: [`${nm} باهام بازی کرد 🎾`, "play"],
         bath: [`${nm} حمومم کرد 🫧`, "bath"], game: [`${nm} باهام ستاره جمع کرد ⭐`, "poke"], claim: ["جایزه‌ی امروز رو گرفتید 🎁", "poke"],
         welcome: ["دلم برات تنگ شده بود! 🥹", "pet"],
       }[kind];

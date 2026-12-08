@@ -16,7 +16,8 @@ def _partner():
 # =========================================================== پژواک
 def _echo_view(e):
     return {"id": e["id"], "kind": e["kind"], "body": e["body"] or "", "url": file_url(g.user["space_id"], e["file"]),
-            "mine": e["sender_id"] == g.user["id"], "created_at": e["created_at"], "read_at": e["read_at"]}
+            "mine": e["sender_id"] == g.user["id"], "created_at": e["created_at"], "read_at": e["read_at"],
+            "delivered_at": e["delivered_at"] or e["read_at"]}      # ✓ ارسال‌شده · ✓✓ رسیده (برنامه‌ی همراه پیام را گرفته) · ✓✓ رنگی دیده‌شده
 
 
 @bp.get("/echoes")
@@ -25,7 +26,8 @@ def echoes_list():
     rows = q("SELECT * FROM echoes WHERE space_id=? ORDER BY id DESC LIMIT 60", (g.user["space_id"],))
     out = [_echo_view(e) for e in rows]
     if request.args.get("mark") == "1":
-        run("UPDATE echoes SET read_at=? WHERE space_id=? AND sender_id!=? AND read_at IS NULL", (util.iso(), g.user["space_id"], g.user["id"]))
+        run("UPDATE echoes SET read_at=?, delivered_at=COALESCE(delivered_at,?) WHERE space_id=? AND sender_id!=? AND read_at IS NULL", (util.iso(), util.iso(), g.user["space_id"], g.user["id"]))
+    run("UPDATE echoes SET delivered_at=? WHERE space_id=? AND sender_id!=? AND delivered_at IS NULL", (util.iso(), g.user["space_id"], g.user["id"]))
     return jsonify({"echoes": out})
 
 
@@ -146,6 +148,7 @@ def pulse():
     db = get_db()
     run("UPDATE users SET last_seen=? WHERE id=?", (util.iso(), g.user["id"]))
     sp = services.checkin(db, g.user)
+    run("UPDATE echoes SET delivered_at=? WHERE space_id=? AND sender_id!=? AND delivered_at IS NULL", (util.iso(), g.user["space_id"], g.user["id"]))   # برنامه‌ی همراه روشن است: پیام‌ها «رسیده»
     p = _partner()
     inbox = one("SELECT * FROM doodles WHERE space_id=? AND sender_id!=? AND seen_at IS NULL ORDER BY id LIMIT 1",
                 (g.user["space_id"], g.user["id"]))

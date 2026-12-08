@@ -55,7 +55,7 @@ export const sfx = {
   key() { if (enabled && file("magic")) return; play(() => { [392, 523.25, 659.25, 783.99, 1046.5, 1568].forEach((f, i) => tone(f, i * 0.11, 1.8, { type: "triangle", gain: 0.13 })); tone(130.8, 0, 2.4, { gain: 0.1 }); }); },
   shrine() { if (enabled && file("shrine")) return; play(() => { tone(196, 0, 3, { gain: 0.16 }); tone(392.7, 0, 2.4, { gain: 0.07 }); tone(588, 0.02, 1.8, { gain: 0.04 }); }); },
   // صدای حالت‌های پت (خیلی ملایم؛ فقط بعد از اولین تعامل کاربر پخش می‌شود)
-  petVoice(kind) {
+  petVoice(kind, species) {
     if (!ctx) return;
     play(() => {
       if (kind === "yawn") tone(320, 0, 0.9, { gain: 0.05, to: 150 });
@@ -63,11 +63,21 @@ export const sfx = {
       else if (kind === "hop") tone(420, 0, 0.12, { gain: 0.07, to: 760 });
       else if (kind === "sigh") tone(260, 0, 0.8, { gain: 0.045, to: 190 });
       else if (kind === "hum") [523.25, 587.33, 659.25].forEach((f, i) => tone(f, i * 0.28, 0.4, { gain: 0.035 }));
-      else if (kind === "purr") {                 // نازشِ ملایم: «میو»ی کوچولو و نرم، نه خرخر
-        const k = Math.random() < 0.5;
-        tone(k ? 520 : 600, 0, 0.16, { gain: 0.04, to: k ? 700 : 760 });
-        tone(k ? 700 : 760, 0.15, 0.22, { gain: 0.035, to: k ? 560 : 620 });
-        tone(k ? 1040 : 1180, 0.1, 0.18, { type: "triangle", gain: 0.012 });
+      else if (kind === "purr") {                 // نازش: صدای مخصوص هر گونه (سگ هاپ، گربه میو، پرنده جیک، روباه، خرگوش و پاندا هر کدام صدای خودشان)
+        const V = {
+          dog: () => { tone(330, 0, 0.12, { type: "sawtooth", gain: 0.035, to: 210 }); tone(340, 0.2, 0.14, { type: "sawtooth", gain: 0.035, to: 200 }); },
+          bird: () => [0, 0.11, 0.22].forEach((d, i) => tone(2100 + i * 260, d, 0.08, { type: "triangle", gain: 0.03, to: 2700 + i * 200 })),
+          fox: () => { tone(620, 0, 0.1, { gain: 0.04, to: 980 }); tone(900, 0.12, 0.16, { gain: 0.035, to: 640 }); },
+          rabbit: () => { tone(1500, 0, 0.05, { type: "triangle", gain: 0.03, to: 1750 }); tone(1650, 0.08, 0.05, { type: "triangle", gain: 0.025, to: 1900 }); },
+          panda: () => { tone(300, 0, 0.5, { type: "triangle", gain: 0.045, to: 340 }); tone(310, 0.04, 0.46, { type: "sine", gain: 0.03, to: 270 }); },
+        };
+        if (V[species]) V[species]();
+        else {
+          const k = Math.random() < 0.5;
+          tone(k ? 520 : 600, 0, 0.16, { gain: 0.04, to: k ? 700 : 760 });
+          tone(k ? 700 : 760, 0.15, 0.22, { gain: 0.035, to: k ? 560 : 620 });
+          tone(k ? 1040 : 1180, 0.1, 0.18, { type: "triangle", gain: 0.012 });
+        }
       }
     });
   },

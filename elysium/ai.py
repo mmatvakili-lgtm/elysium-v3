@@ -153,7 +153,7 @@ SITE_GUIDE = {
 - خانه: خلاصه‌ی روز، استریک حضور، کلیدهای طلایی (با هر ۳ روز پیاپیِ حضور هر دو نفر یک کلید) و شمارنده‌ی رویدادها.
 - گفت‌وگو ← نامه‌ها: نوشتن نامه برای همراه؛ تحویل فوری، بی‌صدا یا زمان‌بندی‌شده (کپسول زمانی که با زمان یا با کلید طلایی باز می‌شود).
 - گفت‌وگو ← کبوتر نامه‌بر: نامه‌ای که یک کبوتر روی نقشه با زمان واقعی می‌برد؛ ممکن است در راه گم شود.
-- گفت‌وگو ← پژواک: پیام‌های کوتاه و سریع. گفت‌وگو ← بوم: نقاشی زنده که روی صفحه‌ی همراه ظاهر می‌شود.
+- گفت‌وگو ← گپ دونفره: پیام‌های کوتاه، متنی و صوتی با نشانِ ارسال، رسیدن و دیده‌شدن. گفت‌وگو ← قاب زنده: نقاشی، عکس یا ویدیویی که روی صفحه‌ی همراه ظاهر می‌شود.
 - گفت‌وگو ← بوم احساسی: فرستادن حالت با رنگ و نقاشی بدون نوشتن؛ زبان احساسیِ خودتان را می‌سازید.
 - گفت‌وگو ← گاوصندوق: رازی که فقط با جواب یک سؤال باز می‌شود.
 - خاطره‌ها: گالری عکس و ویدیو، کهکشان خاطره‌ها، موسیقی مشترک، یادگاری‌ها.
@@ -164,7 +164,7 @@ SITE_GUIDE = {
 - Home: daily overview, presence streak, golden keys (one for every 3 days in a row both of you show up) and event counters.
 - Talk > Letters: write letters to your partner; deliver now, silently or scheduled (a time capsule that opens by time or with a golden key).
 - Talk > Carrier pigeon: a letter carried by a pigeon on a map in real time; it can get lost on the way.
-- Talk > Echoes: short quick messages. Talk > Canvas: a live doodle that appears on your partner's screen.
+- Talk > Our chat: short text and voice messages with sent / delivered / seen marks. Talk > Live frame: a drawing, photo or video that appears on your partner's screen.
 - Talk > Feelings: send a mood with colour and drawing without writing; build your own feelings language.
 - Talk > Vault: a secret that opens only with the answer to a question.
 - Memories: photo/video gallery, memory galaxy, shared music, keepsakes.

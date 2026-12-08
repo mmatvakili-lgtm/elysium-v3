@@ -53,7 +53,11 @@ function voicePlayer(url) {
   return h("div", { class: "vp" }, a, btn, bar, tm);
 }
 
-// ---------------------------------------------------------------- پژواک پیشرفته
+// نشان وضعیت پیام خودم: ⏳ در حال ارسال · ✓ ارسال شد · ✓✓ رسید · ✓✓ (رنگی) دیده شد
+const TICK = { sending: "⏳", sent: "✓", delivered: "✓✓", seen: "✓✓" };
+const tickOf = (st) => h("span", { class: "tk tk-" + st, title: t("echo_st_" + st), "aria-label": t("echo_st_" + st) }, " " + TICK[st]);
+
+// ---------------------------------------------------------------- گپ دونفره (پژواک)
 async function echoes(box) {
   const chat = h("div", { class: "chat ec-chat", role: "log" });
   const text = h("textarea", { rows: 1, maxlength: 600, placeholder: t("echo_ph"), "aria-label": t("echo_ph") });
@@ -77,8 +81,10 @@ async function echoes(box) {
     if (sending) return;
     const v = text.value.trim(); if (!v) return;
     sending = true; sendBtn.disabled = true; text.value = "";
+    const ghost = h("div", { class: "bubble mine ec-pending", style: { "--c": who(true).color } }, h("div", { class: "ec-txt" }, v), h("span", { class: "time" }, tickOf("sending")));   // ⏳ تا رسیدن پاسخ سرور
+    chat.append(ghost); scrollEnd(false);
     try { await api.post("/api/echoes", { body: v }); await load(true); }
-    catch (e) { toast(errMsg(e.code), true); text.value = v; }
+    catch (e) { ghost.remove(); toast(errMsg(e.code), true); text.value = v; }
     finally { sending = false; sendBtn.disabled = false; }
   };
   sendBtn.onclick = sendText;
@@ -143,7 +149,7 @@ async function echoes(box) {
     lastCount = list.length;
     chat.replaceChildren(...(list.length ? [...list].reverse().map((e) => h("div", { class: "bubble" + (e.mine ? " mine" : ""), style: { "--c": who(e.mine).color } },
       e.kind === "voice" ? voicePlayer(e.url) : h("div", { class: "ec-txt" }, e.body),
-      h("span", { class: "time" }, ago(e.created_at) + (e.mine && e.read_at ? " ✓✓" : ""),
+      h("span", { class: "time" }, ago(e.created_at), e.mine ? tickOf(e.read_at ? "seen" : e.delivered_at ? "delivered" : "sent") : null,
         e.mine && e.kind !== "voice" ? h("button", { class: "icon-btn ec-mini", "aria-label": t("edit"), onclick: () => editEcho(e) }, icon("edit")) : null,
         e.mine ? h("button", { class: "icon-btn ec-mini", "aria-label": t("delete"), onclick: async () => { if (await confirmBox(t("delete_q"))) { await api.del("/api/echoes/" + e.id); load(); } } }, icon("x")) : null)))
       : [empty(t("echo_empty"))]));

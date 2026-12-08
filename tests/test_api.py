@@ -845,6 +845,44 @@ class T(unittest.TestCase):
         A.req("put", f"/api/cycle/log/{(today - timedelta(days=0)).isoformat()}", json={"mood": 1, "symptoms": ["sad"]})
         self.assertEqual([m for m in nt.OUTBOX if m[1].get("chat_id") == 6611802], [])
 
+    def test_cycle_guide_engine_and_api(self):
+        from elysium import cycle_guide as G
+        base = {"phase": "period", "period_day": 2, "mood": 2, "energy": 2, "pain": 4, "flow": 3, "syms": ["cramps", "backache", "fatigue", "dizzy"]}
+        g1 = G.local(base, "fa")
+        self.assertEqual(g1["level"], "watch"); self.assertIn("low_iron", g1["patterns"]); self.assertIn("colic", g1["patterns"])
+        self.assertTrue(g1["watch"]); self.assertTrue(any("آهن" in x for x in g1["do"] + g1["bring"]))     # خونریزی زیاد + ضعف → غذای مقوی آهن‌دار
+        g2 = G.local({"phase": "pms", "period_day": None, "mood": 2, "energy": 3, "pain": 0, "flow": 0, "syms": ["irritable", "sad"]}, "en")
+        self.assertIn("mixed_signals", g2["patterns"]); self.assertTrue(all(x.isascii() or "—" in x or "“" in x for x in g2["do"]))
+        self.assertEqual(G.local({"phase": "calm", "period_day": None, "mood": 4, "energy": 4, "pain": 0, "flow": 0, "syms": []}, "fa")["level"], "calm")
+        # اعتبارسنجی خروجی هوش مصنوعی
+        ok_json = '{"level":"calm","headline":"عنوان","feel":"حالش","do":["a","b","c"],"avoid":["x"],"bring":[],"say":["s"],"watch":""}'
+        out = G._parse("```json\n" + ok_json + "\n```", g1)
+        self.assertEqual(out["source"], "ai"); self.assertEqual(out["level"], "watch")                   # سطح هشدار پایین‌تر از تحلیل محلی نمی‌آید
+        self.assertIsNone(G._parse("not json", g1))
+        self.assertIsNone(G._parse(ok_json.replace('"a"', '"500 mg"'), g1) if False else G._parse(ok_json.replace('"x"', '"بخور 500 mg"'), g1))
+        # API: همراه فقط آنچه اجازه داده را می‌بیند
+        A, B = self.pair("cgda", "cgdb")
+        today = util.local_today("Asia/Tehran")
+        A.req("put", "/api/cycle/settings", json={"enabled": True, "share_level": 2})
+        A.post("/api/cycle/period", {"start_day": (today - timedelta(days=1)).isoformat()})
+        A.req("put", f"/api/cycle/log/{today.isoformat()}", json={"mood": 2, "pain": 4, "flow": 3, "symptoms": ["cramps", "fatigue"]})
+        v = B.get("/api/cycle/partner").json
+        self.assertEqual(v["today"]["flow"], 3); self.assertIn(v["guide"]["level"], ("care", "watch")); self.assertEqual(v["guide"]["source"], "local")
+        self.assertTrue(B.get("/api/cycle/partner/guide").json["guide"]["do"])
+        A.req("put", "/api/cycle/settings", json={"share_level": 1})
+        v = B.get("/api/cycle/partner").json
+        self.assertNotIn("today", v); self.assertEqual(v["guide"]["patterns"], [])                          # سطح ۱: فقط فاز، بدون علائم
+
+    def test_echo_ticks(self):
+        A, B = self.pair("ecta", "ectb")
+        eid = A.post("/api/echoes", {"body": "سلام"}).json["echo"]["id"]
+        mine = lambda: next(e for e in A.get("/api/echoes").json["echoes"] if e["id"] == eid)
+        self.assertEqual((mine()["delivered_at"], mine()["read_at"]), (None, None))                          # ✓ ارسال‌شده
+        B.post("/api/pulse", {})
+        m = mine(); self.assertTrue(m["delivered_at"]); self.assertIsNone(m["read_at"])                        # ✓✓ رسیده
+        B.get("/api/echoes?mark=1")
+        self.assertTrue(mine()["read_at"])                                                                    # ✓✓ دیده‌شده
+
     def test_event_reminders_and_future_planned(self):
         from datetime import datetime
         from unittest import mock

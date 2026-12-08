@@ -13,10 +13,10 @@ from .config import Config
 log = logging.getLogger("elysium.tgcmds")
 
 PRIVATE = {
-    "fa": [("menu", "منوی اصلی"), ("counters", "روزشمار"), ("echo", "پژواک سریع"), ("invite", "کد دعوت"), ("status", "وضعیت"), ("lang", "زبان"), ("missions", "ماموریت‌های هفته"),
+    "fa": [("menu", "منوی اصلی"), ("counters", "روزشمار"), ("echo", "پیام سریع"), ("invite", "کد دعوت"), ("status", "وضعیت"), ("lang", "زبان"), ("missions", "ماموریت‌های هفته"),
            ("duo", "سؤال دونفره"), ("dream", "رؤیای تازه"), ("journal", "ژورنال امروز"), ("star", "ستاره‌ی تازه"), ("tip", "پیشنهاد"), ("remind", "یادآور"),
            ("reminders", "یادآورهای من"), ("game", "پنل بازی‌ها"), ("score", "امتیاز بازی‌ها"), ("tod", "جرئت یا حقیقت"), ("cancel", "انصراف")],
-    "en": [("menu", "Main menu"), ("counters", "Counters"), ("echo", "Quick echo"), ("invite", "Invite code"), ("status", "Status"), ("lang", "Language"), ("missions", "Weekly missions"),
+    "en": [("menu", "Main menu"), ("counters", "Counters"), ("echo", "Quick message"), ("invite", "Invite code"), ("status", "Status"), ("lang", "Language"), ("missions", "Weekly missions"),
            ("duo", "Duo question"), ("dream", "New dream"), ("journal", "Today's journal"), ("star", "New star"), ("tip", "Suggestion"), ("remind", "Reminder"),
            ("reminders", "My reminders"), ("game", "Games panel"), ("score", "Games scoreboard"), ("tod", "Truth or dare"), ("cancel", "Cancel")],
 }

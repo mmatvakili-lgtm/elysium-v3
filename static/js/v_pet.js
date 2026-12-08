@@ -196,7 +196,7 @@ export async function render(el) {
       stageCtrl?.stop?.();
       stageBox = h("div", { class: "pet-canvas-wrap" });
       stageCtrl = createPetStage(stageBox, stageState(p), (kind) => {
-        if (kind === "pet" && !p.sleeping && p.cooldowns.pet === 0) { sfx.petVoice?.("purr"); call("/api/pet/act", { action: "pet" }, null, null, "pet"); }
+        if (kind === "pet" && !p.sleeping && p.cooldowns.pet === 0) { sfx.petVoice?.("purr", p.kind); call("/api/pet/act", { action: "pet" }, null, null, "pet"); }
         else if (kind?.startsWith?.("idle:")) { if (fxOn()) sfx.petVoice?.(kind.slice(5)); }
         else if (kind?.startsWith?.("sport:")) { if (fxOn()) { sfx.sport?.(kind.slice(6)); vibrate(kind === "sport:goal" ? [30, 40, 30] : kind === "sport:save" ? 40 : 15); } }
         else if (kind === "tap") sfx.pop?.();
