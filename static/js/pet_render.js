@@ -1488,19 +1488,18 @@ export function createPetStage(container, initial, onInteract) {
         c.fillStyle = hp[1]; c.fillRect(-20, -headR - 6, 40, 5);
       }
       if (worn.includes("bow")) {                // پاپیون ساتن: دو حلقه + گره + دو دم؛ کنار سر، زیرِ گوش
-        c.save(); c.translate(headR * 0.84, -headR * 0.46); c.rotate(0.4);
+        c.save(); c.translate(headR * 0.84, -headR * 0.46); c.rotate(1.0);                // مثل طرح کاربر: حلقه‌ها بالا و پایین‌راست، دم‌ها به‌سمت صورت (چپ‌پایین) با فاصله‌ی V
         const loop = (sx) => { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(sx * 7, -13, sx * 22, -12, sx * 21, 0); c.bezierCurveTo(sx * 22, 12, sx * 7, 13, 0, 0); c.closePath(); };
         const wp = PALS[st.colors?.bow] || ["#ff6b9d", "#e0447f"];
-        c.save(); c.rotate(-0.4);                              // دم‌ها در چارچوب بدون چرخش: از گره آویزان، به‌سمت بیرونِ صورت؛ بلند و از هم جدا، نه روی چشم و نه پشتِ حلقه‌ها
-        for (const [ang, col] of [[0.04, wp[0]], [-0.62, wp[1]]]) {
-          c.save(); c.translate(0, 2); c.rotate(ang); c.fillStyle = col;
-          c.beginPath(); c.moveTo(-2.4, 0); c.lineTo(2.4, 0); c.lineTo(4.2, 24); c.lineTo(0, 20); c.lineTo(-4.2, 24); c.closePath(); c.fill();
-          c.strokeStyle = "rgba(160,30,80,.35)"; c.lineWidth = 1; c.stroke(); c.restore();
-        }
-        c.restore();
         c.fillStyle = wp[0]; loop(-1); c.fill(); loop(1); c.fill();
         c.fillStyle = "rgba(255,255,255,.28)"; c.beginPath(); c.ellipse(-12, -3.5, 6, 2.4, -0.25, 0, 6.283); c.ellipse(12, -3.5, 6, 2.4, 0.25, 0, 6.283); c.fill();
         c.strokeStyle = "rgba(160,30,80,.35)"; c.lineWidth = 1; loop(-1); c.stroke(); loop(1); c.stroke();
+        const tk = Math.max(11, Math.min(22, Math.hypot(headR * 0.84 - 15, headR * 0.46 - 3) - 12)) / 24;   // طول دم‌ها: تا قبل از چشم (فاصله‌ی گره تا چشم منهای شعاع چشم)
+        for (const [ang, col] of [[0.31, wp[0]], [-0.31, wp[1]]]) {
+          c.save(); c.translate(0, 2); c.rotate(ang); c.scale(1, tk); c.fillStyle = col;
+          c.beginPath(); c.moveTo(-2.4, 0); c.lineTo(2.4, 0); c.lineTo(4.2, 24); c.lineTo(0, 20); c.lineTo(-4.2, 24); c.closePath(); c.fill();
+          c.strokeStyle = "rgba(160,30,80,.35)"; c.lineWidth = 1; c.stroke(); c.restore();
+        }
         c.fillStyle = wp[1]; c.beginPath(); c.ellipse(0, 0, 4.6, 5.4, 0, 0, 6.283); c.fill();
         c.fillStyle = "rgba(255,255,255,.35)"; c.beginPath(); c.ellipse(-1, -1.5, 1.8, 2.2, 0, 0, 6.283); c.fill(); c.restore();
       }
