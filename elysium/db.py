@@ -704,6 +704,7 @@ def connect(path=None):
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")      # در WAL امن است و نوشتن را سریع‌تر می‌کند
     conn.execute("PRAGMA busy_timeout=8000")
     return conn
 

@@ -2,6 +2,7 @@
 Needs:  pip install playwright && playwright install chromium
 Uses a temporary server + temporary database; never touches real data. Output is ASCII-only."""
 import http.server
+import os
 import logging
 import pathlib
 import socket
@@ -81,7 +82,7 @@ def main():
         b = p.chromium.launch(args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"])
 
         def mk(w, h, mobile=False):
-            ctx = b.new_context(viewport={"width": w, "height": h}, locale="fa-IR", timezone_id="Asia/Tehran", permissions=["microphone"], has_touch=mobile, is_mobile=mobile)
+            ctx = b.new_context(viewport={"width": w, "height": h}, locale="fa-IR", timezone_id=os.environ.get("E2E_TZ", "Asia/Tehran"), permissions=["microphone"], has_touch=mobile, is_mobile=mobile)
             ctx.add_init_script(INIT)
             return ctx.new_page()
 
