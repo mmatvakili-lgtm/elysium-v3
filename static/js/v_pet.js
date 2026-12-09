@@ -14,7 +14,7 @@ const ACC_EMOJI = {
 };
 const MISSION_EMOJI = { feed: "🍖", play: "⚽", care: "🤗", duo: "💞", stars: "⭐" };
 const STAGE_FOOD_EMOJI = {
-  baby:   { daily: "🍼", snack: "🥛", treat: "🥣", feast: "🍯", cake: "✨" },
+  baby:   { daily: "🍼", snack: "🍌", treat: "🥗", feast: "🥣", cake: "🎂" },
   young:  { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍗", cake: "🧁" },
   grown:  { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍖", cake: "🎂" },
   legend: { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍖", cake: "🎂" },
@@ -33,7 +33,7 @@ const COUPON_EM = { dinner: "🍽️", movie: "🎬", massage: "💆", hug: "�
 const fxOn = () => { try { return localStorage.getItem("elysium_pet_fx") !== "0"; } catch { return true; } };
 const PATH_EMOJI = { sun: "☀️", moon: "🌙", leaf: "🍃", star: "✨" };
 const DECOR_EMOJI = {
-  plant: "🪴", rug: "🟫", frame: "🖼️", lamp: "🏮", toybox: "🧸", aquarium: "🐠", beanbag: "🛋️", tree: "🌳", g_flowers: "🌷", g_bench: "🪑", g_bird: "🐦", g_blanket: "🧺",
+  plant: "🪴", rug: "🟫", frame: "🖼️", lamp: "🏮", toybox: "🧸", aquarium: "🐠", beanbag: "🛋️", g_basket: "🧺", g_flowers: "🌷", g_bench: "🪑", g_bird: "🐦", g_blanket: "🟥",
   b_umbrella: "⛱️", b_boat: "⛵", b_castle: "🏰", b_ball: "🏐", b_towel: "🏖️", b_bucket: "🪣", s_rocket: "🚀", s_ufo: "🛸", s_sat: "🛰️", s_planet: "🪐", s_comet: "☄️", s_flag: "🚩",
   w_rug: "🟥", w_tree: "🎄", w_wreath: "🎄", w_stock: "🧦", w_chair: "🪑", w_lamp: "🏮", w_frame: "🖼️", l_rug: "🟩", l_globe: "🌍", l_chair: "💺", l_plant: "🪴", l_frame: "🖼️", l_lamp: "🏮", l_scope: "🔭",
 };
