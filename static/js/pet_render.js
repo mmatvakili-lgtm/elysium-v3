@@ -1494,7 +1494,7 @@ export function createPetStage(container, initial, onInteract) {
         c.save(); c.rotate(-0.4);                              // دم‌ها در چارچوب بدون چرخش: از گره آویزان، به‌سمت بیرونِ صورت؛ بلند و از هم جدا، نه روی چشم و نه پشتِ حلقه‌ها
         for (const [ang, col] of [[0.04, wp[0]], [-0.62, wp[1]]]) {
           c.save(); c.translate(0, 2); c.rotate(ang); c.fillStyle = col;
-          c.beginPath(); c.moveTo(-2.4, 0); c.lineTo(2.4, 0); c.lineTo(4.2, 24); c.lineTo(0, 20); c.lineTo(-4.2, 24); c.closePath(); c.fill();
+          c.beginPath(); c.moveTo(-2.4, 0); c.lineTo(2.4, 0); c.lineTo(3.8, 16); c.lineTo(0, 12.5); c.lineTo(-3.8, 16); c.closePath(); c.fill();
           c.strokeStyle = "rgba(160,30,80,.35)"; c.lineWidth = 1; c.stroke(); c.restore();
         }
         c.restore();
