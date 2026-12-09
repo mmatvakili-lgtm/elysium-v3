@@ -1492,9 +1492,9 @@ export function createPetStage(container, initial, onInteract) {
         const loop = (sx) => { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(sx * 7, -13, sx * 22, -12, sx * 21, 0); c.bezierCurveTo(sx * 22, 12, sx * 7, 13, 0, 0); c.closePath(); };
         const wp = PALS[st.colors?.bow] || ["#ff6b9d", "#e0447f"];
         c.save(); c.rotate(-0.4);                              // دم‌ها در چارچوب بدون چرخش: از گره آویزان، به‌سمت بیرونِ صورت؛ بلند و از هم جدا، نه روی چشم و نه پشتِ حلقه‌ها
-        for (const [ang, col] of [[0.04, wp[0]], [-0.62, wp[1]]]) {
+        for (const [ang, col, L] of [[0.04, wp[0], 0.68], [-0.62, wp[1], 1]]) {      // دمِ نزدیک به چشم کوتاه‌تر، دمِ بیرونی کامل؛ زاویه‌ها همان است
           c.save(); c.translate(0, 2); c.rotate(ang); c.fillStyle = col;
-          c.beginPath(); c.moveTo(-2.4, 0); c.lineTo(2.4, 0); c.lineTo(4.2, 24); c.lineTo(0, 20); c.lineTo(-4.2, 24); c.closePath(); c.fill();
+          c.beginPath(); c.moveTo(-2.4, 0); c.lineTo(2.4, 0); c.lineTo(4.2, 24 * L); c.lineTo(0, 20 * L); c.lineTo(-4.2, 24 * L); c.closePath(); c.fill();
           c.strokeStyle = "rgba(160,30,80,.35)"; c.lineWidth = 1; c.stroke(); c.restore();
         }
         c.restore();
