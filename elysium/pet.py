@@ -63,7 +63,7 @@ DECOR_DEF = {
     "lamp": (5, "room_cozy", "floor", _LA), "toybox": (6, "room_cozy", "floor", ("red", "blue", "green", "purple")),
     "aquarium": (10, "room_cozy", "floor", ()), "beanbag": (5, "room_cozy", "floor", ("rose", "blue", "green", "purple", "orange")),
     # باغچه
-    "tree": (8, "room_garden", "floor", ()), "g_flowers": (3, "room_garden", "floor", ()), "g_bench": (6, "room_garden", "floor", ("red", "blue", "green", "teal")),
+    "g_basket": (5, "room_garden", "floor", ()), "g_flowers": (3, "room_garden", "floor", ()), "g_bench": (6, "room_garden", "floor", ("red", "blue", "green", "teal")),
     "g_bird": (4, "room_garden", "air", ()), "g_blanket": (4, "room_garden", "surface", ("rose", "blue", "red", "green", "gold")),
     # ساحل
     "b_umbrella": (6, "room_beach", "floor", ("rose", "blue", "red", "teal", "gold")), "b_boat": (7, "room_beach", "floor", ()),
