@@ -7,6 +7,18 @@ export class ApiError extends Error {
 let onUnauth = () => {};
 export const setUnauthHandler = (fn) => { onUnauth = fn; };
 
+let maintOn = false;
+function showMaintenance() {                       // سایت از سمت مدیر خاموش شده: صفحه‌ی نگهداری + بررسی خودکار هر ۱۵ ثانیه
+  if (maintOn) return; maintOn = true;
+  const fa = (document.documentElement.lang || "fa").startsWith("fa");
+  const d = document.createElement("div");
+  d.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:#12101f;color:#f4efe6;font:600 16px Vazirmatn,sans-serif";
+  d.dir = fa ? "rtl" : "ltr";
+  d.innerHTML = `<div style="font-size:54px">🛠️</div><div style="font-size:21px;font-weight:800">${fa ? "الیزیوم در حال نگهداری است" : "Elysium is under maintenance"}</div><div style="opacity:.75;max-width:320px;line-height:1.9">${fa ? "به‌زودی برمی‌گردیم. این صفحه خودش دوباره امتحان می‌کند." : "We'll be back soon. This page retries on its own."}</div>`;
+  document.body.appendChild(d);
+  const iv = setInterval(async () => { try { const r = await fetch("/api/config", { credentials: "same-origin" }); if (r.status !== 503) { clearInterval(iv); location.reload(); } } catch {} }, 15000);
+}
+
 async function call(method, url, body, isForm = false) {
   const opt = { method, credentials: "same-origin", headers: {} };
   if (S.csrf) opt.headers["X-CSRF-Token"] = S.csrf;
@@ -20,6 +32,7 @@ async function call(method, url, body, isForm = false) {
   try { data = await res.json(); } catch {
     if (res.ok && url.startsWith("/api/") && !(res.headers.get("content-type") || "").includes("json")) throw new ApiError(res.status, { error: "bad_response" });   // مثلاً هاست استاتیک
   }
+  if (res.status === 503 && data.error === "maintenance") { showMaintenance(); throw new ApiError(503, data); }
   if (!res.ok) {
     if (res.status === 401 && !url.includes("/login") && !url.includes("/register") && !url.includes("/reset")) onUnauth();
     throw new ApiError(res.status, data);

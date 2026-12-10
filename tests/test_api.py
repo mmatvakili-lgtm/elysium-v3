@@ -451,6 +451,20 @@ class T(unittest.TestCase):
         nt.OUTBOX.clear(); self._tg(self._msg(90001, "⏳ روزشمار"))                                           # ربات بدون اتصال دوباره کار می‌کند
         self.assertTrue(any(o[0] == "sendMessage" and o[1]["chat_id"] == 90001 for o in nt.OUTBOX))
 
+    def test_maintenance_switch(self):
+        import os
+        from elysium import maint
+        os.environ["ELYSIUM_ADMIN_TG_ID"] = "88001"
+        try:
+            self.assertEqual(self.app.test_client().get("/api/config").status_code, 200)
+            self._tg(self._msg(88001, "/off")); self.assertTrue(maint.is_on())
+            r = self.app.test_client().get("/api/config"); self.assertEqual((r.status_code, r.json["error"]), (503, "maintenance"))
+            self._tg(self._msg(99999, "/on")); self.assertTrue(maint.is_on())          # غیرمدیر نمی‌تواند روشن کند
+            self._tg(self._msg(88001, "/on")); self.assertFalse(maint.is_on())
+            self.assertEqual(self.app.test_client().get("/api/config").status_code, 200)
+        finally:
+            maint.set_off(False); os.environ.pop("ELYSIUM_ADMIN_TG_ID", None)
+
     def test_audio_assets_in_config(self):
         cfg = Client(self.app).get("/api/config").json
         self.assertEqual(set(cfg["audio"]), {"magic", "relax", "shrine"})

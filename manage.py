@@ -14,6 +14,8 @@
   health        print the health report
   poll          run the bot with long-polling (local development)
   users         list users
+  off | on      turn the site off (maintenance page) / back on;  status = show state
+off / on      turn the site off (maintenance) / back on   ·  status: show state
 """
 import re
 import secrets
@@ -72,7 +74,7 @@ def main():
         ok = not fails and not leaks
         print("\n" + ("READY TO PUBLISH." if ok else "NOT READY: fix the items marked [FAIL] above."))
         sys.exit(0 if ok else 1)
-    if cmd not in ("run", "set-webhook", "jobs", "poll", "users", "backup", "verify-backup", "disk", "health"):
+    if cmd not in ("run", "set-webhook", "jobs", "poll", "users", "backup", "verify-backup", "disk", "health", "off", "on", "status"):
         print(__doc__); return
     from elysium import create_app
     from elysium.config import Config
@@ -117,6 +119,11 @@ def main():
         good, info = ops.verify_backup()
         print(("[OK]   " if good else "[FAIL] ") + info)
         sys.exit(0 if good else 1)
+    elif cmd in ("off", "on", "status"):
+        from elysium import maint
+        if cmd != "status":
+            maint.set_off(cmd == "off")
+        print("OFF (maintenance)" if maint.is_on() else "ON")
     elif cmd == "health":
         with app.app_context():
             from elysium import ops

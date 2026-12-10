@@ -10,7 +10,7 @@ def create_app(overrides=None):
     from flask import Flask, g, jsonify, request, send_from_directory
     from werkzeug.middleware.proxy_fix import ProxyFix
     from . import db as dbm
-    from . import security
+    from . import security, maint
 
     for k, v in (overrides or {}).items():
         setattr(Config, k, v)
@@ -40,6 +40,9 @@ def create_app(overrides=None):
     @app.before_request
     def _before():
         g._t0 = time.monotonic()
+        if request.path.startswith("/api/") and maint.is_on():
+            resp = jsonify({"error": "maintenance"}); resp.status_code = 503; resp.headers["Retry-After"] = "60"
+            return resp
         security.load_session()
         if request.path.startswith("/api/"):
             return security.check_csrf_and_origin()
