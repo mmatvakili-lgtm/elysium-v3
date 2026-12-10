@@ -87,6 +87,10 @@ export function createPetStage(container, initial, onInteract) {
   cv.className = "pet-cv";
   container.replaceChildren(cv);
   const c = cv.getContext("2d");
+  { // ایموجی رنگی همیشه کاملاً مات: اگر fillStyleِ نیمه‌شفاف از رسمِ قبلی مانده باشد، ایموجی کم‌رنگ/«بلوری» می‌شود
+    const ft = c.fillText.bind(c), EMOJI_ONLY = /^(?:\p{Emoji_Presentation}|\p{Emoji}\uFE0F)(?:\u200d(?:\p{Emoji_Presentation}|\p{Emoji}\uFE0F))*$/u;
+    c.fillText = (txt, x, y, mw) => { if (typeof txt === "string" && EMOJI_ONLY.test(txt)) { const fs = c.fillStyle; c.fillStyle = "#fff"; ft(txt, x, y, mw); c.fillStyle = fs; } else ft(txt, x, y, mw); };
+  }
 
   let st = { ...initial }, W = 320, H = 260, D = Math.min(2, devicePixelRatio || 1), raf = 0, alive = true;
   let lookX = 0, lookY = 0, tx = 0, ty = 0, blink = 0, nextBlink = 2.5;
@@ -1154,8 +1158,7 @@ export function createPetStage(container, initial, onInteract) {
         c.save(); c.translate(W * 0.88, H * 0.28); c.rotate(ang); c.beginPath(); c.ellipse(22, 0, 26, 7, 0, 0, 6.283); c.fill(); c.restore();
       }
       { // صدف و ستاره‌ی دریایی به‌صورت برداری (شفاف و واضح)
-        c.save(); c.translate(W * 0.14, H * 0.86); c.fillStyle = "#f7d9c6"; c.strokeStyle = "#d19a7e"; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-9, 5); c.quadraticCurveTo(-12, -6, 0, -9); c.quadraticCurveTo(12, -6, 9, 5); c.closePath(); c.fill(); c.stroke();
-        c.beginPath(); for (const k of [-6, -2, 2, 6]) { c.moveTo(0, 5); c.lineTo(k * 1.3, -7); } c.stroke(); c.fillStyle = "#e9b9a0"; c.fillRect(-4, 5, 8, 3); c.restore();
+        shadowAt(W * 0.14, H * 0.86 + 8, 10); emo("🐚", W * 0.14, H * 0.86, 24);
         c.save(); c.translate(W * 0.82, H * 0.88); c.fillStyle = "#f08a4b"; c.strokeStyle = "#c9622b"; c.lineWidth = 1.4; c.lineJoin = "round"; c.beginPath();
         for (let i = 0; i < 10; i++) { const r = i % 2 ? 4.2 : 10.5, a = -1.5708 + i * 0.6283; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.stroke();
         c.fillStyle = "#ffd2a8"; for (let i = 0; i < 5; i++) { const a = -1.5708 + i * 1.2566; c.beginPath(); c.arc(Math.cos(a) * 6, Math.sin(a) * 6, 1, 0, 6.283); c.fill(); c.beginPath(); c.arc(Math.cos(a) * 8.6, Math.sin(a) * 8.6, 0.8, 0, 6.283); c.fill(); } c.restore(); }
@@ -1488,14 +1491,26 @@ export function createPetStage(container, initial, onInteract) {
         c.fillStyle = hp[1]; c.fillRect(-20, -headR - 6, 40, 5);
       }
       if (worn.includes("bow")) {                // پاپیون ساتن: دو حلقه + گره + دو دم؛ کنار سر، زیرِ گوش
-        c.save(); c.translate(headR * 0.84, -headR * 0.46); c.rotate(1.0);                // مثل طرح کاربر: حلقه‌ها بالا و پایین‌راست، دم‌ها به‌سمت صورت (چپ‌پایین) با فاصله‌ی V
+        c.save(); c.translate(headR * 0.84, -headR * 0.46); c.rotate(1.0); c.scale(0.94, 0.94);                // مثل طرح کاربر: حلقه‌ها بالا و پایین‌راست، دم‌ها به‌سمت صورت (چپ‌پایین) با فاصله‌ی V
         const loop = (sx) => { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(sx * 7, -13, sx * 22, -12, sx * 21, 0); c.bezierCurveTo(sx * 22, 12, sx * 7, 13, 0, 0); c.closePath(); };
         const wp = PALS[st.colors?.bow] || ["#ff6b9d", "#e0447f"];
         c.fillStyle = wp[0]; loop(-1); c.fill(); loop(1); c.fill();
         c.fillStyle = "rgba(255,255,255,.28)"; c.beginPath(); c.ellipse(-12, -3.5, 6, 2.4, -0.25, 0, 6.283); c.ellipse(12, -3.5, 6, 2.4, 0.25, 0, 6.283); c.fill();
         c.strokeStyle = "rgba(160,30,80,.35)"; c.lineWidth = 1; loop(-1); c.stroke(); loop(1); c.stroke();
-        const tk = Math.max(11, Math.min(22, Math.hypot(headR * 0.84 - 15, headR * 0.46 - 3) - 12)) / 24;   // طول دم‌ها: تا قبل از چشم (فاصله‌ی گره تا چشم منهای شعاع چشم)
-        for (const [ang, col] of [[0.31, wp[0]], [-0.31, wp[1]]]) {
+        const FAN = 0.37, cr = Math.cos(1.0), sr = Math.sin(1.0);
+        const clear = (k) => {                              // هیچ نقطه‌ی دم نباید در ۱۳٫۵ واحدیِ مرکز چشمِ راست (ناحیه‌ی لکه‌ی پاندا + نگاه) باشد
+          for (const a of [FAN, -FAN]) {
+            const ca = Math.cos(a), sa = Math.sin(a);
+            for (const [px, py] of [[4.2, 24], [-4.2, 24], [0, 20], [3.3, 12], [-3.3, 12], [0, 24]]) {
+              const tx = px * ca - py * k * sa, ty = 2 + px * sa + py * k * ca;
+              const wx = headR * 0.84 + 0.94 * (tx * cr - ty * sr), wy = -headR * 0.46 + 0.94 * (tx * sr + ty * cr);
+              if (Math.hypot(wx - 16, wy + 2) < 13.5) return false;
+            }
+          }
+          return true;
+        };
+        let tk = 1; while (tk > 0.4 && !clear(tk)) tk -= 0.02;
+        for (const [ang, col] of [[FAN, wp[0]], [-FAN, wp[1]]]) {
           c.save(); c.translate(0, 2); c.rotate(ang); c.scale(1, tk); c.fillStyle = col;
           c.beginPath(); c.moveTo(-2.4, 0); c.lineTo(2.4, 0); c.lineTo(4.2, 24); c.lineTo(0, 20); c.lineTo(-4.2, 24); c.closePath(); c.fill();
           c.strokeStyle = "rgba(160,30,80,.35)"; c.lineWidth = 1; c.stroke(); c.restore();
@@ -1854,13 +1869,7 @@ export function createPetStage(container, initial, onInteract) {
           c.fillStyle = "#ffe89e"; c.beginPath(); c.arc(ex + lookX * 3.4 + 2.6, ey + lookY * 2.6 - 2.6, 1.5, 0, 6.283); c.fill();
         }
         if (st.energy < 25) { c.fillStyle = pal.body; c.fillRect(ex - 9, ey - 10, 18, 6); }
-        if ((stage === "grown" || stage === "legend") && (st.mood === "ok" || st.mood === "happy" || st.mood === "ecstatic")) { c.strokeStyle = "rgba(58,37,28,.55)"; c.lineWidth = 1.8; c.lineCap = "round"; c.beginPath(); c.arc(ex, ey - 7, 8, 1.2 * Math.PI, 1.8 * Math.PI); c.stroke(); }
         const mo = st.mood;
-        if (mo === "sad" || mo === "hungry" || mo === "dirty") {          // ابروها حال دل را نشان می‌دهند
-          const worry = mo !== "dirty", inY = worry ? ey - 16 : ey - 10, outY = worry ? ey - 11 : ey - 15;
-          c.strokeStyle = "rgba(58,37,28,.78)"; c.lineWidth = 2.2; c.lineCap = "round";
-          c.beginPath(); c.moveTo(ex - s * 6, inY); c.lineTo(ex + s * 8, outY); c.stroke();
-        }
         if (s === -1 && mo === "sad" && st.happiness < 40) {              // اشک
           const tp = (t * 0.8) % 1;
           c.fillStyle = `rgba(150,215,255,${(1 - tp).toFixed(2)})`; c.beginPath(); c.ellipse(ex - 3, ey + 9 + tp * 22, 2, 3.2, 0, 0, 6.283); c.fill();
