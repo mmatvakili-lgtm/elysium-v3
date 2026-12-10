@@ -1,3 +1,4 @@
+import os
 import hmac
 import json
 import logging
@@ -143,6 +144,12 @@ def on_message(db, msg):
         arg = text.split(" ", 1)[1].strip() if " " in text else ""
         if arg.startswith("link_"):
             return do_link(db, chat_id, arg[5:], msg.get("from", {}))
+    if text in ("/off", "/on", "/status") and str(chat_id) == os.environ.get("ELYSIUM_ADMIN_TG_ID", "").strip():      # فقط مدیر: خاموش/روشن کردن سایت
+        from . import maint
+        if text != "/status":
+            maint.set_off(text == "/off")
+        nt.send_text(chat_id, "🔴 سایت خاموش است (حالت نگهداری)" if maint.is_on() else "🟢 سایت روشن است")
+        return
     user = db.execute("SELECT * FROM users WHERE tg_chat_id=?", (chat_id,)).fetchone()
     if not user:
         nt.send_text(chat_id, tr("fa", "start_unlinked") + "\n\n" + tr("en", "start_unlinked"), nt.site_markup(tr("fa", "open_site") + " / " + tr("en", "open_site")))
