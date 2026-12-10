@@ -454,16 +454,25 @@ class T(unittest.TestCase):
     def test_maintenance_switch(self):
         import os
         from elysium import maint
+        def _on():
+            with self.app.app_context():
+                return maint.is_on()
         os.environ["ELYSIUM_ADMIN_TG_ID"] = "88001"
         try:
             self.assertEqual(self.app.test_client().get("/api/config").status_code, 200)
-            self._tg(self._msg(88001, "/off")); self.assertTrue(maint.is_on())
+            self._tg(self._msg(88001, "/off"))
+            self.assertTrue(_on()); self.assertTrue(maint._file_on())
+            self.assertTrue(any(o[0] == "sendMessage" and o[1]["chat_id"] == 88001 and "🔴" in o[1]["text"] for o in nt.OUTBOX))
+            _p = maint._p(); _p.unlink()                                                    # حتی اگر فایل نباشد، پرچم دیتابیس سایت را خاموش نگه می‌دارد
+            self.assertEqual(self.app.test_client().get("/api/config").status_code, 503)
             r = self.app.test_client().get("/api/config"); self.assertEqual((r.status_code, r.json["error"]), (503, "maintenance"))
-            self._tg(self._msg(99999, "/on")); self.assertTrue(maint.is_on())          # غیرمدیر نمی‌تواند روشن کند
-            self._tg(self._msg(88001, "/on")); self.assertFalse(maint.is_on())
+            self._tg(self._msg(99999, "/on")); self.assertTrue(_on())          # غیرمدیر نمی‌تواند روشن کند
+            self._tg(self._msg(88001, "/on")); self.assertFalse(_on())
             self.assertEqual(self.app.test_client().get("/api/config").status_code, 200)
         finally:
-            maint.set_off(False); os.environ.pop("ELYSIUM_ADMIN_TG_ID", None)
+            with self.app.app_context():
+                maint.set_off(False)
+            os.environ.pop("ELYSIUM_ADMIN_TG_ID", None)
 
     def test_audio_assets_in_config(self):
         cfg = Client(self.app).get("/api/config").json

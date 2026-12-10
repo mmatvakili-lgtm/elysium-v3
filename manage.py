@@ -121,9 +121,10 @@ def main():
         sys.exit(0 if good else 1)
     elif cmd in ("off", "on", "status"):
         from elysium import maint
-        if cmd != "status":
-            maint.set_off(cmd == "off")
-        print("OFF (maintenance)" if maint.is_on() else "ON")
+        with app.app_context():
+            if cmd != "status":
+                print(maint.set_off(cmd == "off")[1] or "")
+            print("OFF (maintenance)" if maint.is_on() else "ON")
     elif cmd == "health":
         with app.app_context():
             from elysium import ops

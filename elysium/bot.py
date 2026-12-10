@@ -146,9 +146,10 @@ def on_message(db, msg):
             return do_link(db, chat_id, arg[5:], msg.get("from", {}))
     if text in ("/off", "/on", "/status") and str(chat_id) == os.environ.get("ELYSIUM_ADMIN_TG_ID", "").strip():      # فقط مدیر: خاموش/روشن کردن سایت
         from . import maint
+        errs = []
         if text != "/status":
-            maint.set_off(text == "/off")
-        nt.send_text(chat_id, "🔴 سایت خاموش است (حالت نگهداری)" if maint.is_on() else "🟢 سایت روشن است")
+            _, errs = maint.set_off(text == "/off")
+        nt.send_text(chat_id, ("🔴 سایت خاموش است" if maint.is_on() else "🟢 سایت روشن است") + (" ⚠️ " + " ".join(errs) if errs else ""))
         return
     user = db.execute("SELECT * FROM users WHERE tg_chat_id=?", (chat_id,)).fetchone()
     if not user:
