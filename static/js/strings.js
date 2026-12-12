@@ -1044,6 +1044,7 @@ export const STR = {
     cy_note_ph: "هرچی دلت می‌خواد بنویس…",
     cy_note_private: "این یادداشت فقط برای خودته و هرگز به پارتنرت نمی‌رسه.",
     cy_start_here: "این روز شروع پریود بود",
+    cy_edit_period: "ویرایش پریود",
     cy_end_here: "این روز آخرین روز پریود بود",
     cy_del_period: "حذف این پریود",
     cy_del_period_q: "این پریود حذف بشه؟ حال‌های ثبت‌شده‌ی روزها می‌مونن.",
@@ -3188,6 +3189,7 @@ export const STR = {
     cy_note_private:
       "This note is only for you and never reaches your partner.",
     cy_start_here: "A period started this day",
+    cy_edit_period: "Edit period",
     cy_end_here: "This was the last day of the period",
     cy_del_period: "Delete this period",
     cy_del_period_q: "Delete this period? Your daily entries stay.",
