@@ -104,7 +104,7 @@ def notify(user, key, markup="site", path=None, **kw):
     if enabled():
         background(_task, user["tg_chat_id"], text, markup)
     else:
-        OUTBOX.append(("notify", {"chat_id": user["tg_chat_id"], "key": key, "text": text}))
+        OUTBOX.append(("notify", {"chat_id": user["tg_chat_id"], "key": key, "text": text, "markup": markup}))
     return True
 
 

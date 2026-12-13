@@ -128,6 +128,19 @@ def settings_put():
 
 
 # ------------------------------------------------------------------ پریود
+def tell_started(db, user, start, today):
+    """اعلان «پریودش شروع شد» به همراه (فقط با اجازه‌ی صریح و یک بار)؛ هم از سایت و هم از ربات"""
+    st = cycle.load_settings(db, user["id"])
+    if (today - start).days > 1 or st["share_level"] < 1 or not st["remind_partner"]:
+        return
+    partner = sec.partner_of(user)
+    if partner and cycle.load_settings(db, partner["id"])["watch_partner"]:
+        from . import jobs
+        from .notify import notify
+        if jobs._once(db, user["id"], "p_started", start.isoformat()):
+            notify(partner, "n_cycle_started_partner", name=user["display_name"])
+
+
 @bp.post("/cycle/period")
 @sec.auth
 def period_add():
@@ -148,14 +161,7 @@ def period_add():
         return sec.err(problem, 409)
     run("INSERT INTO cycle_periods(user_id,start_day,end_day,created_at) VALUES(?,?,?,?)",
         (uid, start.isoformat(), end.isoformat() if end else None, util.iso()))
-    st = cycle.load_settings(get_db(), uid)
-    if (today - start).days <= 1 and st["share_level"] >= 1 and st["remind_partner"]:
-        partner = sec.partner_of()
-        if partner and cycle.load_settings(get_db(), partner["id"])["watch_partner"]:
-            from . import jobs
-            from .notify import notify
-            if jobs._once(get_db(), uid, "p_started", start.isoformat()):
-                notify(partner, "n_cycle_started_partner", name=g.user["display_name"])
+    tell_started(get_db(), g.user, start, today)
     return ok(**_summary())
 
 
@@ -247,15 +253,16 @@ def log_put(day):
     return ok(**_summary())
 
 
-def _tell_partner(uid, when, mood, pain, syms):
+def _tell_partner(uid, when, mood, pain, syms, user=None):
     """«حال امروزم» را (فقط اگر خودش سطح اشتراک ۲ و یادآور همراه را روشن کرده و همراه هم اعلان خواسته) با راهنمای مراقبت برای همراه می‌فرستد؛ روزی یک‌بار"""
     from .texts import tr
-    if when != _today() or not (syms or (mood and mood <= 2) or (pain and pain >= 4)):
+    user = user or g.user
+    if when != util.local_today(user["tz"]) or not (syms or (mood and mood <= 2) or (pain and pain >= 4)):
         return
     st = cycle.load_settings(get_db(), uid)
     if st["share_level"] < 2 or not st["remind_partner"]:
         return
-    partner = sec.partner_of()
+    partner = sec.partner_of(user)
     if not partner or not cycle.load_settings(get_db(), partner["id"])["watch_partner"]:
         return
     from . import jobs
@@ -277,7 +284,7 @@ def _tell_partner(uid, when, mood, pain, syms):
         lines.append(f"{tr(lang, 'cyl_lbl_mood')}: {tr(lang, 'cyl_mood_%d' % mood)}")
     if shown:
         lines.append(f"{tr(lang, 'cyl_lbl_syms')}: {sep.join(shown)}")
-    notify(partner, "n_cycle_status_partner", name=g.user["display_name"], lines="\n".join(lines), tip=tip)
+    notify(partner, "n_cycle_status_partner", name=user["display_name"], lines="\n".join(lines), tip=tip)
 
 
 @bp.delete("/cycle/log/<day>")
