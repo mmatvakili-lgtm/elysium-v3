@@ -112,8 +112,14 @@ def _once(db, uid, kind, ref):
     return cur.rowcount == 1
 
 
+def _end_ask_days(P):
+    """روزهایی از پریودِ باز که می‌پرسیم «تموم شد؟»: طول معمول، دو روز بعد، پنج روز بعد"""
+    return {P, P + 2, P + 5}
+
+
 def cycle_reminders(db):
     """یادآور شروع پریود (برای خودش و، فقط با اجازه‌ی صریح، برای همراه) + یادآور ثبت روزانه"""
+    from . import bot_cycle
     n = 0
     rows = db.execute("""SELECT u.*, s.avg_cycle, s.avg_period, s.show_fertile, s.remind_self, s.remind_partner, s.remind_days,
                                 s.share_level, s.remind_log, s.cycle_min, s.cycle_max, s.period_min, s.period_max
@@ -138,12 +144,22 @@ def cycle_reminders(db):
             elif 1 <= d <= u["remind_days"] and _once(db, u["id"], "soon", ref):
                 n += notify(u, "n_cycle_soon", days=d)
             elif d == 0 and _once(db, u["id"], "today", ref):
-                n += notify(u, "n_cycle_today")
+                n += notify(u, "n_cycle_today", markup=bot_cycle.start_keyboard(u))
             elif 3 <= state["late"] <= 6 and _once(db, u["id"], "late", ref):
-                n += notify(u, "n_cycle_late")
-        if u["remind_log"] and now.hour >= 20 and not db.execute("SELECT 1 FROM cycle_logs WHERE user_id=? AND day=?", (u["id"], today.isoformat())).fetchone() \
-                and _once(db, u["id"], "log", today.isoformat()):
-            n += notify(u, "n_cycle_log")
+                n += notify(u, "n_cycle_late", markup=bot_cycle.start_keyboard(u, late=True))
+            elif state["late"] in (9, 14) and _once(db, u["id"], f"late{state['late']}", ref):          # هنوز شروعی ثبت نشده: دوباره با ملایمت می‌پرسیم
+                n += notify(u, "n_cycle_late", markup=bot_cycle.start_keyboard(u, late=True))
+            if state["open_period_id"] is not None and state["day"] in _end_ask_days(state["period_len"]) and state["day"] <= cycle.MAX_PERIOD \
+                    and _once(db, u["id"], f"ask_end{state['day']}", state["last_start"]):
+                n += notify(u, "n_cycle_end_ask", markup=bot_cycle.end_keyboard(u), day=state["day"])
+        today_iso = today.isoformat()
+        has_log = db.execute("SELECT 1 FROM cycle_logs WHERE user_id=? AND day=?", (u["id"], today_iso)).fetchone()
+        if u["remind_log"] and not has_log and now.hour >= 20 and _once(db, u["id"], "log", today_iso):
+            n += notify(u, "n_cycle_log", markup=bot_cycle.log_prompt_keyboard(u, db, 0, bot_cycle.missed_days(db, u)))
+        elif u["remind_log"] and now.hour < 20 and bot_cycle.missed_days(db, u, 1) \
+                and db.execute("SELECT 1 FROM cycle_logs WHERE user_id=? AND day>=?", (u["id"], (today - timedelta(days=14)).isoformat())).fetchone() \
+                and _once(db, u["id"], "catchup", today_iso):
+            n += notify(u, "n_cycle_catchup", markup=bot_cycle.log_prompt_keyboard(u, db, 1, bot_cycle.missed_days(db, u)))
         partner = db.execute("SELECT * FROM users WHERE space_id=? AND id!=?", (u["space_id"], u["id"])).fetchone() if u["space_id"] else None
         if partner and u["gender"] != "male" and u["share_level"] >= 1 and u["remind_partner"] and cycle.load_settings(db, partner["id"])["watch_partner"]:
             if d == 3 and _once(db, u["id"], "p_3d", ref):

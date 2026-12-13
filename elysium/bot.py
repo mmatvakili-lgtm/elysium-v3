@@ -8,6 +8,7 @@ from datetime import timedelta
 
 from flask import Blueprint, current_app, jsonify, request
 
+from . import bot_cycle
 from .config import Config
 from .db import get_db
 from . import ai, bot_group, bot_quick, files, jobs, notify as nt, security as sec, services, util
@@ -122,6 +123,8 @@ def handle_update(update):
         cq = update["callback_query"]
         if (cq.get("data") or "").startswith("ms:"):
             return bot_quick.on_callback(db, cq)
+        if (cq.get("data") or "").startswith("cy:"):
+            return bot_cycle.on_callback(db, cq)
         if (cq.get("data") or "").startswith("rm:"):
             return bot_quick.on_reminder_callback(db, cq)
         if (cq.get("message") or {}).get("chat", {}).get("type") in ("group", "supergroup") or (cq.get("data") or "").startswith(bot_group.CB_PREFIXES):
@@ -174,6 +177,9 @@ def on_message(db, msg):
     if low in ("/start", "/menu", "/help"):
         set_state(db, chat_id)
         return menu(user, tr(lang, "welcome", space=space_of(db, user)["name"]))
+    if low and bot_cycle.on_private(db, msg, user):          # /period /cycle /mood
+        set_state(db, chat_id)
+        return
     if low and bot_quick.on_private(db, msg, user):
         set_state(db, chat_id) if low != "/duo" else None
         return

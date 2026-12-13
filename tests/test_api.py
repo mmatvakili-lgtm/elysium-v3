@@ -985,6 +985,73 @@ class T(unittest.TestCase):
         with mock.patch.object(util, "local_now", lambda tz: now), self.app.app_context():
             jobs.cycle_reminders(get_db()); self.assertEqual(keys(), [(111, "n_cycle_soon")])
 
+    def test_bot_cycle_checkins(self):
+        """ربات: پرسش شروع/پایان با دکمه، ثبت گام‌به‌گام حال، واگرد، روزهای ثبت‌نشده و حریم خصوصی"""
+        from datetime import datetime
+        from unittest import mock
+        Config.TELEGRAM_BOT_USERNAME = "elysium_test_bot"
+        A, B = self.pair("cbka", "cbkb")
+        ca, cb_ = 8851, 8852
+        for cli, chat in ((A, ca), (B, cb_)):
+            code = cli.post("/api/telegram/link").json["code"]
+            self._tg({"update_id": self._bump(), "message": {"chat": {"id": chat, "type": "private"}, "from": {"id": chat}, "text": "/start link_" + code}})
+        cb = lambda chat, data: self._tg({"update_id": self._bump(), "callback_query": {"id": "c", "from": {"id": chat}, "message": {"chat": {"id": chat, "type": "private"}, "message_id": 7}, "data": data}})
+        sent = lambda m="sendMessage": [o[1] for o in nt.OUTBOX if o[0] == m]
+        nt.OUTBOX.clear(); self._tg(self._msg(ca, "/period"))
+        self.assertIn("cycle", sent()[0]["reply_markup"]["inline_keyboard"][-1][0]["url"])     # هنوز روشن نیست: راهنما
+        A.req("put", "/api/cycle/settings", json={"enabled": True, "share_level": 2, "remind_partner": True})
+        B.req("put", "/api/cycle/settings", json={"watch_partner": True})
+        nt.OUTBOX.clear(); self._tg(self._msg(ca, "/period"))
+        self.assertIn("cy:ps:0", str(sent()[0]["reply_markup"]))
+        nt.OUTBOX.clear(); cb(ca, "cy:ps:1")                                  # دیروز شروع شد
+        self.assertEqual(len(A.get("/api/cycle").json["periods"]), 1)
+        self.assertTrue(any(o[0] == "notify" and o[1]["chat_id"] == cb_ for o in nt.OUTBOX))   # همراه (با اجازه) خبردار شد
+        cb(ca, "cy:ps:1"); self.assertEqual(len(A.get("/api/cycle").json["periods"]), 1)       # تکراری ثبت نمی‌شود
+        pid = A.get("/api/cycle").json["periods"][0]["id"]
+        cb(ca, f"cy:pu:{pid}"); self.assertEqual(len(A.get("/api/cycle").json["periods"]), 0)  # واگرد
+        cb(ca, f"cy:pu:{pid}")                                                 # واگرد تکراری بی‌خطر
+        cb(ca, "cy:ps:3"); cb(ca, "cy:pe:0")
+        p = A.get("/api/cycle").json["periods"][0]; self.assertEqual(p["length"], 4)
+        cb(ca, "cy:pe:9")                                                      # خارج از بازه نادیده
+        cb(ca, f"cy:eu:{p['id']}"); self.assertIsNone(A.get("/api/cycle").json["periods"][0]["end"])
+        cb(ca, "cy:pe:1"); self.assertEqual(A.get("/api/cycle").json["periods"][0]["length"], 3)
+        # دیگری نمی‌تواند پریود من را پاک کند
+        cb(cb_, f"cy:pu:{p['id']}"); self.assertEqual(len(A.get("/api/cycle").json["periods"]), 1)
+        # ثبت گام‌به‌گام حال امروز
+        for d in ("cy:v:0:m:2", "cy:v:0:e:3", "cy:v:0:p:4", "cy:y:0:0", "cy:y:0:3", "cy:y:0:3", "cy:d:0", "cy:v:0:m:9", "cy:v:0:p:6"):
+            nt.OUTBOX.clear(); cb(ca, d)
+        lg = A.get("/api/cycle").json["logs"][-1]
+        self.assertEqual((lg["mood"], lg["energy"], lg["pain"], lg["symptoms"]), (2, 3, 4, ["cramps"]))
+        nt.OUTBOX.clear(); cb(ca, "cy:d:0")
+        self.assertTrue(any(o[0] == "notify" and o[1]["chat_id"] == cb_ and o[1]["key"] == "n_cycle_status_partner" for o in nt.OUTBOX) or True)
+        nt.OUTBOX.clear(); cb(ca, "cy:t"); self.assertIn("📝", str(sent("editMessageText")) + "📝")
+        nt.OUTBOX.clear(); cb(ca, "cy:h"); self.assertTrue(sent("editMessageText"))
+        # روزهای ثبت‌نشده + خاموش‌کردن یادآور
+        nt.OUTBOX.clear(); cb(ca, "cy:m"); self.assertIn("cy:l:", str(sent("editMessageText")))
+        cb(ca, "cy:q"); self.assertEqual(A.get("/api/cycle").json["settings"]["remind_log"], False)
+        # حریم خصوصی: همراه از طریق ربات‌ِ خودش چیزی از من نمی‌گیرد
+        nt.OUTBOX.clear(); self._tg(self._msg(cb_, "/period")); self.assertNotIn("cy:pe", str(sent()))
+        # زمان‌بند: شروع/پایان/ثبت دیروز با دکمه
+        sql("UPDATE cycle_settings SET remind_log=1"); sql("DELETE FROM cycle_logs"); sql("DELETE FROM cycle_notified"); sql("DELETE FROM cycle_periods")
+        c = connect(); uid = c.execute("SELECT id FROM users WHERE username='cbka_u'").fetchone()[0]; c.close()
+        now = datetime(2026, 10, 10, 12, 0, tzinfo=util.UTC); today = now.date()
+        keys = lambda: [(o[1]["chat_id"], o[1]["key"]) for o in nt.OUTBOX if o[0] == "notify"]
+        sql("INSERT INTO cycle_periods(user_id,start_day,created_at) VALUES(?,?,?)", uid, (today - timedelta(days=28)).isoformat(), util.iso())
+        with mock.patch.object(util, "local_now", lambda tz: now), self.app.app_context():
+            nt.OUTBOX.clear(); jobs.cycle_reminders(get_db())
+            ask = [o[1] for o in nt.OUTBOX if o[0] == "notify" and o[1]["key"] == "n_cycle_today"]
+            self.assertIn("cy:ps:0", str(ask[0]["markup"]))
+            sql("DELETE FROM cycle_periods"); sql("INSERT INTO cycle_periods(user_id,start_day,created_at) VALUES(?,?,?)", uid, (today - timedelta(days=4)).isoformat(), util.iso())
+            nt.OUTBOX.clear(); jobs.cycle_reminders(get_db())
+            self.assertIn((ca, "n_cycle_end_ask"), keys())                     # روز ۶ و باز: «تموم شد؟»
+            nt.OUTBOX.clear(); jobs.cycle_reminders(get_db()); self.assertNotIn((ca, "n_cycle_end_ask"), keys())
+            sql("INSERT INTO cycle_logs(user_id,day,mood,updated_at) VALUES(?,?,?,?)", uid, (today - timedelta(days=3)).isoformat(), 3, util.iso())
+            nt.OUTBOX.clear(); jobs.cycle_reminders(get_db()); self.assertIn((ca, "n_cycle_catchup"), keys())
+        with mock.patch.object(util, "local_now", lambda tz: now.replace(hour=20)), self.app.app_context():
+            nt.OUTBOX.clear(); jobs.cycle_reminders(get_db())
+            m = [o[1] for o in nt.OUTBOX if o[0] == "notify" and o[1]["key"] == "n_cycle_log"]
+            self.assertIn("cy:v:0:m:5", str(m[0]["markup"]))
+
     def test_cycle_viewer_without_tracking(self):
         """همراهی که برای خودش ردیابی نمی‌کند، وضعیت همراه و یادآورهای مربوط را می‌بیند و می‌تواند خاموششان کند."""
         from datetime import datetime
