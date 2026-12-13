@@ -186,7 +186,8 @@ export async function render(el, arg) {
       h("section", { class: "panel glass reveal" }, h("h3", null, t("cy_mood_now")), moods,
         h("div", { class: "actions cy-actions" }, h("button", { class: "btn ghost", onclick: () => logSheet(D.today) }, icon("pen"), t("cy_log_full")), act1),
         S.partner ? h("p", { class: "hint" }, D.settings.share_level >= 2 ? t("cy_mood_shared", { name: S.partner.display_name || "" }) : t("cy_mood_shared_off", { name: S.partner.display_name || "" })) : null,
-        h("button", { class: "cy-link", onclick: () => periodSheet() }, t("cy_other_date"))),
+        h("div", { class: "actions cy-actions" }, h("button", { class: "cy-link", onclick: () => periodSheet() }, t("cy_other_date")),
+          D.periods.length ? h("button", { class: "cy-link", onclick: () => periodSheet(D.periods[D.periods.length - 1]) }, t("cy_edit_period")) : null)),
       h("section", { class: "panel glass reveal", style: { "--ph": PH_VAR[st.phase] } }, h("h3", { class: "cy-h" }, h("i", { class: "cy-dotl" }), t("cy_expect_title")),
         h("p", null, t("phd_" + st.phase)), personal),
       h("p", { class: "hint" }, t("cy_disclaimer")));
@@ -199,13 +200,15 @@ export async function render(el, arg) {
   }
 
   // ------------------------------------------------------------ برگه‌ها
-  function periodSheet() {
+  function periodSheet(p) {                                     // p داده شود = ویرایش همان پریود (روز شروع، روز پایان، یا «هنوز تمام نشده»)
     const cal = S.space?.calendar || "gregorian";
-    const a = dateField(cal, D.today), b = dateField(cal, null);
+    const a = dateField(cal, p ? p.start : D.today), b = dateField(cal, p ? (p.end || D.today) : null);
     const useEnd = h("input", { type: "checkbox" });
-    const s = sheet(t("cy_other_date"), h("form", { class: "stack", onsubmit: async (e) => {
+    if (p && p.end) useEnd.checked = true;
+    const s = sheet(p ? t("cy_edit_period") : t("cy_other_date"), h("form", { class: "stack", onsubmit: async (e) => {
       e.preventDefault();
-      if (await act(() => api.post("/api/cycle/period", { start_day: a.value, end_day: useEnd.checked ? b.value : null }), t("saved"))) s.close();
+      const body = { start_day: a.value, end_day: useEnd.checked ? b.value : null };
+      if (await act(() => p ? api.patch("/api/cycle/period/" + p.id, body) : api.post("/api/cycle/period", body), t("saved"))) s.close();
     } }, h("div", { class: "field" }, h("label", null, t("cy_period_start")), a.el),
       h("label", { class: "row" }, useEnd, t("cy_period_has_end")), h("div", { class: "field" }, h("label", null, t("cy_period_end")), b.el),
       h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, t("save")))));
@@ -229,6 +232,7 @@ export async function render(el, arg) {
     const cover = D.periods.find((p) => p.start <= day && (p.end ? p.end >= day : diffDays(day, p.start) < 14));
     const extra = [];
     if (!cover) extra.push(h("button", { class: "btn ghost small", type: "button", onclick: async () => { if (await act(() => api.post("/api/cycle/period", { start_day: day }), t("saved"))) s.close(); } }, icon("drop"), t("cy_start_here")));
+    if (cover) extra.push(h("button", { class: "btn ghost small", type: "button", onclick: () => { s.close(); periodSheet(cover); } }, icon("pen"), t("cy_edit_period")));
     if (cover && cover.start === day) extra.push(h("button", { class: "btn ghost small", type: "button", onclick: async () => { if (await confirmBox(t("cy_del_period_q"))) { await act(() => api.del("/api/cycle/period/" + cover.id)); s.close(); } } }, icon("trash"), t("cy_del_period")));
     if (cover && cover.start < day && cover.end !== day && diffDays(day, cover.start) < 20) extra.push(h("button", { class: "btn ghost small", type: "button", onclick: async () => { if (await act(() => api.patch("/api/cycle/period/" + cover.id, { end_day: day }), t("saved"))) s.close(); } }, icon("check"), t("cy_end_here")));
     const s = sheet(fmtDate(day, { dateStyle: "full" }), h("form", { class: "stack cy-form", onsubmit: async (e) => {
