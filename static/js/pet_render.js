@@ -272,7 +272,7 @@ export function createPetStage(container, initial, onInteract) {
   };
   const roomKey = () => (st.worn || []).find((w) => w.startsWith("room_")) || "room_cozy";
   const OUTDOOR = { room_garden: 1, room_beach: 1 };                 // فقط فضای باز باران/برف/فصل را روی کل صحنه نشان می‌دهد؛ اتاق‌های بسته فقط از پشت پنجره
-  const ZONE_Y = { wall: [0.10, 0.46], floor: [0.76, 0.95], air: [0.10, 0.66], surface: [0.84, 0.84] };
+  const ZONE_Y = { wall: [0.10, 0.46], floor: [0.76, 0.95], air: [0.10, 0.66], surface: [0.84, 0.84], free: [0.14, 0.95] };
   const PALS = {
     rose: ["#ff7aa8", "#e0507f"], blue: ["#4da3ff", "#2f7fd6"], green: ["#52c47a", "#2f9a58"], purple: ["#9a7cff", "#6d55d1"], gold: ["#f0b84f", "#c98d24"],
     red: ["#e8564a", "#b53328"], teal: ["#35c2c2", "#1f8f94"], orange: ["#ff9442", "#d96a16"], black: ["#4a4d5a", "#26282f"], white: ["#fafafa", "#cfd3da"],
@@ -286,7 +286,7 @@ export function createPetStage(container, initial, onInteract) {
   const decCol = (id) => PALS[st.colors?.[id]] || DEC_COL[id] || ["#c9a27a", "#8a5a2b"];
   const decUnit = () => Math.min(W / 320, H / 250, 1.15);
   const roomDecor = () => (st.decor || []).filter((d) => d.room === roomKey());
-  const decBox = (d, u) => (d.zone === "floor" ? [-32 * u, -62 * u, 32 * u, 8 * u] : [-32 * u, -26 * u, 32 * u, 26 * u]);
+  const decBox = (d, u) => (d.zone === "floor" || d.zone === "free" ? [-32 * u, -62 * u, 32 * u, 8 * u] : [-32 * u, -26 * u, 32 * u, 26 * u]);
   const decorAt = (p) => {
     const L = roomDecor().filter((d) => d.zone !== "surface"), u = decUnit();
     for (let i = L.length - 1; i >= 0; i--) { const b = decBox(L[i], u), dx = p.x - L[i].x * W, dy = p.y - L[i].y * H; if (dx >= b[0] && dx <= b[2] && dy >= b[1] && dy <= b[3]) return L[i]; }
@@ -363,7 +363,7 @@ export function createPetStage(container, initial, onInteract) {
     w_stock: (x, y, t, u) => { c.strokeStyle = "#6b4a33"; c.lineWidth = 2 * u; c.beginPath(); c.moveTo(x - 30 * u, y - 12 * u); c.lineTo(x + 30 * u, y - 12 * u); c.stroke(); for (const sx of [-18, 0, 18]) emo("🧦", x + sx * u, y + 2 * u + Math.sin(t * 1.4 + sx) * 1.5 * u, 26 * u, Math.sin(t * 1.4 + sx) * 0.08); },
     g_bird: (x, y, t, u) => { const sw = Math.sin(t * 1.2 + x) * 0.05; c.save(); c.translate(x, y); c.rotate(sw); c.strokeStyle = "#6b4a33"; c.lineWidth = 1.5 * u; c.beginPath(); c.moveTo(0, -60 * u); c.lineTo(0, -16 * u); c.stroke(); c.fillStyle = "#c98d58"; rnd(-12 * u, -14 * u, 24 * u, 24 * u, 2 * u); c.fill(); c.fillStyle = "#b5503c"; c.beginPath(); c.moveTo(-16 * u, -13 * u); c.lineTo(0, -28 * u); c.lineTo(16 * u, -13 * u); c.closePath(); c.fill(); c.fillStyle = "#3a251c"; c.beginPath(); c.arc(0, -2 * u, 4.4 * u, 0, 6.283); c.fill(); c.fillStyle = "#8a5a2b"; c.fillRect(-4 * u, 8 * u, 8 * u, 2.4 * u); c.restore(); emo("🐦", x + 14 * u, y - 18 * u + Math.sin(t * 2 + x) * 1.5 * u, 14 * u); },
     s_rocket: emoAir("🚀", 40, 0.12), s_ufo: (x, y, t, u) => { const bob = Math.sin(t * 1.3 + x) * 5 * u; emo("🛸", x, y + bob, 38 * u); if (!LOW_END) { c.fillStyle = "rgba(160,255,200,.13)"; c.beginPath(); c.moveTo(x - 8 * u, y + bob + 12 * u); c.lineTo(x + 8 * u, y + bob + 12 * u); c.lineTo(x + 20 * u, y + bob + 46 * u); c.lineTo(x - 20 * u, y + bob + 46 * u); c.closePath(); c.fill(); } },
-    s_sat: emoAir("🛰️", 36, 0.4), s_comet: (x, y, t, u) => { const k = (t * 0.12 + x) % 1; emo("☄️", x + Math.sin(t * 0.5) * 14 * u, y + Math.cos(t * 0.5) * 6 * u, 34 * u, -0.2 + k * 0.05); },
+    s_sat: emoAir("🛰️", 36, 0.4), s_moon: emoAir("🌕", 38, 0.12), s_earth: emoAir("🌍", 38, 0.12), s_comet: (x, y, t, u) => { const k = (t * 0.12 + x) % 1; emo("☄️", x + Math.sin(t * 0.5) * 14 * u, y + Math.cos(t * 0.5) * 6 * u, 34 * u, -0.2 + k * 0.05); },
     s_planet: (x, y, t, u, col) => { const bob = Math.sin(t * 0.9 + x) * 4 * u, py = y + bob; c.save(); c.translate(x, py); const g = c.createRadialGradient(-6 * u, -6 * u, 2, 0, 0, 20 * u); g.addColorStop(0, "#fff"); g.addColorStop(0.25, col[0]); g.addColorStop(1, col[1]); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 18 * u, 0, 6.283); c.fill(); c.strokeStyle = "rgba(255,240,210,.7)"; c.lineWidth = 2.6 * u; c.beginPath(); c.ellipse(0, 0, 30 * u, 7 * u, -0.35, 0.15, Math.PI - 0.15); c.stroke(); c.restore(); },
     s_flag: (x, y, t, u, col) => { shadowAt(x, y, 10 * u); c.strokeStyle = "#dfe3ee"; c.lineWidth = 2.4 * u; c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - 48 * u); c.stroke(); c.fillStyle = col[0]; c.beginPath(); c.moveTo(x, y - 48 * u); for (let i = 0; i <= 6; i++) c.lineTo(x + i * 4.2 * u, y - 48 * u + Math.sin(t * 4 + i * 0.9) * 2 * u); for (let i = 6; i >= 0; i--) c.lineTo(x + i * 4.2 * u, y - 34 * u + Math.sin(t * 4 + i * 0.9) * 2 * u); c.closePath(); c.fill(); c.fillStyle = col[1]; c.beginPath(); c.arc(x + 8 * u, y - 41 * u, 3 * u, 0, 6.283); c.fill(); },
     b_ball: (x, y, t, u, col) => { shadowAt(x, y, 12 * u); c.save(); c.translate(x, y - 12 * u); c.rotate(x * 0.01); c.fillStyle = col[0]; c.beginPath(); c.arc(0, 0, 12 * u, 0, 6.283); c.fill(); c.save(); c.beginPath(); c.arc(0, 0, 12 * u, 0, 6.283); c.clip(); c.fillStyle = col[1]; c.fillRect(-3 * u, -13 * u, 6 * u, 26 * u); c.fillStyle = "#fff"; c.fillRect(-13 * u, -3 * u, 26 * u, 6 * u); c.restore(); c.fillStyle = "rgba(255,255,255,.35)"; c.beginPath(); c.ellipse(-4 * u, -5 * u, 3.4 * u, 2 * u, -0.6, 0, 6.283); c.fill(); c.restore(); },
@@ -422,7 +422,7 @@ export function createPetStage(container, initial, onInteract) {
     const u = decUnit(), baseY = H * 0.78;
     c.save(); c.globalAlpha = 1; c.textAlign = "center"; c.textBaseline = "middle";
     for (const d of L.slice().sort((a, b) => (a.zone === "surface" ? -1 : 0) - (b.zone === "surface" ? -1 : 0) || a.y - b.y)) {
-      const front = d.zone === "floor" && d.y * H > baseY + 4;
+      const front = (d.zone === "floor" || d.zone === "free") && d.y * H > baseY + 4;
       if ((pass === "front") !== front) continue;
       c.save(); c.globalAlpha = 1;
       if (d.zone === "surface") drawSurface(d, t);
@@ -1489,6 +1489,15 @@ export function createPetStage(container, initial, onInteract) {
         c.fillStyle = hp[0]; c.beginPath(); c.ellipse(0, -headR + 2, 34, 7, 0, 0, 6.283); c.fill();
         c.beginPath(); c.roundRect(-20, -headR - 26, 40, 28, 7); c.fill();
         c.fillStyle = hp[1]; c.fillRect(-20, -headR - 6, 40, 5);
+      }
+      if (worn.includes("cap")) {                 // کلاه کپ: گنبد + لبه‌ی جلو (سمت صورت) + دکمه‌ی بالا؛ رنگ‌پذیر
+        const cp = PALS[st.colors?.cap] || ["#f97b22", "#c85a10"];
+        c.fillStyle = cp[0]; c.beginPath(); c.moveTo(-headR * 0.86, -headR + 4); c.bezierCurveTo(-headR * 0.9, -headR - 30, headR * 0.9, -headR - 30, headR * 0.86, -headR + 4); c.closePath(); c.fill();
+        c.fillStyle = "rgba(255,255,255,.22)"; c.beginPath(); c.ellipse(-headR * 0.3, -headR - 12, 9, 4, -0.5, 0, 6.283); c.fill();
+        c.strokeStyle = cp[1]; c.lineWidth = 1.2; c.beginPath(); c.moveTo(0, -headR - 20); c.quadraticCurveTo(-3, -headR - 8, 0, -headR + 4); c.stroke();
+        c.fillStyle = cp[1]; c.beginPath(); c.ellipse(headR * 0.42, -headR + 6, headR * 0.62, 5.5, 0.06, 0, 6.283); c.fill();     // لبه
+        c.fillRect(-headR * 0.86, -headR + 2, headR * 1.72, 4);
+        c.beginPath(); c.arc(0, -headR - 21, 2.4, 0, 6.283); c.fill();
       }
       if (worn.includes("bow")) {                // پاپیون ساتن: دو حلقه + گره + دو دم؛ کنار سر، زیرِ گوش
         c.save(); c.translate(headR * 0.84, -headR * 0.46); c.rotate(1.0); c.scale(0.94, 0.94);                // مثل طرح کاربر: حلقه‌ها بالا و پایین‌راست، دم‌ها به‌سمت صورت (چپ‌پایین) با فاصله‌ی V

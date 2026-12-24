@@ -5,21 +5,23 @@ import { api, S } from "./api.js";
 import { sfx, vibrate } from "./sfx.js";
 import { burst } from "./fx.js";
 import { createPetStage } from "./pet_render.js";
+import { itemIconEl } from "./pet_icons.js";
 
 const KIND_EMOJI = { dog: "🐶", cat: "🐱", rabbit: "🐰", bird: "🐦", fox: "🦊", panda: "🐼" };
 const ACC_EMOJI = {
-  bow: "🎀", hat: "🎩", crown: "👑", flower: "🌸", headphones: "🎧", glasses: "🕶️", scarf: "🧣", cape: "🧥",
+  bow: "🎀", hat: "🎩", crown: "👑", flower: "🌸", headphones: "🎧", glasses: "🕶️", scarf: "🧣", cape: "🦸", cap: "🧢",
   bowtie: "👔", halo: "😇", wizard: "🧙", tshirt: "👕", hoodie: "🧥", dress: "👗", sweater: "🧶", overalls: "👖",
   room_cozy: "🛋️", room_garden: "🌿", room_beach: "🏖️", room_space: "🌌", room_winter: "❄️", room_library: "📚",
 };
 const MISSION_EMOJI = { feed: "🍖", play: "⚽", care: "🤗", duo: "💞", stars: "⭐" };
+const NEW_FOODS_EM = { sandwich: "🥪", pizza: "🍕", burger: "🍔", fries: "🍟", icecream: "🍦", donut: "🍩" };
 const STAGE_FOOD_EMOJI = {
-  baby:   { daily: "🍼", snack: "🍌", treat: "🥗", feast: "🥣", cake: "🎂" },
-  young:  { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍗", cake: "🧁" },
-  grown:  { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍖", cake: "🎂" },
-  legend: { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍖", cake: "🎂" },
+  baby:   { daily: "🍼", snack: "🍌", treat: "🥗", feast: "🥣", cake: "🎂", ...NEW_FOODS_EM },
+  young:  { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍗", cake: "🧁", ...NEW_FOODS_EM },
+  grown:  { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍖", cake: "🎂", ...NEW_FOODS_EM },
+  legend: { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍖", cake: "🎂", ...NEW_FOODS_EM },
 };
-const FOOD_EMOJI = { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍖", cake: "🎂" };
+const FOOD_EMOJI = { daily: "🥣", snack: "🍓", treat: "🍪", feast: "🍖", cake: "🎂", ...NEW_FOODS_EM };
 const TUT_ICONS = ["🐾", "🌱", "🫧", "🌙", "⭐"];
 
 const TRAITS = ["playful", "shy", "energetic", "sleepy"];
@@ -34,14 +36,15 @@ const fxOn = () => { try { return localStorage.getItem("elysium_pet_fx") !== "0"
 const PATH_EMOJI = { sun: "☀️", moon: "🌙", leaf: "🍃", star: "✨" };
 const DECOR_EMOJI = {
   plant: "🪴", rug: "🟫", frame: "🖼️", lamp: "🏮", toybox: "🧸", aquarium: "🐠", beanbag: "🛋️", g_basket: "🧺", g_flowers: "🌷", g_bench: "🪑", g_bird: "🐦", g_blanket: "🟥",
-  b_umbrella: "⛱️", b_boat: "⛵", b_castle: "🏰", b_ball: "🏐", b_towel: "🏖️", b_bucket: "🪣", s_rocket: "🚀", s_ufo: "🛸", s_sat: "🛰️", s_planet: "🪐", s_comet: "☄️", s_flag: "🚩",
-  w_rug: "🟥", w_tree: "🎄", w_wreath: "🎄", w_stock: "🧦", w_chair: "🪑", w_lamp: "🏮", w_frame: "🖼️", l_rug: "🟩", l_globe: "🌍", l_chair: "💺", l_plant: "🪴", l_frame: "🖼️", l_lamp: "🏮", l_scope: "🔭",
+  b_umbrella: "⛱️", b_boat: "⛵", b_castle: "🏰", b_ball: "🏐", b_towel: "🏖️", b_bucket: "🪣", s_rocket: "🚀", s_ufo: "🛸", s_sat: "🛰️", s_planet: "🪐", s_comet: "☄️", s_moon: "🌕", s_earth: "🌍", s_flag: "🚩",
+  w_rug: "🟥", w_tree: "🎄", w_wreath: "💐", w_stock: "🧦", w_chair: "🛋️", w_lamp: "🏮", w_frame: "🖼️", l_rug: "🟩", l_globe: "🌍", l_chair: "🛋️", l_plant: "🪴", l_frame: "🖼️", l_lamp: "🏮", l_scope: "🔭",
 };
 const SWATCH = { rose: "#ff7aa8", blue: "#4da3ff", green: "#52c47a", purple: "#9a7cff", gold: "#f0b84f", red: "#e8564a", teal: "#35c2c2", orange: "#ff9442", black: "#4a4d5a", white: "#fafafa" };
 const floatPref = () => { try { return localStorage.getItem("elysium_pet_float") !== "0"; } catch { return true; } };
 const skyKind = () => S.sky?.me?.weather?.kind || "clear";   // آب‌وهوای واقعی شهر (همان داده‌ی آیینه‌ی آسمان)
 
 export async function render(el) {
+  document.body.classList.add("on-pet");
   el.replaceChildren(h("div", { class: "center" }, spinner()));
   let D, picked = "dog", tab = "care", shopRoom = "", editing = false, prevSick = null, pathAsked = "", stageCtrl = null, sleepTimer = 0, fetchedAt = Date.now(), pollTimer = 0, seenLog = null, lastSig = "", welcomed = false;
   const stageState = (p) => ({ ...p, lvl: p.level, weather: skyKind(), trait: traitOf(p), decor: p.decor.placed, colors: p.colors.sel, float: floatPref(), wall: p.wall, aura: p.path.aura, sick: p.sick, season: seasonNow(), headWorn: (p.worn || []).some((w) => D.items.find((i) => i.id === w)?.slot === "head") });
@@ -390,21 +393,31 @@ export async function render(el) {
         h("div", { class: "row spread" }, h("small", { class: "muted" }, t("pet_weekly_d", { n: num(w.days), t: num(w.need) })),
           w.claimed ? h("span", { class: "chip ok" }, t("pet_m_claimed"))
             : h("button", { type: "button", class: "btn small", disabled: !w.done, onclick: claimWeek }, t("pet_m_claim"))));
-      bodySec = h("div", { class: "stack" }, missionsSec, weeklySec, h("section", { class: "panel glass stack" },
-        h("h3", null, p.stage === "baby" ? t("pet_feed_baby") : t("pet_feed")),
-        h("div", { class: "pet-grid" }, D.foods.map((f) => {
-          const free = f.cost === 0, off = free ? p.fed_today : D.balance < f.cost;
-          return h("button", {
-            class: "pet-card" + (p.fullness >= 95 && !off ? " is-locked" : ""),
-            disabled: off,
-            onclick: (e) => {
-              if (p.fullness >= 95) { toast(t("e_pet_already_full"), true); return; }
-              call("/api/pet/feed", { food: f.id }, e, ["❤", fMap[f.id], "✦"], "eat:" + f.id);
-            },
-          }, h("span", { class: "em" }, fMap[f.id]),
-            h("b", null, t(lblKey(f.id))),
-            h("small", null, free ? (p.fed_today ? t("pet_fed_today") : t("pet_free")) : t("pet_cost", { n: num(f.cost) })));
-        }))));
+      const foodCard = (f) => {
+        const lockedStage = p.stage === "baby" && f.min_stage !== "baby";
+        const free = f.cost === 0, off = lockedStage || (free ? p.fed_today : D.balance < f.cost);
+        const key = (p.stage === "baby" && f.min_stage === "baby" ? "pet_bfood_" : "pet_food_") + f.id;
+        return h("button", {
+          class: "pet-card" + ((p.fullness >= 95 && !off) || lockedStage ? " is-locked" : ""),
+          disabled: !lockedStage && off,
+          onclick: (e) => {
+            if (lockedStage) { toast(t("e_pet_food_locked"), true); return; }
+            if (p.fullness >= 95) { toast(t("e_pet_already_full"), true); return; }
+            call("/api/pet/feed", { food: f.id }, e, ["❤", fMap[f.id], "✦"], "eat:" + f.id);
+          },
+        }, h("span", { class: "em" }, fMap[f.id]),
+          h("b", null, t(key)),
+          h("small", null, lockedStage ? "🔒 " + t("pet_food_unlock_young") : free ? (p.fed_today ? t("pet_fed_today") : t("pet_free")) : t("pet_cost", { n: num(f.cost) })));
+      };
+      const mains = D.foods.filter((f) => f.cat === "main");
+      const desserts = D.foods.filter((f) => f.cat !== "main");
+      bodySec = h("div", { class: "stack" }, missionsSec, weeklySec,
+        h("section", { class: "panel glass stack" },
+          h("h3", null, p.stage === "baby" ? t("pet_feed_baby") : t("pet_feed")),
+          h("small", { class: "muted" }, "🍽️ " + t("pet_food_cat_main")),
+          h("div", { class: "pet-grid" }, mains.map(foodCard)),
+          h("small", { class: "muted", style: { "margin-block-start": "6px" } }, "🍨 " + t("pet_food_cat_dessert")),
+          h("div", { class: "pet-grid" }, desserts.map(foodCard))));
     } else if (tab === "arena") {
       const du = p.duel, gEm = (g) => SPORT_EM[g] || "🎮";
       const duelBody = du.open
@@ -477,11 +490,13 @@ export async function render(el) {
         const has = owned.has(it.id);
         const hasRoom = p.worn.some((w) => w.startsWith("room_"));
         const on = it.id === "room_cozy" ? (!hasRoom || worn.has("room_cozy")) : worn.has(it.id);
+        const sub = it.slot === "room"
+          ? (has ? (on ? t("pet_room_active") : t("pet_room_use")) : t("pet_cost", { n: num(it.cost) }))
+          : (has ? (on ? t("pet_take_off") : t("pet_wear")) : t("pet_cost", { n: num(it.cost) }));
         const card = h("button", {
           class: "pet-card" + (on ? " on" : "") + (!has && D.balance < it.cost ? " dim" : ""),
           onclick: (e) => has ? call("/api/pet/wear", { item: it.id, on: it.slot === "room" ? true : !on }, e) : call("/api/pet/buy", { item: it.id }, e, ["🎁", ACC_EMOJI[it.id], "✦"]),
-        }, h("span", { class: "em" }, ACC_EMOJI[it.id]), h("b", null, t("pet_item_" + it.id)),
-          h("small", null, has ? (on ? t("pet_take_off") : t("pet_wear")) : t("pet_cost", { n: num(it.cost) })));
+        }, itemIconEl(it.id, ACC_EMOJI[it.id], p.colors.sel[it.id]), h("b", null, t("pet_item_" + it.id)), h("small", null, sub));
         return has && it.colors?.length ? h("div", { class: "pet-card-wrap" }, card, colBtn(it.id, t("pet_item_" + it.id), it.colors, it.color_cost)) : card;
       };
       const curRoom = p.worn.find((w) => w.startsWith("room_")) || "room_cozy";
@@ -490,12 +505,12 @@ export async function render(el) {
       const decCard = (it) => {
         const has = p.decor.owned.includes(it.id), placed = p.decor.placed.some((x) => x.id === it.id);
         const lbl = t("pet_decor_" + it.id);
-        const sub = it.builtin ? t("pet_col_btn") : has ? (placed ? t("pet_take_off") : t("pet_decor_place")) : t("pet_cost", { n: num(it.cost) });
+        const sub = it.builtin ? t("pet_col_btn") : has ? (placed ? t("pet_decor_remove") : t("pet_decor_place")) : t("pet_cost", { n: num(it.cost) });
         const card = h("button", { class: "pet-card" + (placed && !it.builtin ? " on" : "") + (!it.builtin && !has && D.balance < it.cost ? " dim" : ""),
           onclick: (e) => it.builtin ? openColors(it.id, lbl, it.colors, it.color_cost)
-            : has ? call("/api/pet/decor", { id: it.id, action: placed ? "remove" : "place", x: it.zone === "floor" ? 0.2 : 0.5, y: it.zone === "floor" ? 0.86 : it.zone === "wall" ? 0.28 : 0.3 }, e)
+            : has ? call("/api/pet/decor", { id: it.id, action: placed ? "remove" : "place", x: it.zone === "floor" || it.zone === "free" ? 0.22 : 0.5, y: it.zone === "floor" || it.zone === "free" ? 0.86 : it.zone === "wall" ? 0.28 : 0.3 }, e)
               : call("/api/pet/decor", { id: it.id, action: "buy" }, e, ["🎁", DECOR_EMOJI[it.id], "✦"]) },
-          h("span", { class: "em" }, DECOR_EMOJI[it.id]), h("b", null, lbl), h("small", null, sub), h("small", { class: "pet-zone" }, t("pet_zone_" + it.zone)));
+          itemIconEl(it.id, DECOR_EMOJI[it.id], p.colors.sel[it.id]), h("b", null, lbl), h("small", null, sub), h("small", { class: "pet-zone" }, t("pet_zone_" + it.zone)));
         return (has || it.builtin) && it.colors.length && !it.builtin ? h("div", { class: "pet-card-wrap" }, card, colBtn(it.id, lbl, it.colors, it.color_cost)) : card;
       };
       bodySec = h("div", { class: "stack" },
@@ -537,5 +552,5 @@ export async function render(el) {
   }
 
   load();
-  return () => stopAll();
+  return () => { document.body.classList.remove("on-pet"); stopAll(); };
 }

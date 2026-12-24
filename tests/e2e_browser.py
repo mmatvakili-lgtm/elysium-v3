@@ -173,7 +173,7 @@ def main():
         A.locator(".chip", has_text="کلبه").first.click(); time.sleep(.4)                   # فروشگاه همان اتاق
         A.locator(".pet-card", has_text="فانوس").first.click(); time.sleep(.7)
         t = A.locator(".pet-card", has_text="فانوس").first.inner_text()
-        check("winter lantern bought from the room shop", "بچین" in t or "دربیار" in t)
+        check("winter lantern bought from the room shop", "بچین" in t or "بردار" in t)
 
         print("8) echoes (text + voice) and canvas (drawing + photo)")
         A.goto(BASE + "/#/feelings/echo"); A.wait_for_selector(".composer textarea"); A.locator(".composer textarea").fill("سلام از امیر"); A.keyboard.press("Enter"); A.wait_for_selector(".bubble")

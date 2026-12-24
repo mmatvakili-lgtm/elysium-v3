@@ -1245,6 +1245,8 @@ class T(unittest.TestCase):
         self.assertEqual(A.post("/api/pet/wear", {"item": "hat", "on": False}).json["pet"]["worn"], [])
         self.assertEqual(A.post("/api/pet/wear", {"item": "crown"}).status_code, 400)        # نخریده
         self.assertEqual(A.post("/api/pet/feed", {"food": "feast"}).status_code, 402)
+        self.assertEqual(A.post("/api/pet/feed", {"food": "pizza"}).status_code, 409)       # نوزاد غذای مرحله‌ی کوچولو را نمی‌خورد
+        self.assertTrue(all("cat" in f and "min_stage" in f for f in A.get("/api/pet").json["foods"]))
 
     def test_pet_daily_missions(self):
         A, B = self.pair("pma", "pmb")
@@ -1369,7 +1371,8 @@ class T(unittest.TestCase):
         self.assertEqual(A.post("/api/pet/decor", {"id": "plant", "action": "buy"}).status_code, 200)
         d = A.post("/api/pet/decor", {"id": "plant", "action": "place", "x": 9, "y": 0}).json["pet"]["decor"]
         pl = [x for x in d["placed"] if x["id"] == "plant"][0]
-        self.assertEqual((pl["x"], pl["y"], pl["zone"], pl["room"]), (0.94, 0.76, "floor", "room_cozy"))   # به ناحیه‌ی زمین کلمپ می‌شود
+        self.assertEqual((pl["x"], pl["y"], pl["zone"], pl["room"]), (0.94, 0.14, "free", "room_cozy"))   # گلدان ناحیه‌ی آزاد دارد (زمین یا طاقچه) و به بازه‌ی آن کلمپ می‌شود
+        self.assertTrue(all("cat" in f and "min_stage" in f for f in A.get("/api/pet").json["foods"]))
         self.assertEqual(A.post("/api/pet/decor", {"id": "frame", "action": "buy"}).status_code, 200)
         fr = [x for x in A.post("/api/pet/decor", {"id": "frame", "action": "place", "x": .5, "y": .9}).json["pet"]["decor"]["placed"] if x["id"] == "frame"][0]
         self.assertEqual(fr["y"], 0.46)                                                              # قاب فقط روی دیوار
