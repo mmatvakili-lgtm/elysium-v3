@@ -57,7 +57,9 @@ export function createShell({ onLogout, onTheme, onLang, onEgg }) {
   // ---------- نوار بالا + منوی کاربر ----------
   const title = h("h2");
   const kbNum = h("b"), kbFire = h("small");
-  const keyBadge = h("button", { type: "button", class: "key-badge", hidden: true, "aria-label": t("key_info_title"), onclick: () => keyInfo() }, h("span", { class: "kb-ico", "aria-hidden": "true" }, "🗝"), kbNum, kbFire);
+  const keySvg = h("span", { class: "kb-ico", "aria-hidden": "true" });
+  keySvg.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 9-9"/><path d="m17 6 2 2"/><path d="m14 9 2 2"/></svg>`;
+  const keyBadge = h("button", { type: "button", class: "key-badge", hidden: true, "aria-label": t("key_info_title"), onclick: () => keyInfo() }, keySvg, kbNum, kbFire);
   const keyInfo = () => {
     const n = S.space?.keys || 0, st = S.space?.streak || 0, step = st % 3, dots = [0, 1, 2].map((i) => h("i", { class: i < step ? "on" : "" }));
     sheet(t("key_info_title"), h("div", { class: "stack key-info" },

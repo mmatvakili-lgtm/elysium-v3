@@ -289,7 +289,8 @@ def _view():
     bal, earned = _balance(sid)
     out = {
         "balance": bal, "earned": earned, "kinds": list(P.KINDS),
-        "foods": [{"id": k, "cost": c, "gain": gn, "happy": hp, "energy": en, "xp": xp} for k, (c, gn, hp, en, xp) in P.FOODS.items()],
+        "foods": [{"id": k, "cost": c, "gain": gn, "happy": hp, "energy": en, "xp": xp,
+                   "cat": P.FOOD_META[k][0], "min_stage": P.FOOD_META[k][1]} for k, (c, gn, hp, en, xp) in P.FOODS.items()],
         "items": [{"id": k, "cost": c, "slot": s, "colors": list(P.color_options(k)), "color_cost": P.color_cost(k) if P.color_options(k) else 0} for k, (c, s) in P.ITEMS.items()],
         "pet": None,
     }
@@ -384,6 +385,8 @@ def pet_feed():
     food = body().get("food")
     if food not in P.FOODS:
         return sec.err("bad_pet", 400)
+    if P.FOOD_META[food][1] != "baby" and P.level_info(row["xp"])[1] == "baby":
+        return sec.err("pet_food_locked", 409)
     cost, gain, happy, en_gain, base_xp = P.FOODS[food]
     if food == "daily":
         if _fed_today(sid, me):
@@ -613,7 +616,7 @@ def pet_decor():
     lo, hi = P.ZONE_Y[zone]
     owned = item in _decor(sid)["owned"]
     act = d.get("action")
-    default_x = {"wall": 0.5, "floor": 0.2, "air": 0.3, "surface": 0.5}[zone]
+    default_x = {"wall": 0.5, "floor": 0.2, "air": 0.3, "surface": 0.5, "free": 0.22}[zone]
     if item in P.BUILTIN_DECOR:
         return sec.err("bad_pet", 400)                       # فرش داخلی: فقط رنگ دارد
     if act == "buy":
@@ -622,7 +625,7 @@ def pet_decor():
         if _balance(sid)[0] < P.DECOR[item]:
             return sec.err("pet_no_points", 402)
         run("INSERT INTO pet_buys(space_id,user_id,item,cost,created_at) VALUES(?,?,?,?,?)", (sid, me, "decor:" + item, P.DECOR[item], util.iso()))
-        run("INSERT OR REPLACE INTO pet_decor(space_id,item,x,y) VALUES(?,?,?,?)", (sid, item, default_x, (lo + hi) / 2 if zone != "floor" else 0.86))
+        run("INSERT OR REPLACE INTO pet_decor(space_id,item,x,y) VALUES(?,?,?,?)", (sid, item, default_x, 0.86 if zone == "floor" else (0.84 if zone == "free" else (lo + hi) / 2)))
     elif not owned:
         return sec.err("bad_pet", 400)
     elif act == "remove":
