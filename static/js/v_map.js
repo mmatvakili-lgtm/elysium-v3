@@ -385,12 +385,33 @@ export async function render(el) {
       h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, isHome ? t("save") : t("map_pin_it")))));
   }
 
+  async function linkPhotos(p, parent) {
+    let all = [];
+    try { all = ((await api.get("/api/memories")).memories || []).filter((m) => m.kind === "photo"); } catch (e) { toast(errMsg(e.code, e.data), true); return; }
+    const chosen = new Set((p.memories || []).map((m) => m.id));
+    const grid = h("div", { class: "map-mem-strip", style: { "flex-wrap": "wrap", "overflow-x": "visible" } }, all.map((m) => {
+      const cb = h("input", { type: "checkbox", checked: chosen.has(m.id), "aria-label": m.story || t("memory") });
+      cb.addEventListener("change", () => { cb.checked ? chosen.add(m.id) : chosen.delete(m.id); });
+      return h("label", { style: { position: "relative", display: "inline-block" } }, h("img", { src: m.thumb || m.url, alt: "", loading: "lazy", decoding: "async" }),
+        h("span", { style: { position: "absolute", inset: "4px auto auto 4px" } }, cb));
+    }));
+    const s2 = sheet(t("map_link_photos"), h("div", { class: "stack" }, all.length ? grid : empty(t("map_photos_title")),
+      h("div", { class: "actions" }, h("button", { type: "button", class: "btn", onclick: async () => {
+        try { await api.post(`/api/places/${p.id}/memories`, { memory_ids: [...chosen] }); s2.close(); parent?.close?.(); toast(t("saved")); load(); }
+        catch (e) { toast(errMsg(e.code, e.data), true); }
+      } }, t("save")))));
+  }
+
   function detail(p) {
     const nameIn = h("input", { type: "text", maxlength: 80, value: p.name, disabled: !p.mine });
     const noteIn = h("input", { type: "text", maxlength: 300, value: p.note || "", placeholder: t("map_note_ph"), disabled: !p.mine });
     const sh = sheet(p.emoji + " " + p.name, h("div", { class: "stack" },
       h("p", { class: "muted small" }, [p.country, p.kind === "been" ? t("map_been_one") + (p.visited_on ? " · " + fmtDate(p.visited_on, { dateStyle: "medium" }) : "") : t("map_wish_one"), p.who].filter(Boolean).join(" · ")),
       externalLinks(p.lat, p.lon),
+      (p.memories || []).length ? h("div", { class: "field" }, h("label", null, t("map_photos_title")),
+        h("div", { class: "map-mem-strip" }, p.memories.map((m) => h("img", { src: m.thumb, alt: m.story || "", loading: "lazy", decoding: "async",
+          onclick: () => sheet(m.story || t("map_photos_title"), h("div", { class: "stack" }, h("img", { src: m.url, alt: m.story || "", style: { "max-inline-size": "100%", "border-radius": "14px" } }))) })))) : null,
+      h("button", { type: "button", class: "btn ghost small", onclick: () => linkPhotos(p, sh) }, "📸 ", t("map_link_photos")),
       p.mine ? h("div", { class: "field" }, h("label", null, t("map_name")), nameIn) : null,
       p.mine ? h("div", { class: "field" }, h("label", null, t("note")), noteIn) : (p.note ? h("p", null, p.note) : null),
       h("div", { class: "actions wrap" },

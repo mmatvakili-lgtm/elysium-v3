@@ -1173,6 +1173,9 @@ class T(unittest.TestCase):
         r = A.post("/api/places", {"name": "Paris", "country": "France", "lat": 48.85, "lon": 2.35, "kind": "wish", "note": "x"}); self.assertEqual(r.status_code, 200)
         pid = r.json["id"]
         self.assertEqual(A.post("/api/places", {"name": "Bad", "lat": 99, "lon": 2}).status_code, 400)
+        self.assertEqual(A.post(f"/api/places/{pid}/memories", {"memory_ids": "x"}).status_code, 400)
+        rr = A.post(f"/api/places/{pid}/memories", {"memory_ids": [999999]}); self.assertEqual(rr.status_code, 200); self.assertEqual(rr.json["memories"], [])
+        self.assertEqual([x for x in A.get("/api/places").json["places"] if x["id"] == pid][0]["memories"], [])
         self.assertEqual(A.post("/api/places", {"name": "", "lat": 1, "lon": 2}).status_code, 400)
         self.assertEqual(B.put(f"/api/places/{pid}", {"name": "Hack", "kind": "been", "visited_on": "2026-05-01"}).status_code, 200)   # همراه فقط نوع و تاریخ را عوض می‌کند
         d = A.get("/api/places").json
@@ -1377,6 +1380,12 @@ class T(unittest.TestCase):
         fr = [x for x in A.post("/api/pet/decor", {"id": "frame", "action": "place", "x": .5, "y": .9}).json["pet"]["decor"]["placed"] if x["id"] == "frame"][0]
         self.assertEqual(fr["y"], 0.46)                                                              # قاب فقط روی دیوار
         self.assertEqual(A.post("/api/pet/decor", {"id": "rug", "action": "remove"}).status_code, 400)  # فرش داخلی ثابت است
+        fl = lambda r: [x for x in r.json["pet"]["decor"]["placed"] if x["id"] == "frame"][0]["flip"]   # flip: ضربه برمی‌گرداند، جابه‌جایی نگه می‌دارد
+        self.assertFalse(fl(A.post("/api/pet/decor", {"id": "frame", "action": "place", "x": .4, "y": .9})))
+        self.assertTrue(fl(A.post("/api/pet/decor", {"id": "frame", "action": "flip"})))
+        self.assertTrue(fl(A.post("/api/pet/decor", {"id": "frame", "action": "place", "x": .6, "y": .9})))
+        self.assertEqual(A.post("/api/pet/decor", {"id": "rug", "action": "flip"}).status_code, 400)
+        A.get("/api/pet"); self.assertTrue(B.get("/api/pet").json["pet"]["partner_here"])
         self.assertEqual(A.post("/api/pet/decor", {"id": "cushion", "action": "buy"}).status_code, 400)  # کوسن حذف شده
         self.assertEqual(A.post("/api/pet/color", {"item": "rug", "color": "blue"}).status_code, 400)    # رنگ نخریده
         self.assertEqual(A.post("/api/pet/color", {"item": "rug", "color": "blue", "action": "buy"}).status_code, 200)

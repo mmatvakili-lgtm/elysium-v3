@@ -86,3 +86,35 @@ def polish():
         return sec.err(ai.err_code(), 503 if ai.err_code() == "ai_busy" else 502)
     out = out.replace("[ALERT]", "").strip().strip("«»\"")
     return ok(text=out[:POLISH_MAX + 500], mode=mode)
+
+
+_CAP_CATS = {
+    "fa": {"love": "عاشقانه و گرم", "funny": "خنده‌دار و بامزه", "miss": "دلتنگی و احساسی", "daily": "روزمره و صمیمی"},
+    "en": {"love": "romantic and warm", "funny": "funny and playful", "miss": "nostalgic and longing", "daily": "sweet everyday moment"},
+}
+
+@bp.post("/ai/caption")
+@sec.in_space
+def ai_caption():
+    if not ai.available():
+        return sec.err("ai_unavailable", 503)
+    uid = g.user["id"]
+    if not sec.hit(f"aicap:{uid}", 25, 3600):
+        return sec.err("rate_limited", 429)
+    d = body()
+    cat = d.get("category") if d.get("category") in ("love", "funny", "miss", "daily") else "daily"
+    hint = util.clean(d.get("hint"), 200)
+    lang = g.user["lang"] if g.user["lang"] in _CAP_CATS else "fa"
+    sp = get_db().execute("SELECT * FROM spaces WHERE id=?", (g.user["space_id"],)).fetchone()
+    if lang == "fa":
+        sys_p = ("تو برای گالری خصوصی یک زوج یک کپشن کوتاه، صمیمی و زیبا (۱ تا ۲ جمله‌ی کوتاه، با نهایتاً ۱ ایموجی) می‌نویسی. "
+                 "فقط خودِ کپشن را بنویس؛ بدون مقدمه، نقل‌قول یا هشتگ.")
+        prompt = f"یک کپشن با حال‌وهوای «{_CAP_CATS['fa'][cat]}» بنویس." + (f" موضوع/نکته: {hint}" if hint else "")
+    else:
+        sys_p = ("Write a short, warm caption (1-2 short sentences, max 1 emoji) for a couple's private photo gallery. "
+                 "Output only the caption: no preface, quotes, or hashtags.")
+        prompt = f"Write a caption with a {_CAP_CATS['en'][cat]} vibe." + (f" Context: {hint}" if hint else "")
+    out = ai._generate(ai.with_about(sys_p, sp, lang), [], prompt, max_tokens=160, temperature=0.85)
+    if not out:
+        return sec.err(ai.err_code(), 503 if ai.err_code() == "ai_busy" else 502)
+    return ok(caption=out.replace("[ALERT]", "").strip().strip("«»\"'")[:300])
