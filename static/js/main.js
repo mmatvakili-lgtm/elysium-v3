@@ -16,7 +16,7 @@ const VIEWS = {
   keepsakes: () => import("./v_keepsakes.js"), moments: () => import("./v_moments.js"), settings: () => import("./v_settings.js"),
   sky: () => import("./v_sky.js"), constellation: () => import("./v_constellation.js"), cycle: () => import("./v_cycle.js"), feelings: () => import("./v_feelings.js"),
   timeline: () => import("./v_timeline.js"), map: () => import("./v_map.js"),
-  know: () => import("./v_know.js"), missions: () => import("./v_missions.js"), pet: () => import("./v_pet.js"), dreams: () => import("./v_dreams.js"), journal: () => import("./v_journal.js"), wrapped: () => import("./v_wrapped.js"), advisor: () => import("./v_advisor.js"), admin: () => import("./v_admin.js"),
+  know: () => import("./v_know.js"), missions: () => import("./v_missions.js"), pet: () => import("./v_pet.js"), journal: () => import("./v_journal.js"), wrapped: () => import("./v_wrapped.js"), admin: () => import("./v_admin.js"),
   pigeon: () => import("./v_pigeon.js"),            // نامه با کبوتر
 };
 const BG = { ember: "#050505", gold: "#120e00", moon: "#070a13", dawn: "#F5EEE2" };
@@ -24,6 +24,7 @@ const root = document.getElementById("root");
 let cleanup = null, pulseTimer = null, skyTimer = null, shell = null, lastKeys = 0, shownDoodle = 0, wasOnline = false, firstHome = true, lastFeelings = null;
 const pigeonState = new Map();                      // شناسه‌ی کبوتر ← آخرین وضعیت دیده‌شده (برای اعلان رسیدن/مردن)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let musicBanner = null, dismissedSyncKey = "";
 let aiChat = null;                                   // چت‌باکس دستیار هوشمند (ai_chat.js) — فقط وقتی کلید Gemini روی سرور هست
 
 export function applyTheme(theme) {
@@ -80,7 +81,7 @@ export async function start() {
   route(); startTimers(); nightOwl(S.user);
 }
 async function confirmLogout() { if (await confirmBox(t("logout_q"), { danger: false })) logout(); }
-export async function logout() { try { await api.post("/api/logout"); } catch {} landingDone = false; stopTimers(); rainOverlay(null); S.csrf = ""; location.hash = ""; showAuth(); }
+export async function logout() { try { await api.post("/api/logout"); } catch {} landingDone = false; stopTimers(); rainOverlay(null); musicBanner?.remove(); musicBanner = null; S.csrf = ""; location.hash = ""; showAuth(); }
 export const reload = start;
 export function changeTheme(id) { applyTheme(id); S.user.theme = id; api.patch("/api/profile", { theme: id }).catch(() => {}); }
 async function switchLang() { const l = lang() === "fa" ? "en" : "fa"; try { await api.patch("/api/profile", { lang: l }); } catch {} setLang(l); start(); }
@@ -93,6 +94,7 @@ async function route() {
   if (name === "timeline" && (arg === "events" || arg === "months")) { location.replace(arg === "events" ? "#/timeline/upcoming" : "#/timeline"); return; }
   if (name === "dreams" || name === "advisor") { location.replace("#/home"); return; }
   const key = VIEWS[name] ? name : "home";
+  if (key === "music") { musicBanner?.remove(); musicBanner = null; }
   if (cleanup) { try { cleanup(); } catch {} cleanup = null; }
   document.getElementById("layer").replaceChildren();
   const main = shell.main, label = t(labelFor(key, arg));
@@ -126,6 +128,24 @@ async function pulse() {
     announcePigeons(d.pigeons || []);
     window.dispatchEvent(new CustomEvent("pulse", { detail: d }));
     if (d.doodle && d.doodle.id !== shownDoodle) { shownDoodle = d.doodle.id; (await import("./v_moments.js")).showLiveDoodle(d.doodle); }
+  } catch { /* بی‌صدا */ }
+  checkMusicSync();
+}
+// ---------- پخش هم‌زمان: اگر همراهت آهنگ پخش می‌کند، بنری برای پیوستن نشان بده ----------
+async function checkMusicSync() {
+  const hide = () => { musicBanner?.remove(); musicBanner = null; };
+  if (!S.space || !S.partner?.online || location.hash.startsWith("#/music")) return hide();
+  try {
+    const st = (await api.get("/api/songs/sync")).sync;
+    if (!st || !st.playing || st.by_id === S.user.id) return hide();
+    const key = `${st.song_id}:${Math.floor(st.updated_at / 60)}`;
+    if (key === dismissedSyncKey) return hide();
+    if (musicBanner) return;
+    musicBanner = h("div", { class: "mu-live-banner glass", role: "status" },
+      h("span", { style: "flex:1" }, "🎧 " + t("mu_live_banner", { name: st.by_name, title: st.song_title || "" })),
+      h("button", { class: "btn sm", onclick: () => { hide(); location.hash = "#/music/sync"; } }, t("mu_live_join")),
+      h("button", { class: "btn ghost sm", "aria-label": t("close"), onclick: () => { dismissedSyncKey = key; hide(); } }, "✕"));
+    document.body.append(musicBanner);
   } catch { /* بی‌صدا */ }
 }
 // ---------- نامه با کبوتر: وقتی کبوتری می‌رسد یا از دست می‌رود (اگر روی صفحه‌ی خودش نیستیم) ----------

@@ -32,11 +32,11 @@ export async function render(el, arg) {
     if (sel >= rows.length) sel = 0;
     const listEl = h("div", { class: "mem-list" }, rows.map((m, i) => h("button", { class: "lt-row mem-row", "aria-current": String(i === sel), "aria-label": m.story || t("memory"), onclick: () => { if (selMode) { picked.has(m.id) ? picked.delete(m.id) : picked.add(m.id); } else sel = i; draw(); } },
       selMode ? h("input", { type: "checkbox", checked: picked.has(m.id), tabindex: "-1", "aria-hidden": "true" }) : null,
-      m.kind === "audio" ? h("span", { class: "mem-th empty" }, icon("mic")) : h("img", { class: "mem-th", src: m.thumb || m.url, alt: "", loading: "lazy" }),
+      m.kind === "audio" ? h("span", { class: "mem-th empty" }, icon("mic")) : h("img", { class: "mem-th", src: m.thumb || m.url, alt: "", loading: "lazy", decoding: "async" }),
       h("span", { class: "grow" }, h("b", null, (m.story || t("memory")).slice(0, 60)), h("small", { class: "muted" }, m.memory_date ? fmtDate(m.memory_date) : CAT_EM[m.category] + " " + t("cat_" + m.category))),
       m.favorite ? h("span", { class: "fav" }, icon("heart")) : null)));
     const cur = rows[sel], big = cur ? h("div", { class: "card mem-big" },
-      cur.kind === "video" ? h("video", { src: cur.url, controls: true, playsinline: true }) : cur.kind === "audio" ? h("audio", { src: cur.url, controls: true }) : h("img", { src: cur.url, alt: cur.story || "", onclick: () => viewer(rows, sel, load) }),
+      cur.kind === "video" ? h("video", { src: cur.url, controls: true, playsinline: true }) : cur.kind === "audio" ? h("audio", { src: cur.url, controls: true }) : h("img", { src: cur.url, alt: cur.story || "", loading: "lazy", decoding: "async", onclick: () => viewer(rows, sel, load) }),
       h("div", { class: "mem-info" }, h("h3", null, cur.story || t("memory")), h("p", { class: "muted small" }, [cur.memory_date ? fmtDate(cur.memory_date) : "", CAT_EM[cur.category] + " " + t("cat_" + cur.category)].filter(Boolean).join(" · ")),
         h("div", { class: "row wrap", style: { gap: "8px", "margin-block-start": "8px" } },
           h("button", { class: "btn ghost small", onclick: () => viewer(rows, sel, load) }, icon("image"), t("memory")),

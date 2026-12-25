@@ -387,14 +387,36 @@ def _song_view(s):
 
 
 import time as _time
-_MUSIC_SYNC = {}  # space_id -> {"song_id": int, "playing": bool, "position": float, "updated_at": float, "by_id": int, "by_name": str}
+_SYNC_TTL = 6 * 3600  # انقضای خودکار وضعیت قدیمی پس از ۶ ساعت
+
+
+def _sync_row(sid):
+    r = one(
+        """SELECT m.*, s.title AS song_title
+           FROM music_sync m JOIN songs s ON s.id = m.song_id
+           WHERE m.space_id=?""",
+        (sid,),
+    )
+    if not r:
+        return None
+    if _time.time() - float(r["updated_at"] or 0) > _SYNC_TTL:
+        run("DELETE FROM music_sync WHERE space_id=?", (sid,))
+        return None
+    return {
+        "song_id": r["song_id"],
+        "song_title": r["song_title"],
+        "playing": bool(r["playing"]),
+        "position": float(r["position"] or 0.0),
+        "updated_at": float(r["updated_at"]),
+        "by_id": r["by_id"],
+        "by_name": r["by_name"],
+    }
 
 
 @bp.get("/songs/sync")
 @sec.in_space
 def songs_sync_get():
-    st = _MUSIC_SYNC.get(g.user["space_id"])
-    return jsonify({"sync": st, "now": _time.time()})
+    return jsonify({"sync": _sync_row(g.user["space_id"]), "now": _time.time()})
 
 
 @bp.post("/songs/sync")
@@ -402,22 +424,28 @@ def songs_sync_get():
 def songs_sync_set():
     sid = g.user["space_id"]
     d = body()
+    now = _time.time()
     if d.get("stop"):
-        _MUSIC_SYNC.pop(sid, None)
-        return ok(sync=None, now=_time.time())
+        run("DELETE FROM music_sync WHERE space_id=?", (sid,))
+        return ok(sync=None, now=now)
     song_id = to_int(d.get("song_id"), 0, 1, 10**9)
     if not song_id or not _song(song_id):
         return sec.err("not_found", 404)
-    st = {
-        "song_id": song_id,
-        "playing": bool(d.get("playing")),
-        "position": max(0.0, float(d.get("position") or 0.0)),
-        "updated_at": _time.time(),
-        "by_id": g.user["id"],
-        "by_name": g.user["display_name"],
-    }
-    _MUSIC_SYNC[sid] = st
-    return ok(sync=st, now=st["updated_at"])
+    pos = max(0.0, float(d.get("position") or 0.0))
+    playing = 1 if d.get("playing") else 0
+    run(
+        """INSERT INTO music_sync(space_id, song_id, playing, position, updated_at, by_id, by_name)
+           VALUES(?,?,?,?,?,?,?)
+           ON CONFLICT(space_id) DO UPDATE SET
+             song_id=excluded.song_id,
+             playing=excluded.playing,
+             position=excluded.position,
+             updated_at=excluded.updated_at,
+             by_id=excluded.by_id,
+             by_name=excluded.by_name""",
+        (sid, song_id, playing, pos, now, g.user["id"], g.user["display_name"]),
+    )
+    return ok(sync=_sync_row(sid), now=now)
 
 
 @bp.get("/songs")
