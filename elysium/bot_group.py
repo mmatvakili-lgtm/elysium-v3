@@ -507,12 +507,18 @@ def on_callback(db, cq):
     chat = msg.get("chat") or {}
     kind, _, what = (cq.get("data") or "").partition(":")
     if kind != "dd":               # بازی‌های دونفره خودشان (با هشدار کوتاه) پاسخ می‌دهند
-        nt.tg("answerCallbackQuery", json={"callback_query_id": cq["id"]})
+        try:
+            nt.tg("answerCallbackQuery", json={"callback_query_id": cq["id"]}, timeout=3)
+        except Exception:
+            pass
     if kind not in ("fun", "menu", "dd", "rv") or not chat:
         return
     if not sec.hit(f"tgg:{chat['id']}", 60, 60):
         if kind == "dd":
-            nt.tg("answerCallbackQuery", json={"callback_query_id": cq["id"]})
+            try:
+                nt.tg("answerCallbackQuery", json={"callback_query_id": cq["id"]}, timeout=3)
+            except Exception:
+                pass
         return
     ctx = _ctx(db, chat, cq.get("from"))
     if kind == "dd":

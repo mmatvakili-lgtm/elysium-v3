@@ -54,8 +54,8 @@ export function startEq(a, bars) {
 
 const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 
-export async function render(el) {
-  let songs = [], sel = 0, syncOn = false, applyingRemote = false, lastPushed = 0;
+export async function render(el, arg) {
+  let songs = [], sel = 0, syncOn = arg === "sync", applyingRemote = false, lastPushed = 0;
   const a = document.getElementById("player");
   document.body.classList.add("on-music");
 
@@ -193,6 +193,7 @@ export async function render(el) {
 
   el.replaceChildren(root);
   await load();
+  if (syncOn) { paintPresence(); pollSync(); }
   return () => {
     off(); offEq();
     clearInterval(syncTimer);

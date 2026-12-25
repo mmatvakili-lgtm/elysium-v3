@@ -48,9 +48,10 @@ def read_limited(stream, limit):
 
 
 def _process_photo(data, mime, ext, max_side=2400):
-    """حذف EXIF/GPS و کوچک‌کردن؛ برای GIF/نبودن Pillow دست‌نخورده می‌ماند."""
+    """حذف EXIF/GPS و کوچک‌کردن؛ برای GIF/نبودن Pillow دست‌نخورده می‌ماند.
+    برمی‌گرداند (data, mime, ext, thumb_bytes, thumb_ext)؛ بندانگشتی WebP است (در صورت پشتیبانی Pillow) وگرنه JPEG."""
     if Image is None or ext == "gif":
-        return data, mime, ext, None
+        return data, mime, ext, None, "jpg"
     try:
         im = Image.open(io.BytesIO(data))
         im.load()
@@ -58,15 +59,22 @@ def _process_photo(data, mime, ext, max_side=2400):
         has_alpha = im.mode in ("RGBA", "LA", "P")
         thumb = im.copy()
         thumb.thumbnail((520, 520))
+        thumb = thumb.convert("RGB")
         tb = io.BytesIO()
-        (thumb.convert("RGB")).save(tb, "JPEG", quality=78)
+        try:
+            thumb.save(tb, "WEBP", quality=76, method=4)
+            thumb_ext = "webp"
+        except Exception:
+            tb = io.BytesIO()
+            thumb.save(tb, "JPEG", quality=78)
+            thumb_ext = "jpg"
         im.thumbnail((max_side, max_side))
         out = io.BytesIO()
         if has_alpha and ext == "png":
             im.save(out, "PNG", optimize=True)
-            return out.getvalue(), "image/png", "png", tb.getvalue()
+            return out.getvalue(), "image/png", "png", tb.getvalue(), thumb_ext
         im.convert("RGB").save(out, "JPEG", quality=88, optimize=True)
-        return out.getvalue(), "image/jpeg", "jpg", tb.getvalue()
+        return out.getvalue(), "image/jpeg", "jpg", tb.getvalue(), thumb_ext
     except Exception:
         raise UploadError("bad_file")
 
@@ -90,18 +98,18 @@ def save_bytes(space_id, data, allowed, limit_key=None):
     from . import ops
     if ops.storage_full(len(data)):                  # سهمیه‌ی دیسک پر است؛ آپلود را رد می‌کنیم تا دیتابیس هرگز بی‌جا نماند
         raise UploadError("storage_full")
-    thumb_bytes = None
+    thumb_bytes, thumb_ext = None, "jpg"
     if kind == "photo":
-        data, mime, ext, thumb_bytes = _process_photo(data, mime, ext)
+        data, mime, ext, thumb_bytes, thumb_ext = _process_photo(data, mime, ext)
     base = secrets.token_hex(16)
     d = space_dir(space_id)
     (d / f"{base}.{ext}").write_bytes(data)
     ops.note_written(len(data))
     thumb = None
     if thumb_bytes:
-        (d / f"{base}_t.jpg").write_bytes(thumb_bytes)
+        (d / f"{base}_t.{thumb_ext}").write_bytes(thumb_bytes)
         ops.note_written(len(thumb_bytes))
-        thumb = f"{base}_t.jpg"
+        thumb = f"{base}_t.{thumb_ext}"
     return {"file": f"{base}.{ext}", "thumb": thumb, "mime": mime, "size": len(data), "kind": kind}
 
 

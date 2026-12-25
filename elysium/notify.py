@@ -17,24 +17,24 @@ def enabled():
     return bool(Config.TELEGRAM_TOKEN)
 
 
-def tg(method, json=None, files=None, data=None, timeout=12):
+def tg(method, json=None, files=None, data=None, timeout=8):
     if not enabled():
         OUTBOX.append((method, json or data))
         return {"ok": True, "result": {"message_id": 100000 + len(OUTBOX)}}     # شماره‌ی پیام فرضی (برای ویرایش در آزمایش)
-    deadline = time.monotonic() + 25          # سقف کل زمانِ یک فراخوانی (با تلاش‌های مجدد)
-    for attempt in range(3):
+    deadline = time.monotonic() + min(12, timeout + 4)          # سقف کل زمانِ یک فراخوانی
+    for attempt in range(2):
         try:
             if files:
                 for f in files.values():            # بدنه‌ی فایل برای تلاش دوباره از اول خوانده شود
                     getattr(f, "seek", lambda *_: None)(0)
-            r = requests.post(f"{_API}/bot{Config.TELEGRAM_TOKEN}/{method}", json=json, files=files, data=data, timeout=(4, timeout))
+            r = requests.post(f"{_API}/bot{Config.TELEGRAM_TOKEN}/{method}", json=json, files=files, data=data, timeout=(3, timeout))
             out = r.json()
             if not out.get("ok"):
                 log.warning("telegram %s failed: %s", method, out.get("description"))
             return out
         except requests.exceptions.ConnectionError as e:     # شامل ProxyError (پراکسی PythonAnywhere گاهی 503 می‌دهد)
-            if attempt < 2 and time.monotonic() < deadline:
-                time.sleep(0.5 * (attempt + 1)); continue
+            if attempt < 1 and time.monotonic() < deadline:
+                time.sleep(0.3); continue
             log.warning("telegram %s error: %s", method, type(e).__name__)
         except (requests.RequestException, ValueError) as e:
             log.warning("telegram %s error: %s", method, type(e).__name__)   # بدون چاپ URL (توکن)
@@ -70,7 +70,7 @@ def send_text(chat_id, text, markup=None):
     payload = {"chat_id": chat_id, "text": text[:4000]}
     if markup:
         payload["reply_markup"] = markup
-    return tg("sendMessage", json=payload, timeout=8)
+    return tg("sendMessage", json=payload, timeout=6)
 
 
 def _drop_chat_if_blocked(chat_id, res):
