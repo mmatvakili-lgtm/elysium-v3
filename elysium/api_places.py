@@ -10,6 +10,7 @@ from .api_common import body, ok
 from .db import get_db, one, q, run
 from . import security as sec, services, util
 from .notify import notify
+from .services import file_url
 
 bp = Blueprint("places", __name__, url_prefix="/api")
 MAX_PLACES = 300
@@ -29,6 +30,26 @@ def _view(r, names, me):
         "mine": r["author_id"] == me, "who": names.get(r["author_id"], ""),
         "created_at": r["created_at"],
     }
+
+
+def _place_memories_map(sid):
+    rows = q(
+        """SELECT pm.place_id, m.id, m.file, m.thumb, m.story
+           FROM place_memories pm
+           JOIN memories m ON m.id = pm.memory_id
+           WHERE m.space_id=? AND m.kind='photo'
+           ORDER BY m.id DESC""",
+        (sid,),
+    )
+    out = {}
+    for r in rows:
+        out.setdefault(r["place_id"], []).append({
+            "id": r["id"],
+            "url": file_url(sid, r["file"]),
+            "thumb": file_url(sid, r["thumb"] or r["file"]),
+            "story": r["story"] or "",
+        })
+    return out
 
 
 def _f(v, lo, hi):
@@ -116,7 +137,8 @@ def places_list():
     sid, me = g.user["space_id"], g.user["id"]
     names = {u["id"]: u["display_name"] for u in services.members(get_db(), sid)}
     all_rows = q("SELECT * FROM places WHERE space_id=? ORDER BY COALESCE(visited_on, created_at) DESC, id DESC", (sid,))
-    rows = [_view(r, names, me) for r in all_rows if r["kind"] in ("been", "wish")]
+    pmap = _place_memories_map(sid)
+    rows = [{**_view(r, names, me), "memories": pmap.get(r["id"], [])} for r in all_rows if r["kind"] in ("been", "wish")]
     seen_users = set()
     homes = []
     for r in all_rows:
@@ -185,6 +207,32 @@ def place_add():
 
 def _row(pid):
     return one("SELECT * FROM places WHERE id=? AND space_id=?", (pid, g.user["space_id"]))
+
+
+@bp.post("/places/<int:pid>/memories")
+@sec.in_space
+def place_set_memories(pid):
+    r = _row(pid)
+    if not r:
+        return sec.err("not_found", 404)
+    sid = g.user["space_id"]
+    raw_ids = body().get("memory_ids")
+    if not isinstance(raw_ids, list):
+        return sec.err("bad_place")
+    clean_ids = []
+    for x in raw_ids[:20]:
+        try:
+            clean_ids.append(int(x))
+        except (TypeError, ValueError):
+            pass
+    valid = set()
+    if clean_ids:
+        ph = ",".join("?" * len(clean_ids))
+        valid = {m["id"] for m in q(f"SELECT id FROM memories WHERE space_id=? AND kind='photo' AND id IN ({ph})", (sid, *clean_ids))}
+    run("DELETE FROM place_memories WHERE place_id=?", (pid,))
+    for mid in sorted(valid):
+        run("INSERT OR IGNORE INTO place_memories(place_id,memory_id) VALUES(?,?)", (pid, mid))
+    return ok(memories=_place_memories_map(sid).get(pid, []))
 
 
 @bp.put("/places/<int:pid>")

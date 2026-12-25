@@ -243,6 +243,7 @@ export function createPetStage(container, initial, onInteract) {
         }
       }
       d.x = nx; d.y = ny;
+      if (Math.hypot(nx - decorEdit.x0, ny - decorEdit.y0) > 0.015) decorEdit.moved = true;
       return;
     }
     if (mini && mini.drag) { mini.drag.h.push({ x: p.x, y: p.y, t: performance.now() }); if (mini.drag.h.length > 8) mini.drag.h.shift(); }
@@ -533,7 +534,13 @@ export function createPetStage(container, initial, onInteract) {
       if ((pass === "front") !== front) continue;
       c.save(); c.globalAlpha = 1;
       if (d.zone === "surface") drawSurface(d, t);
-      else { const fn = DECOR_DRAW[d.id]; if (fn) fn(d.x * W, d.y * H, t, u, decCol(d.id)); }
+      else {
+        const fn = DECOR_DRAW[d.id];
+        if (fn) {
+          if (d.flip) { c.save(); c.translate(d.x * W, d.y * H); c.scale(-1, 1); fn(0, 0, t, u, decCol(d.id)); c.restore(); }
+          else fn(d.x * W, d.y * H, t, u, decCol(d.id));
+        }
+      }
       c.restore();
       if (decorEdit && d.zone !== "surface") { const b = decBox(d, u); c.strokeStyle = decorEdit.drag === d ? "#ffd76a" : "rgba(255,255,255,.7)"; c.lineWidth = 1.6; c.setLineDash([4, 4]); rnd(d.x * W + b[0], d.y * H + b[1], b[2] - b[0], b[3] - b[1], 8); c.stroke(); c.setLineDash([]); }
     }
@@ -948,7 +955,7 @@ export function createPetStage(container, initial, onInteract) {
   cv.addEventListener("pointerdown", (e) => {
     const p = rel(e);
     if (mini) { miniTap(p); return; }
-    if (decorEdit) { const d = decorAt(p); if (d) decorEdit.drag = d; return; }
+    if (decorEdit) { const d = decorAt(p); if (d) { decorEdit.drag = d; decorEdit.x0 = d.x; decorEdit.y0 = d.y; decorEdit.moved = false; } return; }
     if (!game && !ball && !bath && !st.sleeping) {
       const dd = decorAt(p);
       if (dd) { targetX = Math.max(-W * 0.3, Math.min(W * 0.3, dd.x * W - W / 2)); spawn(dd.id === "plant" ? "🌿" : dd.id === "frame" ? "💞" : dd.id === "toybox" ? "💛" : "✨", dd.x * W, dd.y * H - 14, 2, 20); onInteract?.("tap"); return; }
@@ -999,7 +1006,13 @@ export function createPetStage(container, initial, onInteract) {
   });
 
   const endRub = (e) => {
-    if (decorEdit?.drag) { const d = decorEdit.drag; decorEdit.drag = null; activeSnap = null; decorEdit.onMove?.(d.id, d.x, d.y); return; }
+    if (decorEdit?.drag) {
+      const d = decorEdit.drag, moved = decorEdit.moved;
+      decorEdit.drag = null; activeSnap = null;
+      if (moved) decorEdit.onMove?.(d.id, d.x, d.y);
+      else if (d.zone !== "surface") { d.flip = !d.flip; decorEdit.onFlip?.(d.id); }
+      return;
+    }
     if (touch && e && e.type === "pointerup" && !game && !ball && !bath) {
       const dtp = performance.now() - touch.t0;
       if (touch.moved < 14 && dtp < 450) { if (touch.zone) onTapPet(touch.p0, touch.zone); else onTapRoom(touch.p0); }
@@ -1740,33 +1753,37 @@ export function createPetStage(container, initial, onInteract) {
         c.beginPath(); c.moveTo(-cr * 0.2, 4); c.quadraticCurveTo(cr * 0.45, 2, cr * 1.24, 7); c.stroke();
         c.restore();
       }
-      if (worn.includes("bow")) {                // پاپیون ساتن: دو حلقه + گره + دو دم؛ کنار سر، زیرِ گوش
-        c.save(); c.translate(headR * 0.84, -headR * 0.46); c.rotate(1.0); c.scale(0.94, 0.94);                // مثل طرح کاربر: حلقه‌ها بالا و پایین‌راست، دم‌ها به‌سمت صورت (چپ‌پایین) با فاصله‌ی V
+      if (worn.includes("bow")) {                // پاپیون ساتن دم‌دار روی ANCHOR_MAP: جایگاه و اندازه از گونه و مرحله
+        const anc = ANCHOR_MAP[st.kind] || ANCHOR_MAP.dog;
+        const bsc = BOW_STAGE_SC[st.stage] || 0.92;
+        const bx0 = headR * anc.bowX, by0 = headR * anc.bowY, brot = anc.bowRot + 0.52;
+        c.save(); c.translate(bx0, by0); c.rotate(brot); c.scale(bsc, bsc);
         const loop = (sx) => { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(sx * 7, -13, sx * 22, -12, sx * 21, 0); c.bezierCurveTo(sx * 22, 12, sx * 7, 13, 0, 0); c.closePath(); };
         const wp = PALS[st.colors?.bow] || ["#ff6b9d", "#e0447f"];
         c.fillStyle = wp[0]; loop(-1); c.fill(); loop(1); c.fill();
         c.fillStyle = "rgba(255,255,255,.28)"; c.beginPath(); c.ellipse(-12, -3.5, 6, 2.4, -0.25, 0, 6.283); c.ellipse(12, -3.5, 6, 2.4, 0.25, 0, 6.283); c.fill();
         c.strokeStyle = "rgba(160,30,80,.35)"; c.lineWidth = 1; loop(-1); c.stroke(); loop(1); c.stroke();
-        const FAN = 0.37, cr = Math.cos(1.0), sr = Math.sin(1.0);
-        const clear = (k) => {                              // هیچ نقطه‌ی دم نباید در ۱۳٫۵ واحدیِ مرکز چشمِ راست (ناحیه‌ی لکه‌ی پاندا + نگاه) باشد
+        const FAN = 0.37, cr = Math.cos(brot), sr = Math.sin(brot);
+        const clear = (k) => {
           for (const a of [FAN, -FAN]) {
             const ca = Math.cos(a), sa = Math.sin(a);
-            for (const [px, py] of [[4.2, 24], [-4.2, 24], [0, 20], [3.3, 12], [-3.3, 12], [0, 24]]) {
+            for (const [px, py] of [[4.2, 22], [-4.2, 22], [0, 18], [3.3, 11], [-3.3, 11]]) {
               const tx = px * ca - py * k * sa, ty = 2 + px * sa + py * k * ca;
-              const wx = headR * 0.84 + 0.94 * (tx * cr - ty * sr), wy = -headR * 0.46 + 0.94 * (tx * sr + ty * cr);
-              if (Math.hypot(wx - 16, wy + 2) < 13.5) return false;
+              const wx = bx0 + bsc * (tx * cr - ty * sr), wy = by0 + bsc * (tx * sr + ty * cr);
+              if (Math.hypot(wx - 15, wy + 3) < 15.5) return false;
             }
           }
           return true;
         };
-        let tk = 1; while (tk > 0.4 && !clear(tk)) tk -= 0.02;
+        let tk = 1; while (tk > 0.35 && !clear(tk)) tk -= 0.02;
         for (const [ang, col] of [[FAN, wp[0]], [-FAN, wp[1]]]) {
           c.save(); c.translate(0, 2); c.rotate(ang); c.scale(1, tk); c.fillStyle = col;
-          c.beginPath(); c.moveTo(-2.4, 0); c.lineTo(2.4, 0); c.lineTo(4.2, 24); c.lineTo(0, 20); c.lineTo(-4.2, 24); c.closePath(); c.fill();
+          c.beginPath(); c.moveTo(-2.4, 0); c.lineTo(2.4, 0); c.lineTo(4.2, 22); c.lineTo(0, 18); c.lineTo(-4.2, 22); c.closePath(); c.fill();
           c.strokeStyle = "rgba(160,30,80,.35)"; c.lineWidth = 1; c.stroke(); c.restore();
         }
         c.fillStyle = wp[1]; c.beginPath(); c.ellipse(0, 0, 4.6, 5.4, 0, 0, 6.283); c.fill();
-        c.fillStyle = "rgba(255,255,255,.35)"; c.beginPath(); c.ellipse(-1, -1.5, 1.8, 2.2, 0, 0, 6.283); c.fill(); c.restore();
+        c.fillStyle = "rgba(255,255,255,.35)"; c.beginPath(); c.ellipse(-1, -1.5, 1.8, 2.2, 0, 0, 6.283); c.fill();
+        c.restore();
       }
       if (worn.includes("flower")) {
         const anc = ANCHOR_MAP[st.kind] || ANCHOR_MAP.dog;
@@ -2524,7 +2541,7 @@ export function createPetStage(container, initial, onInteract) {
       if (next?.sleeping === true) { bath = null; ball = null; game = null; mini = null; }
       if (woke) { blink = 0; nextBlink = performance.now() / 1000 + 2.5; }
     },
-    setEdit(on, onMove) { decorEdit = on ? { onMove, drag: null } : null; },
+    setEdit(on, onMove, onFlip) { decorEdit = on ? { onMove, onFlip, drag: null, moved: false, x0: 0, y0: 0 } : null; },
     trigger, say,
     busy() { return !!(game || ball || bath || mini); },
     // واکنش پت به کاری که شریک (یا خودش) انجام داده؛ who = اسم شریک

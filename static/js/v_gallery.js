@@ -52,6 +52,18 @@ export async function render(el, arg) {
   return () => gx?.stop();
 }
 
+const aiCapBtn = (cat, story) => { const b = S.config?.ai_available ? h("button", {
+    type: "button", class: "btn ghost small",
+    onclick: async () => {
+      b.disabled = true;
+      try {
+        const d = await api.post("/api/ai/caption", { category: cat.value, hint: story.value.trim().slice(0, 120) });
+        story.value = d.caption;
+      } catch (e) { toast(errMsg(e.code, e.data), true); }
+      finally { b.disabled = false; }
+    },
+  }, "✨ ", t("gal_ai_caption")) : null; return b; };
+
 function upload(done) {
   let files = [];
   const fl = h("p", { class: "muted small" }), cat = h("select", null, CATS.map((c) => h("option", { value: c }, CAT_EM[c] + " " + t("cat_" + c))));
@@ -72,7 +84,7 @@ function upload(done) {
     ondrop: (e) => { e.preventDefault(); drop.classList.remove("over"); set([...e.dataTransfer.files]); } }, icon("image"), h("p", null, t("drop_files")));
   async function choose() { set(await pick("image/*,video/*", true)); }
   function set(f) { files = f.slice(0, 20); fl.textContent = files.length ? t("n_files", { n: files.length }) : ""; go.disabled = !files.length; }
-  const s = sheet(t("add_memory"), h("div", { class: "stack" }, drop, fl, h("div", { class: "field" }, h("label", null, t("category")), cat), h("div", { class: "field" }, h("label", null, t("story")), story),
+  const s = sheet(t("add_memory"), h("div", { class: "stack" }, drop, fl, h("div", { class: "field" }, h("label", null, t("category")), cat), h("div", { class: "field" }, h("label", null, t("story")), story, aiCapBtn(cat, story)),
     h("label", { class: "switch" }, h("span", null, t("set_date")), useDate), df.el, err, h("div", { class: "actions" }, go)));
 }
 
@@ -102,7 +114,7 @@ function editMem(m, done) {
   const cat = h("select", null, CATS.map((c) => h("option", { value: c, selected: c === m.category }, CAT_EM[c] + " " + t("cat_" + c))));
   const story = h("textarea", { maxlength: 2000, style: { "min-block-size": "90px" } }); story.value = m.story;
   const df = dateField(S.space.calendar, m.memory_date);
-  const s = sheet(t("edit"), h("div", { class: "stack" }, h("div", { class: "field" }, h("label", null, t("category")), cat), h("div", { class: "field" }, h("label", null, t("story")), story),
+  const s = sheet(t("edit"), h("div", { class: "stack" }, h("div", { class: "field" }, h("label", null, t("category")), cat), h("div", { class: "field" }, h("label", null, t("story")), story, aiCapBtn(cat, story)),
     h("div", { class: "field" }, h("label", null, t("date")), df.el),
     h("div", { class: "actions" }, h("button", { class: "btn", onclick: async () => { await api.patch("/api/memories/" + m.id, { category: cat.value, story: story.value, memory_date: df.value }); s.close(); done(); } }, t("save")))));
 }

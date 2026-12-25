@@ -1,6 +1,7 @@
 """پت مشترک پیشرفته: محاسبه‌ی دقیق خواب با parse_iso، نیازهای به‌هم‌پیوسته، محدودیت‌های منطقی سیری/تمیزی و رشد تدریجی."""
 import datetime
 import json
+import time
 
 from flask import Blueprint, g, jsonify
 
@@ -226,7 +227,8 @@ def _decor(sid):
             placed.append({"id": k, "x": 0.5, "y": P.ZONE_Y["surface"][0], "zone": zone, "room": room, "color": sel.get(k, "default")})
         elif k in rows:
             lo, hi = P.ZONE_Y[zone]
-            placed.append({"id": k, "x": rows[k]["x"], "y": max(lo, min(hi, rows[k]["y"])), "zone": zone, "room": room, "color": sel.get(k, "default")})
+            placed.append({"id": k, "x": rows[k]["x"], "y": max(lo, min(hi, rows[k]["y"])), "zone": zone, "room": room, "color": sel.get(k, "default"),
+                           "flip": bool(rows[k]["flip"])})
     items = [{"id": k, "cost": v[0], "room": v[1], "zone": v[2], "colors": list(v[3]), "builtin": k in P.BUILTIN_DECOR, "color_cost": P.color_cost(k) if v[3] else 0} for k, v in P.DECOR_DEF.items()]
     return {"items": items, "owned": sorted(owned), "placed": placed}
 
@@ -335,6 +337,17 @@ def _view():
         out["pet"]["coupons"] = _coupons(sid, me, names)
         out["pet"]["coupon_items"] = [{"id": k, "cost": c} for k, c in P.COUPONS.items()]
         out["pet"]["wall"] = _wall(sid)
+        now_ts = int(time.time())
+        run("INSERT OR REPLACE INTO app_flags(k,v) VALUES(?,?)", (f"pet_here:{sid}:{me}", str(now_ts)))
+        partner = sec.partner_of()
+        p_here = False
+        if partner:
+            pf = one("SELECT v FROM app_flags WHERE k=?", (f"pet_here:{sid}:{partner['id']}",))
+            try:
+                p_here = bool(pf and (now_ts - int(pf["v"])) <= 35)
+            except (TypeError, ValueError):
+                p_here = False
+        out["pet"]["partner_here"] = p_here
     return out
 
 
@@ -637,7 +650,12 @@ def pet_decor():
             return sec.err("bad_pet", 400)
         if zone == "surface":
             x = 0.5
-        run("INSERT OR REPLACE INTO pet_decor(space_id,item,x,y) VALUES(?,?,?,?)", (sid, item, x, y))
+        run("""INSERT INTO pet_decor(space_id,item,x,y,flip) VALUES(?,?,?,?,0)
+               ON CONFLICT(space_id,item) DO UPDATE SET x=excluded.x, y=excluded.y""", (sid, item, x, y))
+    elif act == "flip":
+        if zone == "surface":
+            return sec.err("bad_pet", 400)
+        run("UPDATE pet_decor SET flip = CASE WHEN flip=1 THEN 0 ELSE 1 END WHERE space_id=? AND item=?", (sid, item))
     else:
         return sec.err("bad_pet", 400)
     return jsonify(_view())
