@@ -25,9 +25,32 @@ DATE_RE = re.compile(r"(\d{2,4})[/.\-](\d{1,2})(?:[/.\-](\d{1,2}))?")
 
 
 # ------------------------------------------------------------------ حالت گفتگو
+STATE_TTL_SECS = 1800  # انقضای خودکار حالت‌های چندمرحله‌ای پس از ۳۰ دقیقه بی‌فعالیتی
+
+
+def _ack(cq, text=None):
+    """پاسخ سریع و ایزوله به کلیک دکمه شیشه‌ای تا پروکسی/شبکه جریان ربات را قفل نکند."""
+    payload = {"callback_query_id": cq["id"]}
+    if text:
+        payload["text"] = text[:180]
+    try:
+        nt.tg("answerCallbackQuery", json=payload, timeout=1.5)
+    except Exception:
+        pass
+
+
 def get_state(db, chat_id):
-    r = db.execute("SELECT state,data FROM bot_state WHERE chat_id=?", (chat_id,)).fetchone()
-    return (r["state"], json.loads(r["data"] or "{}")) if r else ("idle", {})
+    r = db.execute("SELECT state,data,updated_at FROM bot_state WHERE chat_id=?", (chat_id,)).fetchone()
+    if not r or r["state"] == "idle":
+        return ("idle", {})
+    dt = util.parse_iso(r["updated_at"])
+    if dt and (util.now() - dt).total_seconds() > STATE_TTL_SECS:
+        set_state(db, chat_id)
+        return ("idle", {})
+    try:
+        return (r["state"], json.loads(r["data"] or "{}"))
+    except (ValueError, TypeError):
+        return (r["state"], {})
 
 
 def set_state(db, chat_id, state="idle", data=None):
@@ -234,14 +257,7 @@ def run_action(db, user, action):
     if action == "m_counters":
         return menu(user, counters_text(db, user, sp))
     if action == "m_memory":
-        m = db.execute("SELECT * FROM memories WHERE space_id=? ORDER BY RANDOM() LIMIT 1", (sp["id"],)).fetchone()
-        if not m:
-            return say(user, "memory_empty")
-        p = files.abs_path(sp["id"], m["file"])
-        cap = " ".join(x for x in (m["story"], m["memory_date"]) if x)
-        if p:
-            nt.send_file(chat_id, m["kind"] if m["kind"] in ("photo", "video") else "audio", p, cap)
-        return
+        return _send_random_memory(db, user, sp["id"])
     if action == "m_songs":
         kb = {"inline_keyboard": [[{"text": tr(lang, "song_random"), "callback_data": "song:rand"}],
                                   [{"text": tr(lang, "song_list"), "callback_data": "song:list"}]]}
@@ -386,11 +402,52 @@ def on_media(db, user, msg):
         nt.notify(p, "n_memory", name=user["display_name"])
 
 
+def _send_random_memory(db, user, sid, exclude_id=None):
+    chat_id, lang = user["tg_chat_id"], user["lang"]
+    if exclude_id is not None:
+        m = db.execute("SELECT * FROM memories WHERE space_id=? AND id!=? ORDER BY RANDOM() LIMIT 1", (sid, exclude_id)).fetchone()
+    else:
+        m = None
+    if not m:
+        m = db.execute("SELECT * FROM memories WHERE space_id=? ORDER BY RANDOM() LIMIT 1", (sid,)).fetchone()
+    if not m:
+        return say(user, "memory_empty")
+    p = files.abs_path(sid, m["file"])
+    cap = " ".join(x for x in (m["story"], m["memory_date"]) if x)
+    if p:
+        nt.send_file(chat_id, m["kind"] if m["kind"] in ("photo", "video") else "audio", p, cap)
+        btn = "🔁 یکی دیگه" if lang == "fa" else "🔁 Another"
+        nt.send_text(chat_id, "✨", {"inline_keyboard": [[{"text": btn, "callback_data": f"mem:rand:{m['id']}"}]]})
+
+
+def _song_list_markup(db, sid, lang, page=0, per_page=8):
+    total = db.execute("SELECT COUNT(*) c FROM songs WHERE space_id=?", (sid,)).fetchone()["c"]
+    if not total:
+        return None, 0, 0
+    pages = max(1, (total + per_page - 1) // per_page)
+    page = max(0, min(page, pages - 1))
+    rows = db.execute("SELECT id,title FROM songs WHERE space_id=? ORDER BY id DESC LIMIT ? OFFSET ?",
+                      (sid, per_page, page * per_page)).fetchall()
+    kb = [[{"text": f"🎵 {r['title'][:45]}", "callback_data": f"song:{r['id']}"}] for r in rows]
+    nav = []
+    if page > 0:
+        nav.append({"text": "◀️ قبلی" if lang == "fa" else "◀️ Prev", "callback_data": f"song:list:{page - 1}"})
+    if page < pages - 1:
+        nav.append({"text": "بعدی ▶️" if lang == "fa" else "Next ▶️", "callback_data": f"song:list:{page + 1}"})
+    if nav:
+        kb.append(nav)
+    kb.append([{"text": tr(lang, "song_random"), "callback_data": "song:rand"}])
+    return {"inline_keyboard": kb}, page + 1, pages
+
+
 # ------------------------------------------------------------------ دکمه‌های شیشه‌ای
 def on_callback(db, cq):
-    chat_id = cq["message"]["chat"]["id"]
-    mid = cq["message"]["message_id"]
-    nt.tg("answerCallbackQuery", json={"callback_query_id": cq["id"]})
+    msg = cq.get("message") or {}
+    chat_id = (msg.get("chat") or {}).get("id")
+    mid = msg.get("message_id")
+    _ack(cq)
+    if not chat_id:
+        return
     user = db.execute("SELECT * FROM users WHERE tg_chat_id=?", (chat_id,)).fetchone()
     if not user or not user["space_id"]:
         return
@@ -399,20 +456,34 @@ def on_callback(db, cq):
     kind = parts[0]
     drop = lambda: nt.tg("deleteMessage", json={"chat_id": chat_id, "message_id": mid})
 
-    if kind == "cat" and len(parts) == 3 and parts[2] in CATS:
+    if kind == "cat" and len(parts) == 3 and parts[2] in CATS and parts[1].isdigit():
         db.execute("UPDATE memories SET category=? WHERE id=? AND space_id=?", (parts[2], int(parts[1]), sid))
         drop()
         menu(user, tr(lang, "mem_saved", cat=tr(lang, f"cat_{parts[2]}")))
-    elif kind == "song":
+    elif kind == "mem" and len(parts) >= 2 and parts[1] == "rand":
         drop()
+        ex = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else None
+        _send_random_memory(db, user, sid, exclude_id=ex)
+    elif kind == "song" and len(parts) >= 2:
         if parts[1] == "list":
-            rows = db.execute("SELECT id,title FROM songs WHERE space_id=? ORDER BY id DESC LIMIT 40", (sid,)).fetchall()
-            if not rows:
+            page = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else 0
+            kb, cur_p, total_p = _song_list_markup(db, sid, lang, page)
+            if not kb:
+                drop()
                 return say(user, "song_empty")
-            kb = [[{"text": f"🎵 {r['title']}", "callback_data": f"song:{r['id']}"}] for r in rows]
-            return say(user, "song_list", {"inline_keyboard": kb})
-        s = (db.execute("SELECT * FROM songs WHERE space_id=? ORDER BY RANDOM() LIMIT 1", (sid,)) if parts[1] == "rand"
-             else db.execute("SELECT * FROM songs WHERE space_id=? AND id=?", (sid, int(parts[1])))).fetchone()
+            hdr = f"{tr(lang, 'song_list')} ({cur_p}/{total_p})" if total_p > 1 else tr(lang, "song_list")
+            res = nt.tg("editMessageText", json={"chat_id": chat_id, "message_id": mid, "text": hdr, "reply_markup": kb})
+            if not res.get("ok"):
+                drop()
+                nt.send_text(chat_id, hdr, kb)
+            return
+        drop()
+        if parts[1] == "rand":
+            s = db.execute("SELECT * FROM songs WHERE space_id=? ORDER BY RANDOM() LIMIT 1", (sid,)).fetchone()
+        elif parts[1].isdigit():
+            s = db.execute("SELECT * FROM songs WHERE space_id=? AND id=?", (sid, int(parts[1]))).fetchone()
+        else:
+            s = None
         if not s:
             return say(user, "song_empty")
         p = files.abs_path(sid, s["file"])

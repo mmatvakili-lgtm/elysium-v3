@@ -1,4 +1,4 @@
-import { h, icon, iconBtn, empty, avatar, sheet, toast, confirmBox, fmtDateTime, ago, countdown } from "./ui.js";
+import { h, icon, iconBtn, empty, avatar, sheet, toast, confirmBox, fmtDateTime, ago, countdown, num } from "./ui.js";
 import { openBook } from "./book.js";
 import { sfx, vibrate } from "./sfx.js";
 import { burst } from "./fx.js";
@@ -29,11 +29,15 @@ const status = (l) => l.locked ? ["locked", "lt_f_locked", "lock", "var(--leaf)"
   : l.read_at ? ["read", "lt_st_read", "check", "var(--faint)"] : ["unread", "lt_st_unread", "mail", "var(--accent)"];
 
 async function list(el, ctx) {
-  let tab = "inbox", filt = "all", cur = null, token = 0;
+  let tab = "inbox", filt = "all", query = "", cur = null, token = 0;
   const { letters } = await api.get("/api/letters");
   const seg = h("div", { class: "seg", role: "tablist" }), fseg = h("div", { class: "seg", role: "group" }), listEl = h("div", { class: "stack", style: { gap: "10px" } });
+  const searchIn = h("input", { type: "search", class: "lt-search", placeholder: t("lt_search_ph"), oninput: (e) => { query = e.target.value.trim().toLowerCase(); cur = null; draw(); } });
   const pane = h("div", { class: "lt-pane" });
-  const rows = () => letters.filter((l) => (tab === "sent" ? l.mine : !l.mine)).filter((l) => filt === "all" || status(l)[0] === filt);
+  const rows = () => letters
+    .filter((l) => (tab === "sent" ? l.mine : !l.mine))
+    .filter((l) => filt === "all" || status(l)[0] === filt)
+    .filter((l) => !query || (l.title || "").toLowerCase().includes(query) || (l.preview || "").toLowerCase().includes(query));
   const draw = () => {
     seg.replaceChildren(...["inbox", "sent"].map((k) => h("button", { role: "tab", "aria-selected": String(tab === k), onclick: () => { tab = k; cur = null; draw(); } }, t("tab_" + k))));
     fseg.replaceChildren(...[["all", t("lt_f_all")], ["unread", t("lt_f_unread")], ["sealed", t("lt_f_sealed")], ["locked", t("lt_f_locked")]].map(([f, lb]) => h("button", { type: "button", "aria-pressed": String(filt === f), onclick: () => { filt = f; cur = null; draw(); } }, lb)));
@@ -60,7 +64,7 @@ async function list(el, ctx) {
   }
   draw();
   el.replaceChildren(ROUGH(), h("div", { class: "split lt" },
-    h("div", { class: "stack" }, h("section", { class: "panel lt-filter" }, seg, fseg), listEl,
+    h("div", { class: "stack" }, h("section", { class: "panel lt-filter" }, seg, fseg, letters.length > 3 ? searchIn : null), listEl,
       h("a", { class: "btn lg", href: "#/letters/new" }, t("write_letter"), icon("edit")),
       h("a", { class: "btn ghost", href: "#/pigeon/new" }, icon("bird"), t("pg_mode_pigeon"))), pane));
 }
@@ -124,11 +128,41 @@ function polishSheet(body) {
   run();
 }
 
+const DRAFT_KEY = "elysium_letter_draft";
+
 async function compose(el, editId, ctx) {
-  let l = null;
+  let l = null, draftRestored = false, submitting = false;
   if (editId) l = (await api.get("/api/letters/" + editId)).letter;
-  const title = h("input", { type: "text", maxlength: 120, required: true, value: l?.title || "", placeholder: t("letter_title_ph") });
-  const body = h("textarea", { required: true, maxlength: 20000, placeholder: t("letter_body_ph"), style: { "min-block-size": "280px" } }); body.value = l?.body || "";
+  let savedDraft = null;
+  if (!editId) {
+    try { savedDraft = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch {}
+    if (savedDraft && (savedDraft.title || savedDraft.body)) draftRestored = true;
+  }
+  const title = h("input", { type: "text", maxlength: 120, required: true, value: l?.title || savedDraft?.title || "", placeholder: t("letter_title_ph") });
+  const body = h("textarea", { required: true, maxlength: 20000, placeholder: t("letter_body_ph"), style: { "min-block-size": "280px" } });
+  body.value = l?.body || savedDraft?.body || "";
+  const counter = h("small", { class: "muted lt-counter" });
+  const updateMeta = () => {
+    const txt = body.value.trim();
+    const words = txt ? txt.split(/\s+/).length : 0;
+    counter.textContent = t("lt_words", { w: num(words), c: num(body.value.length) });
+    if (!editId) {
+      try {
+        if (title.value.trim() || body.value.trim()) localStorage.setItem(DRAFT_KEY, JSON.stringify({ title: title.value, body: body.value }));
+        else localStorage.removeItem(DRAFT_KEY);
+      } catch {}
+    }
+  };
+  title.addEventListener("input", updateMeta);
+  body.addEventListener("input", updateMeta);
+  updateMeta();
+  const draftBar = draftRestored ? h("div", { class: "row spread lt-draft-bar" },
+    h("small", { class: "muted" }, "📝 " + t("lt_draft_restored")),
+    h("button", { type: "button", class: "btn ghost small", onclick: () => {
+      title.value = ""; body.value = "";
+      try { localStorage.removeItem(DRAFT_KEY); } catch {}
+      draftBar.remove(); updateMeta();
+    } }, t("lt_draft_clear"))) : null;
   const capsule = h("input", { type: "checkbox", checked: !!l?.unlock_at && new Date(l.unlock_at) > Date.now() });
   const unlock = h("input", { type: "datetime-local", min: new Date().toISOString().slice(0, 16) });
   const delivery = h("select", null, ["now", "silent", "scheduled"].map((k) => h("option", { value: k }, t("deliv_" + k))));
@@ -136,25 +170,34 @@ async function compose(el, editId, ctx) {
   const sched = h("input", { type: "datetime-local" });
   const renotify = h("input", { type: "checkbox" });
   const err = h("p", { class: "error", role: "alert" });
+  const submitBtn = h("button", { class: "btn", type: "submit" }, icon("send"), t("save"));
   const capBox = h("div", { class: "field", hidden: !(l?.unlock_at && new Date(l.unlock_at) > Date.now()) }, h("label", null, t("opens_at")), unlock, h("span", { class: "hint" }, t("capsule_hint")));
   const schedBox = h("div", { class: "field", hidden: true }, h("label", null, t("deliver_at")), sched);
   capsule.addEventListener("change", () => { capBox.hidden = !capsule.checked; });
   delivery.addEventListener("change", () => { schedBox.hidden = delivery.value !== "scheduled"; });
   const form = h("form", { class: "stack reader", onsubmit: async (e) => {
-    e.preventDefault(); err.textContent = "";
+    e.preventDefault(); if (submitting) return;
+    submitting = true; submitBtn.disabled = true; err.textContent = "";
     const payload = { title: title.value, body: body.value, delivery: delivery.value, unlock_at: capsule.checked ? localToUtc(unlock.value) : null,
       notify_at: delivery.value === "scheduled" ? localToUtc(sched.value) : null, renotify: renotify.checked };
-    try { const r = editId ? await api.put("/api/letters/" + editId, payload) : await api.post("/api/letters", payload); ctx.go("letters/" + r.letter.id); toast(t("saved")); }
-    catch (ex) { err.textContent = errMsg(ex.code, ex.data); }
+    try {
+      const r = editId ? await api.put("/api/letters/" + editId, payload) : await api.post("/api/letters", payload);
+      if (!editId) { try { localStorage.removeItem(DRAFT_KEY); } catch {} }
+      ctx.go("letters/" + r.letter.id); toast(t("saved"));
+    } catch (ex) { err.textContent = errMsg(ex.code, ex.data); submitting = false; submitBtn.disabled = false; }
   } },
     h("div", { class: "row spread wrap" }, h("a", { class: "btn ghost small", href: "#/letters" }, icon("back"), t("back")),
       editId ? null : h("div", { class: "seg", role: "tablist" }, h("button", { type: "button", role: "tab", "aria-selected": "true" }, t("pg_mode_normal")), h("button", { type: "button", role: "tab", "aria-selected": "false", onclick: () => ctx.go("pigeon/new") }, t("pg_mode_pigeon")))),
     h("h2", null, editId ? t("edit_letter") : t("write_letter")),
-    h("div", { class: "field" }, h("label", null, t("title")), title), h("div", { class: "field" }, h("label", null, t("letter")), body,
-      S.config?.ai_available ? h("div", { class: "row wrap", style: { "margin-block-start": "8px" } }, h("button", { type: "button", class: "btn ghost small", onclick: () => polishSheet(body) }, icon("sparkle"), t("polish_btn"))) : null),
+    draftBar,
+    h("div", { class: "field" }, h("label", null, t("title")), title),
+    h("div", { class: "field" }, h("label", null, t("letter")), body,
+      h("div", { class: "row spread wrap", style: { "margin-block-start": "8px" } },
+        counter,
+        S.config?.ai_available ? h("button", { type: "button", class: "btn ghost small", onclick: () => polishSheet(body) }, icon("sparkle"), t("polish_btn")) : null)),
     h("label", { class: "switch" }, h("span", null, t("make_capsule")), capsule), capBox,
     l?.pigeon ? h("p", { class: "pg-risk" }, "🕊 ", t("pg_cancel_hint")) : h("div", { class: "field" }, h("label", null, t("delivery")), delivery), l?.pigeon ? null : schedBox,
     editId ? h("label", { class: "switch" }, h("span", null, t("renotify")), renotify) : null,
-    err, h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, icon("send"), t("save"))));
+    err, h("div", { class: "actions" }, submitBtn));
   el.replaceChildren(form);
 }

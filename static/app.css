@@ -9780,3 +9780,78 @@ body.on-pet .aic-fab svg { inline-size: 18px; block-size: 18px; }
   inline-size: 72px; block-size: 72px; object-fit: cover;
   border-radius: 12px; border: 1px solid var(--line2); flex: none; cursor: pointer;
 }
+/* === PHASE B: WRAPPED & HOME === */
+.wr-cover-img {
+  inline-size: 112px;
+  block-size: 112px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 215, 106, 0.55);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  margin-inline: auto;
+}
+.wr-bar b {
+  font-size: 10px;
+  color: var(--gold, #ffd76a);
+  font-weight: 700;
+}
+.wr-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-block-start: 10px;
+}
+.wr-poster-btn {
+  position: relative;
+  z-index: 4;
+  margin-block-start: 10px;
+}
+.wr-hint {
+  opacity: 0.72;
+  font-size: 11.5px;
+  margin-block-start: 6px;
+}
+.home-pet-row {
+  gap: 10px;
+  align-items: center;
+}
+.home-pet-em {
+  font-size: 1.7rem;
+  line-height: 1;
+}
+/* === PHASE C: FINAL UI/UX POLISH === */
+.top-bar {
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+}
+.top-bar h2 {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lt-search {
+  margin-block-start: 8px;
+}
+.lt-draft-bar {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 215, 106, 0.08);
+  border: 1px solid rgba(255, 215, 106, 0.22);
+  align-items: center;
+}
+.lt-counter {
+  font-variant-numeric: tabular-nums;
+}
+.rs-prog {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-block: 14px 6px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}

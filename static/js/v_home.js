@@ -10,8 +10,16 @@ const eventRow = (e) => h("div", { class: "dayrow" }, h("span", { class: "n" }, 
   h("span", { class: "grow" }, (e.emoji ? e.emoji + " " : "") + e.title, e.next && e.next.years ? h("span", { class: "muted small" }, " · " + t("anniv_n", { n: num(e.next.years) })) : null),
   h("span", { class: "muted small" }, e.today ? t("today") : t("days_left_unit")));
 
+const HOME_PET_EM = { dog: "🐶", cat: "🐱", rabbit: "🐰", bird: "🐦", fox: "🦊", panda: "🐼" };
+
 export async function render(el) {
-  const [d, laneRes, sky, pg] = await Promise.all([api.get("/api/home"), api.get("/api/memories/lane"), skyData(3000).catch(() => ({ me: null, partner: null })), api.get("/api/pigeons").catch(() => ({ pigeons: [] }))]);
+  const [d, laneRes, sky, pg, petRes] = await Promise.all([
+    api.get("/api/home"),
+    api.get("/api/memories/lane"),
+    skyData(3000).catch(() => ({ me: null, partner: null })),
+    api.get("/api/pigeons").catch(() => ({ pigeons: [] })),
+    api.get("/api/pet").catch(() => null),
+  ]);
   const lane = laneRes.memory, p = S.partner, stops = [];
   // --- هیرو: یک سیاره و مدار «سُرسُره» (v7)
   const caption = h("p", { class: "caption" });
@@ -58,6 +66,19 @@ export async function render(el) {
     const em = { period: "🌸", bright: "✨", calm: "🌿", pms: "🫧" }[d.cycle.state];
     rows.push(h("a", { class: "cy-mini glass reveal", href: "#/cycle/partner", style: { "--ph": ph } }, h("span", { class: "cy-miniemoji", "aria-hidden": "true" }, em),
       h("span", { class: "grow" }, h("span", { class: "t" }, t("cyst_" + d.cycle.state, { name: d.cycle.name })), h("span", { class: "muted small", style: { display: "block" } }, t("cy_mini_sub")))));
+  }
+  if (petRes?.pet) {
+    const pt = petRes.pet;
+    const need = !pt.sleeping && (pt.fullness < 35 || pt.hygiene < 35 || pt.happiness < 35 || pt.sick);
+    const badge = pt.sleeping
+      ? h("span", { class: "chip" }, t("home_pet_sleep"))
+      : need
+        ? h("span", { class: "chip warn" }, "⚠️ " + t("home_pet_need"))
+        : h("span", { class: "chip" }, t("pet_lvl", { n: num(pt.level) }));
+    rows.push(h("a", { class: "item home-pet-row", href: "#/pet" },
+      h("span", { class: "home-pet-em", "aria-hidden": "true" }, HOME_PET_EM[pt.kind] || "🐾"),
+      h("span", { class: "grow" }, h("b", null, pt.name), h("small", { class: "muted", style: { display: "block" } }, t("pet_say_" + pt.mood, { name: p?.display_name || "" }))),
+      badge));
   }
   const inbox = [];
   if (d.unread.letters) inbox.push(h("a", { class: "item", href: "#/letters" }, icon("mail"), h("span", { class: "grow" }, t("unread_letters", { n: num(d.unread.letters) }))));

@@ -96,7 +96,10 @@ def send_missions(db, user):
 
 def on_callback(db, cq):
     chat_id, mid = cq["message"]["chat"]["id"], cq["message"]["message_id"]
-    nt.tg("answerCallbackQuery", json={"callback_query_id": cq["id"]})
+    try:
+        nt.tg("answerCallbackQuery", json={"callback_query_id": cq["id"]}, timeout=1.5)
+    except Exception:
+        pass
     user = db.execute("SELECT * FROM users WHERE tg_chat_id=?", (chat_id,)).fetchone()
     if not user or not user["space_id"]:
         return
@@ -284,7 +287,10 @@ def list_reminders(db, user):
 
 def on_reminder_callback(db, cq):
     chat_id, mid = cq["message"]["chat"]["id"], cq["message"]["message_id"]
-    nt.tg("answerCallbackQuery", json={"callback_query_id": cq["id"]})
+    try:
+        nt.tg("answerCallbackQuery", json={"callback_query_id": cq["id"]}, timeout=1.5)
+    except Exception:
+        pass
     user = db.execute("SELECT * FROM users WHERE tg_chat_id=?", (chat_id,)).fetchone()
     if not user:
         return
@@ -293,8 +299,13 @@ def on_reminder_callback(db, cq):
     except ValueError:
         return
     db.execute("DELETE FROM reminders WHERE id=? AND user_id=? AND sent=0", (rid, user["id"]))
-    nt.tg("deleteMessage", json={"chat_id": chat_id, "message_id": mid})
-    list_reminders(db, user)
+    rows = db.execute("SELECT * FROM reminders WHERE user_id=? AND sent=0 ORDER BY due_at LIMIT 10", (user["id"],)).fetchall()
+    if not rows:
+        nt.tg("editMessageText", json={"chat_id": chat_id, "message_id": mid, "text": tr(user["lang"], "rm_none")})
+        return
+    tz = _sp(db, user)["tz"]
+    kb = {"inline_keyboard": [[{"text": f"✖ {util.parse_iso(r['due_at']).astimezone(util.zone(tz)).strftime('%m-%d %H:%M')} {r['text'][:30]}", "callback_data": f"rm:{r['id']}"}] for r in rows]}
+    nt.tg("editMessageReplyMarkup", json={"chat_id": chat_id, "message_id": mid, "reply_markup": kb})
 
 
 def reminders_due(db):

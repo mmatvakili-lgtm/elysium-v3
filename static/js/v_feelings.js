@@ -2,7 +2,7 @@
 import { h, icon, iconBtn, empty, toast, confirmBox, sheet, num, fmtDateTime, ago } from "./ui.js";
 import { t, errMsg, lang } from "./i18n.js";
 import { api, S } from "./api.js";
-import { sfx } from "./sfx.js";
+import { sfx, vibrate } from "./sfx.js";
 import { EFFECTS } from "./paint.js";
 
 const MAX_FRAMES = 8, TABS = ["compose", "inbox", "history", "lang"];
@@ -135,8 +135,11 @@ async function renderFeel(el, arg) {
     };
 
     const setPct = (val, pouring = false) => {
+      const prevLv = f.pct ? f.intensity : 0;
       f.pct = Math.max(0, Math.min(100, Math.round(val)));
       f.intensity = Math.max(1, Math.min(5, Math.ceil(f.pct / 20)));
+      const curLv = f.pct ? f.intensity : 0;
+      if (pouring && curLv !== prevLv && curLv > 0) { sfx.tick?.(); vibrate(10); }
       jar.setLevel(f.pct);
       pctEl.textContent = pctText(f.pct); lvEl.textContent = f.pct ? t("fl_lv_" + f.intensity) : "";
       slider.value = f.pct;
@@ -144,7 +147,13 @@ async function renderFeel(el, arg) {
       f.node.classList.toggle("filled", f.pct > 0);
       f.node.style.setProperty("--p", String(f.pct / 100));
       if (pouring) triggerPour(true);
+      updateClearBtn();
     };
+    stage.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowUp" || e.key === "ArrowRight") { e.preventDefault(); setPct(f.pct + 10, true); }
+      else if (e.key === "ArrowDown" || e.key === "ArrowLeft") { e.preventDefault(); setPct(f.pct - 10, true); }
+      else if (e.key === "0" || e.key === "Backspace") { setPct(0, false); }
+    });
 
     const fromPointer = (e) => {
       const r = stage.getBoundingClientRect();
@@ -178,9 +187,11 @@ async function renderFeel(el, arg) {
   };
 
   // --- یادداشت کوتاه اختیاری و دکمه‌ی ارسال
-  const note = h("input", { type: "text", maxlength: 120, placeholder: t("fl_note_ph"), "aria-label": t("fl_note_ph") });
+  const note = h("input", { type: "text", maxlength: 120, placeholder: t("fl_note_ph"), "aria-label": t("fl_note_ph"), onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } } });
+  const clearBtn = h("button", { type: "button", class: "btn ghost small", hidden: true, onclick: () => { st.frames.forEach((f) => f.clear()); updateClearBtn(); } }, t("fl_clear_all"));
+  function updateClearBtn() { clearBtn.hidden = !st.frames.some((f) => f.pct > 0); }
   const sendBtn = h("button", { type: "button", class: "btn", onclick: send }, icon("send"), t("fl_send"));
-  const resetCompose = () => { resetFrames(); st.replyTo = null; note.value = ""; drawReply(); drawFrames(); };
+  const resetCompose = () => { resetFrames(); st.replyTo = null; note.value = ""; drawReply(); drawFrames(); updateClearBtn(); };
 
   async function send() {
     if (st.sending) return;
@@ -209,7 +220,7 @@ async function renderFeel(el, arg) {
       h("h3", null, t("fl_frames_title")),
       h("p", { class: "muted small" }, t("fl_frames_hint")),
       grid, addRow,
-      h("div", { class: "row wrap", style: { "margin-block-start": "6px" } }, h("div", { class: "grow" }, note), sendBtn)),
+      h("div", { class: "row wrap", style: { "margin-block-start": "6px" } }, h("div", { class: "grow" }, note), clearBtn, sendBtn)),
   );
 
   // ================================================================= صندوق ورودی و تاریخچه

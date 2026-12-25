@@ -85,6 +85,7 @@ export function createShell({ onLogout, onTheme, onLang, onEgg }) {
   const avBtn = h("button", { class: "icon-btn", "aria-label": t("account"), "aria-haspopup": "menu", onclick: (e) => { e.stopPropagation(); buildPop(); pop.classList.toggle("open"); } }, avatar(S.user));
   document.addEventListener("click", (e) => { if (!pop.contains(e.target)) closePop(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closePop(); setDrawer(false); } });
+  window.addEventListener("hashchange", () => { closePop(); setDrawer(false); });
   const mailBtn = h("a", { class: "icon-btn mailb", href: "#/letters", "aria-label": t("nav_letters") }, icon("mail"), h("span", { class: "badge", hidden: true }));
   const bar = h("header", { class: "top-bar" }, title, keyBadge, mailBtn, sound, h("div", { class: "menu-wrap" }, avBtn, pop));
 
