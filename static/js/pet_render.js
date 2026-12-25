@@ -104,7 +104,26 @@ export function createPetStage(container, initial, onInteract) {
   }
 
   let st = { ...initial }, W = 320, H = 260, D = Math.min(2, devicePixelRatio || 1), raf = 0, alive = true;
+  const mkSpring = (v = 0, k = 180, d = 14) => ({
+    v, vel: 0, k, d,
+    step(target, dt) {
+      this.vel = (this.vel + (target - this.v) * this.k * dt) * Math.exp(-this.d * dt);
+      this.v += this.vel * dt;
+      return this.v;
+    },
+    kick(imp) { this.vel += imp; },
+  });
+  const spSqY = mkSpring(1, 210, 12.5), spTilt = mkSpring(0, 145, 11.5), spEar = mkSpring(0, 170, 10.5), spLean = mkSpring(0, 130, 12.5), spHeadLag = mkSpring(0, 165, 13.5);
   let lookX = 0, lookY = 0, tx = 0, ty = 0, blink = 0, nextBlink = 2.5;
+  let eyeOpen = 1, pupilSc = 1, cheekAl = 0.28, prevJumpY = 0, prevPosX = 0, dustCd = 0;
+  const dust = [];
+  const spawnDust = (x, y, n = 2) => {
+    if (LOW_END || stillMotion() || bath || st.sleeping) return;
+    for (let i = 0; i < n; i++) {
+      dust.push({ x: x + (Math.random() - 0.5) * 14, y: y + (Math.random() - 0.5) * 4, vx: (Math.random() - 0.5) * 24, vy: -8 - Math.random() * 14, r: 2.5 + Math.random() * 3.2, life: 1 });
+    }
+    if (dust.length > 24) dust.splice(0, dust.length - 24);
+  };
   let anim = { kind: null, until: 0, start: 0 };
   let rub = 0, rubbing = false, lastPt = null, rubCd = 0;
   let petGeo = null, touch = null, tapLog = [], ripples = [], holdLook = 0, tickleUntil = 0, hopUntil = 0, tailBoost = 0, curious = false, purrCd = 0;
@@ -167,10 +186,10 @@ export function createPetStage(container, initial, onInteract) {
       onInteract?.("idle:sigh"); return;
     }
     onInteract?.("tap");
-    if (zone === "head") { trigger("poke"); tickleUntil = now + 450; hopUntil = now + 360; spawn("💫", p.x, p.y - 12, 4, 26); spawn("❗", p.x + 14, p.y - 26, 1, 16); if (Math.random() < 0.6) say(["بوپ! 😳", "هی! سَرَمه 🙈", "چیه؟ 👀"][Math.floor(Math.random() * 3)], 1800); }
-    else if (zone === "belly") { tickleUntil = now + 800; spawn("🤭", p.x, p.y - 12, 2, 22); say(["هه‌هه قلقلکم میاد! 🤭", "نکن نکن! 😂"][Math.floor(Math.random() * 2)], 1800); }
-    else if (zone === "feet") { hopUntil = now + 520; spawn("🐾", p.x, p.y, 2, 18); if (Math.random() < 0.5) say("پاهام! 🐾", 1500); }
-    else if (zone === "tail") { tailBoost = now + 1600; spawn("💫", p.x, p.y - 8, 3, 22); say("دُمم! 😆", 1600); }
+    if (zone === "head") { trigger("poke"); spSqY.kick(-2.4); spTilt.kick((p.x < (petGeo?.cx || W / 2) ? 1 : -1) * 2.1); spEar.kick(3.2); tickleUntil = now + 450; hopUntil = now + 360; spawn("💫", p.x, p.y - 12, 4, 26); spawn("❗", p.x + 14, p.y - 26, 1, 16); if (Math.random() < 0.6) say(["بوپ! 😳", "هی! سَرَمه 🙈", "چیه؟ 👀"][Math.floor(Math.random() * 3)], 1800); }
+    else if (zone === "belly") { spSqY.kick(-3.1); spTilt.kick(1.5); spEar.kick(2.0); tickleUntil = now + 800; spawn("🤭", p.x, p.y - 12, 2, 22); say(["هه‌هه قلقلکم میاد! 🤭", "نکن نکن! 😂"][Math.floor(Math.random() * 2)], 1800); }
+    else if (zone === "feet") { spSqY.kick(2.8); spEar.kick(-2.6); hopUntil = now + 520; spawn("🐾", p.x, p.y, 2, 18); if (Math.random() < 0.5) say("پاهام! 🐾", 1500); }
+    else if (zone === "tail") { spTilt.kick(-1.9); spSqY.kick(1.6); tailBoost = now + 1600; spawn("💫", p.x, p.y - 8, 3, 22); say("دُمم! 😆", 1600); }
   }
   // اشیای قابل لمس اتاق (ساعت، پنجره، لامپ، قاب عکس، شومینه، کتاب‌ها)
   const WX_LINE = { clear: "هوا آفتابیه ☀️", cloud: "هوا ابریه ☁️", rain: "بارون میاد 🌧️ خوبه تو خونه‌ایم", drizzle: "نم‌نم بارونه 🌦️", storm: "رعد و برقه! بغلم کن 😨", snow: "برف میاد ❄️ بریم بازی؟", fog: "هوا مه‌آلوده‌ست 🌫️" };
@@ -1043,6 +1062,11 @@ export function createPetStage(container, initial, onInteract) {
     const now = performance.now();
     const dur = { poke: 520, pet: 1400, eat: 2200, play: 1700, bath: 1600, levelup: 2500 }[kind] || 1200;
     anim = { kind, start: now, until: now + dur };
+    if (kind === "poke") { spSqY.kick(-2.5); spEar.kick(2.6); }
+    else if (kind === "pet") { spSqY.kick(-1.5); spTilt.kick(1.2); }
+    else if (kind === "eat") { spSqY.kick(-1.2); }
+    else if (kind === "play") { spSqY.kick(3.1); spEar.kick(-2.8); }
+    else if (kind === "levelup") { spSqY.kick(4.0); spEar.kick(-3.4); }
     const fk = st.stage === "baby" ? "baby" : "big";
     if (kind === "eat") { eatFood = FOOD_FX[fk][food] ? food : "daily"; spawn(FOOD_FX[fk][eatFood], W / 2 + posX, H * 0.56, 7, 60); }
     if (kind === "bath") spawn("🫧", W / 2, H * 0.5, 14, 120);
@@ -1854,7 +1878,8 @@ export function createPetStage(container, initial, onInteract) {
       if (blink > 0) blink = Math.max(0, blink - 0.15);
     } else { blink = 0; }
 
-    let walkBob = 0, waddle = 0, stepSwing = 0;
+    const dtSim = Math.min(0.035, Math.max(0.008, fdt / 1000));
+    let walkBob = 0, waddle = 0, stepSwing = 0, stepLift = 0, walkVelX = 0;
     if (!st.sleeping && !bath && !game && !mini) {
       if (t > nextWalk && !idle.kind) {
         const range = Math.min(spc.roam, W * 0.26);
@@ -1867,11 +1892,14 @@ export function createPetStage(container, initial, onInteract) {
         const spd = (stage === "baby" ? 0.011 : stage === "young" ? 0.025 : 0.018) * (st.trait === "energetic" ? 1.4 : st.trait === "sleepy" ? 0.8 : 1);
         posX += dx * spd;
         walkPhase += stage === "baby" ? 0.12 : stage === "young" ? 0.22 : 0.16;
-        if (stage === "baby") { walkBob = Math.abs(Math.sin(walkPhase)) * 2.4; waddle = Math.sin(walkPhase) * 0.11; }
-        else if (stage === "young") { walkBob = Math.abs(Math.sin(walkPhase)) * 8.5; waddle = Math.sin(walkPhase) * 0.05; }
-        else { walkBob = Math.abs(Math.sin(walkPhase)) * 3.2; stepSwing = Math.sin(walkPhase) * 5; }
+        if (stage === "baby") { walkBob = Math.abs(Math.sin(walkPhase)) * 2.4; waddle = Math.sin(walkPhase) * 0.11; stepLift = Math.sin(walkPhase) * 2.5; }
+        else if (stage === "young") { walkBob = Math.abs(Math.sin(walkPhase)) * 8.5; waddle = Math.sin(walkPhase) * 0.05; stepSwing = Math.sin(walkPhase) * 4.5; stepLift = Math.cos(walkPhase) * 4; }
+        else { walkBob = Math.abs(Math.sin(walkPhase)) * 3.2; stepSwing = Math.sin(walkPhase) * 5.5; stepLift = Math.cos(walkPhase) * 3.5; }
+        if (!touch && !holdLook && !ball) tx = Math.max(-0.55, Math.min(0.55, dx * 0.012));
+        if (now > dustCd && Math.abs(dx) > 10) { dustCd = now + 260; spawnDust(W / 2 + posX - Math.sign(dx) * 14, H * 0.78 + 5, 1); }
       }
     } else { posX *= 0.9; }
+    walkVelX = (posX - prevPosX) / dtSim; prevPosX = posX;
 
     const pal = stagePalette(st.kind, stage), worn = st.worn || [];
     const activeAnim = now < anim.until ? anim.kind : null;
@@ -1950,6 +1978,17 @@ export function createPetStage(container, initial, onInteract) {
 
     const sc = spc.sc * Math.min(W / 320, H / 250, 1.15);
     const cx = W / 2 + posX, baseY = H * 0.78;
+    const jumpVel = (jumpY - prevJumpY) / dtSim;
+    if (prevJumpY < -9 && jumpY >= -1.5 && !floating) { spSqY.kick(-2.2); spEar.kick(2.4); spawnDust(cx, baseY + 6 * sc, 3); }
+    prevJumpY = jumpY;
+    const dynSqY = stillMotion() ? sqY : spSqY.step(sqY, dtSim);
+    sqY = Math.max(0.76, Math.min(1.28, dynSqY));
+    sqX = Math.max(0.82, Math.min(1.24, sqX * (1 / Math.sqrt(Math.max(0.76, dynSqY))) * Math.sqrt(Math.max(0.76, sqY))));
+    const walkLean = Math.max(-0.11, Math.min(0.11, walkVelX * 0.0014));
+    bodyLean = stillMotion() ? bodyLean : spLean.step(bodyLean + walkLean, dtSim);
+    tilt = stillMotion() ? tilt : spTilt.step(tilt + walkLean * 0.55, dtSim);
+    const earDyn = stillMotion() ? 0 : Math.max(-0.32, Math.min(0.32, spEar.step(Math.max(-0.22, Math.min(0.22, jumpVel * 0.0012 - walkVelX * 0.0008)), dtSim)));
+    const headLagY = stillMotion() ? 0 : Math.max(-5, Math.min(5, spHeadLag.step(Math.max(-4, Math.min(4, -jumpVel * 0.012)), dtSim)));
 
     if (stage === "legend" && !st.sleeping) {
       const ag = c.createRadialGradient(cx, baseY - 58 * sc, 10, cx, baseY - 58 * sc, 98 * sc);
@@ -1964,6 +2003,16 @@ export function createPetStage(container, initial, onInteract) {
       const shScale = Math.max(0.55, 1 + jumpY / 90);
       c.fillStyle = "rgba(0,0,0,.35)";
       c.beginPath(); c.ellipse(cx, baseY + 8 * sc, 46 * sc * shScale, 11 * sc * shScale, 0, 0, 6.283); c.fill();
+    }
+    if (dust.length) {
+      c.save();
+      for (let i = dust.length - 1; i >= 0; i--) {
+        const dp = dust[i]; dp.x += dp.vx * dtSim; dp.y += dp.vy * dtSim; dp.r += 4.5 * dtSim; dp.life -= 2.1 * dtSim;
+        if (dp.life <= 0) { dust.splice(i, 1); continue; }
+        c.fillStyle = `rgba(255,248,235,${(dp.life * 0.34).toFixed(2)})`;
+        c.beginPath(); c.arc(dp.x, dp.y, dp.r, 0, 6.283); c.fill();
+      }
+      c.restore();
     }
 
     petGeo = { cx, headY: baseY + jumpY + spc.headY * sc, headR: spc.headR * sc * 1.08, bodyY: baseY + jumpY - spc.bodyRy * sc * 0.95, bodyRx: (spc.bodyRx + 10) * sc, bodyRy: (spc.bodyRy + 6) * sc, tail: st.kind !== "bird", tailX: cx + (spc.bodyRx + 12) * sc, tailY: baseY + jumpY - 34 * sc, tailR: 22 * sc };
@@ -2013,8 +2062,8 @@ export function createPetStage(container, initial, onInteract) {
     const pawCol = st.kind === "panda" ? (stage === "baby" ? pal.ear : "#262830") : pal.body;
     const pawSh = st.kind === "panda" ? (stage === "baby" ? "#7a6670" : "#111216") : pal.sh;
     const drawFeet = (dy = 0) => {
-      sphere(-20, -4 + dy + stepSwing * 0.4, spc.paw, spc.paw * 0.78, pal.hi, pawCol, pawSh);
-      sphere(20, -4 + dy - stepSwing * 0.4, spc.paw, spc.paw * 0.78, pal.hi, pawCol, pawSh);
+      sphere(-20 + stepSwing * 0.35, -4 + dy + Math.min(0, stepLift), spc.paw, spc.paw * 0.78, pal.hi, pawCol, pawSh);
+      sphere(20 - stepSwing * 0.35, -4 + dy + Math.min(0, -stepLift), spc.paw, spc.paw * 0.78, pal.hi, pawCol, pawSh);
     };
     if (outfit === "overalls" || outfit === "dress") drawFeet(outfit === "dress" ? 7 : 0);     // پاها زیر لبه‌ی شلوار؛ نصفشان پیدا و نصف دیگر زیر پارچه
     if (outfit) drawClothes(outfit, by, spc.bodyRx, spc.bodyRy);
@@ -2041,10 +2090,10 @@ export function createPetStage(container, initial, onInteract) {
 
     const headR = spc.headR;
     if (!bath && worn.includes("scarf")) drawScarf(spc);   // شال دور گردن: به بدن وصل، پشتِ چانه و پیش از سر (چانه لبه‌ی بالایش را می‌پوشاند)
-    c.save(); c.translate(0, spc.headY - breathe * 2.3 + headDrop); c.rotate(tilt);
+    c.save(); c.translate(0, spc.headY - breathe * 2.3 + headDrop + headLagY); c.rotate(tilt);
     c.fillStyle = "rgba(0,0,0,.14)"; c.beginPath(); c.ellipse(0, headR - 4, 28, 7, 0, 0, 6.283); c.fill();
 
-    const earTwitch = (Math.sin(t * 3.1) > 0.96 ? 0.16 : 0) + ((idle.kind === "scratch" || idle.kind === "wiggle") ? Math.sin(t * 28) * 0.2 * ie : 0);
+    const earTwitch = earDyn + (Math.sin(t * 3.1) > 0.96 ? 0.16 : 0) + ((idle.kind === "scratch" || idle.kind === "wiggle") ? Math.sin(t * 28) * 0.2 * ie : 0);
     const es = spc.earSc;
     if (st.kind === "rabbit") {
       for (const s of [-1, 1]) {
@@ -2107,32 +2156,46 @@ export function createPetStage(container, initial, onInteract) {
       c.beginPath(); c.ellipse(18, 14, 18, 12, 0.2, 0, 6.283); c.fill();
     }
 
-    c.fillStyle = pal.cheek; c.globalAlpha = (activeAnim === "pet" || (!bath && rubbing) || stage === "baby") ? 0.52 : 0.28;
-    c.beginPath(); c.ellipse(-24, 10, 9, 5.5, 0, 0, 6.283); c.fill();
-    c.beginPath(); c.ellipse(24, 10, 9, 5.5, 0, 0, 6.283); c.fill();
+    const cheekTarget = (activeAnim === "pet" || (!bath && rubbing) || now < tickleUntil) ? 0.56 : stage === "baby" ? 0.44 : st.mood === "ecstatic" ? 0.42 : 0.26;
+    cheekAl += (cheekTarget - cheekAl) * Math.min(1, dtSim * 8);
+    c.fillStyle = pal.cheek; c.globalAlpha = cheekAl;
+    c.beginPath(); c.ellipse(-24, 10, 9.5, 5.6, 0, 0, 6.283); c.fill();
+    c.beginPath(); c.ellipse(24, 10, 9.5, 5.6, 0, 0, 6.283); c.fill();
     c.globalAlpha = 1;
 
     if (stage === "young") { c.fillStyle = "rgba(150,90,60,.45)"; for (const [fx, fy] of [[-27, 6], [-22, 3], [-30, 2], [27, 6], [22, 3], [30, 2]]) { c.beginPath(); c.arc(fx, fy + 3, 1.1, 0, 6.283); c.fill(); } }   // کک‌ومک نوجوانی
     if (stage === "legend") { c.fillStyle = "#ffd76a"; c.save(); c.translate(0, -headR * 0.62); c.rotate(Math.sin(t * 0.8) * 0.15); c.beginPath(); for (let i = 0; i < 10; i++) { const rr = i % 2 ? 2.6 : 6; c.lineTo(Math.cos(i * 0.6283 - 1.5708) * rr, Math.sin(i * 0.6283 - 1.5708) * rr); } c.closePath(); c.fill(); c.restore(); }   // نشان ستاره‌ی افسانه
     const happyEyes = activeAnim === "pet" || activeAnim === "eat" || (!bath && rubbing) || now < tickleUntil;
-    const closedEyes = st.sleeping || blink > 0.55 || (idle.kind === "yawn" && ie > 0.35) || (idle.kind === "nod" && ie > 0.7) || (idle.kind === "stretch" && ie > 0.45);
-    const eyeR = stage === "baby" ? 8.6 : stage === "young" ? 7.9 : 7.3;
+    const wantClosed = st.sleeping || blink > 0.48 || (idle.kind === "yawn" && ie > 0.35) || (idle.kind === "nod" && ie > 0.7) || (idle.kind === "stretch" && ie > 0.45);
+    const eyeTarget = wantClosed ? 0 : (st.energy < 25 ? 0.62 : 1);
+    eyeOpen += (eyeTarget - eyeOpen) * Math.min(1, dtSim * (wantClosed ? 22 : 14));
+    const pupTarget = (st.mood === "ecstatic" || activeAnim === "play" || ball || toy) ? 1.13 : 1.0;
+    pupilSc += (pupTarget - pupilSc) * Math.min(1, dtSim * 8);
+    const eyeR = (stage === "baby" ? 8.6 : stage === "young" ? 7.9 : 7.3) * pupilSc;
     for (const s of [-1, 1]) {
       const ex = s * 15, ey = -3;
-      if (closedEyes) {
+      if (eyeOpen < 0.18) {
         c.strokeStyle = "#231a16"; c.lineWidth = 2.6; c.lineCap = "round";
         c.beginPath(); c.arc(ex, ey + 2, 7, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
-      } else if (happyEyes) {
+      } else if (happyEyes && !st.sleeping) {
         c.strokeStyle = "#231a16"; c.lineWidth = 2.8; c.lineCap = "round";
         c.beginPath(); c.arc(ex, ey + 4, 7, 1.15 * Math.PI, 1.85 * Math.PI); c.stroke();
       } else {
-        c.fillStyle = "#1c1512"; c.beginPath(); c.arc(ex + lookX * 3.4, ey + lookY * 2.6, eyeR, 0, 6.283); c.fill();
-        c.fillStyle = "#fff"; c.beginPath(); c.arc(ex + lookX * 3.4 - 2.6, ey + lookY * 2.6 - 2.6, stage === "baby" ? 3.2 : 2.7, 0, 6.283); c.fill();
-        c.beginPath(); c.arc(ex + lookX * 3.4 + 2.3, ey + lookY * 2.6 + 2.2, 1.3, 0, 6.283); c.fill();
+        c.save();
+        c.translate(ex + lookX * 3.4, ey + lookY * 2.6);
+        c.scale(1, Math.max(0.25, eyeOpen));
+        c.fillStyle = "#1c1512"; c.beginPath(); c.arc(0, 0, eyeR, 0, 6.283); c.fill();
+        c.fillStyle = "#fff"; c.beginPath(); c.arc(-2.6, -2.6, stage === "baby" ? 3.2 : 2.7, 0, 6.283); c.fill();
+        c.beginPath(); c.arc(2.3, 2.2, 1.3, 0, 6.283); c.fill();
         if (st.mood === "ecstatic" || stage === "legend") {
-          c.fillStyle = "#ffe89e"; c.beginPath(); c.arc(ex + lookX * 3.4 + 2.6, ey + lookY * 2.6 - 2.6, 1.5, 0, 6.283); c.fill();
+          c.fillStyle = "#ffe89e"; c.beginPath(); c.arc(2.6, -2.6, 1.5, 0, 6.283); c.fill();
         }
-        if (st.energy < 25) { c.fillStyle = pal.body; c.fillRect(ex - 9, ey - 10, 18, 6); }
+        c.restore();
+        if (eyeOpen < 0.85) {
+          const lidH = (1 - eyeOpen) * eyeR * 1.45;
+          c.fillStyle = st.kind === "panda" ? pal.ear : pal.body;
+          c.fillRect(ex - eyeR - 2, ey - eyeR - 3, eyeR * 2 + 4, lidH);
+        }
         const mo = st.mood;
         if (s === -1 && mo === "sad" && st.happiness < 40) {              // اشک
           const tp = (t * 0.8) % 1;
