@@ -9949,3 +9949,14 @@ body.on-pet .aic-fab svg { inline-size: 18px; block-size: 18px; }
   ::view-transition-old(root),
   ::view-transition-new(root) { animation: none; }
 }
+/* === V4 PHASE 3 FIX: INSTANT NON-BLOCKING TAB TRANSITION === */
+.view-in {
+  animation: viewInFast 0.2s var(--ease) both;
+}
+@keyframes viewInFast {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .view-in { animation: none; }
+}

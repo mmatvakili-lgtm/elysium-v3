@@ -21,7 +21,7 @@ const VIEWS = {
 };
 const BG = { ember: "#050505", gold: "#120e00", moon: "#070a13", dawn: "#F5EEE2" };
 const root = document.getElementById("root");
-let cleanup = null, pulseTimer = null, skyTimer = null, shell = null, lastKeys = 0, shownDoodle = 0, wasOnline = false, firstHome = true, lastFeelings = null;
+let cleanup = null, pulseTimer = null, skyTimer = null, shell = null, lastKeys = 0, shownDoodle = 0, wasOnline = false, firstHome = true, lastFeelings = null, routeSeq = 0;
 const pigeonState = new Map();                      // شناسه‌ی کبوتر ← آخرین وضعیت دیده‌شده (برای اعلان رسیدن/مردن)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let musicBanner = null, dismissedSyncKey = "";
@@ -99,22 +99,19 @@ async function route() {
   document.getElementById("layer").replaceChildren();
   const main = shell.main, label = t(labelFor(key, arg));
   shell.setActive(key, arg); shell.setTitle(label); document.title = `${label} · ${S.space.name}`;
-  const useVT = typeof document.startViewTransition === "function" && !window.ELY?.still && !matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const cur = main.firstElementChild;
-  if (!useVT && cur && !cur.classList.contains("spinner") && !cur.classList.contains("skel")) { cur.classList.add("view-out"); await sleep(150); }
-  if (!useVT) main.replaceChildren(skeleton());
+  const mySeq = ++routeSeq;
+  main.replaceChildren(skeleton());
+  window.scrollTo(0, 0);
   try {
     const mod = await VIEWS[key]();
-    const target = h("div");
-    const mountView = async () => {
-      main.replaceChildren(target);
-      cleanup = (await mod.render(target, arg, { go: (p) => { location.hash = "#/" + p; }, reload: start, shell })) || null;
-      reveal(main); initSegPills(main);
-      if (!main.contains(document.activeElement)) main.focus({ preventScroll: true });
-      window.scrollTo(0, 0);
-    };
-    if (useVT) { await document.startViewTransition(mountView).updateCallbackDone; }
-    else { await mountView(); }
+    if (mySeq !== routeSeq) return;
+    const target = h("div", { class: "view-in" });
+    const resCleanup = (await mod.render(target, arg, { go: (p) => { location.hash = "#/" + p; }, reload: start, shell })) || null;
+    if (mySeq !== routeSeq) { try { resCleanup?.(); } catch {} return; }
+    cleanup = resCleanup;
+    main.replaceChildren(target);
+    reveal(main); initSegPills(main);
+    if (!main.contains(document.activeElement)) main.focus({ preventScroll: true });
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return;
     if (e.code !== "network") console.error(e);
