@@ -136,12 +136,94 @@ export function createPetStage(container, initial, onInteract) {
 
   const say = (txt, ms = 2800) => { bubble = { text: txt, until: performance.now() + ms }; };
 
+  let sceneFx = null, lastSceneKey = "";
+  const triggerSceneFx = (tint = "#0b0d1f") => {
+    if (stillMotion()) return;
+    sceneFx = { t0: performance.now(), dur: 340, tint };
+  };
+  const sceneIdNow = () => (bath ? "bath" : mini ? "mini:" + mini.kind : ball ? "ball" : game ? "game" : st.sleeping ? "sleep" : roomKey());
+  const rimStyle = (t) => {
+    if (bath) return { col: "180,235,255", a: 0.34, dir: -1 };
+    if (st.sleeping) return bedLampOn ? { col: "255,214,130", a: 0.28, dir: 1 } : { col: "120,160,255", a: 0.22, dir: -1 };
+    const rk = roomKey(), dNow = new Date(), lt = daylight(dNow.getHours() + dNow.getMinutes() / 60);
+    if (rk === "room_winter") return { col: "255,152,68", a: 0.38 + Math.sin(t * 9) * 0.06, dir: 1 };
+    if (rk === "room_space") return { col: "155,180,255", a: 0.42 + Math.sin(t * 2.2) * 0.05, dir: 0 };
+    if (rk === "room_library") return { col: "255,210,120", a: 0.28, dir: 0 };
+    if (rk === "room_beach" || rk === "room_garden") return lt > 0.35 ? { col: "255,238,175", a: 0.28 * lt, dir: 1 } : { col: "155,195,255", a: 0.26, dir: -1 };
+    return !lampOff ? { col: "255,214,135", a: 0.26 + 0.14 * (1 - lt), dir: 1 } : { col: "145,175,255", a: 0.2, dir: -1 };
+  };
+  const drawRimOn = (x, y, rx, ry, rim) => {
+    if (!rim || rim.a <= 0.02 || LOW_END) return;
+    c.save();
+    c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 6.283); c.clip();
+    const ox = rim.dir === 0 ? 0 : rim.dir * rx * 0.52, oy = rim.dir === 0 ? -ry * 0.25 : -ry * 0.12;
+    const g = c.createRadialGradient(x + ox, y + oy, rx * 0.15, x + ox, y + oy, rx * 1.15);
+    g.addColorStop(0, `rgba(${rim.col},0)`);
+    g.addColorStop(0.62, `rgba(${rim.col},${(rim.a * 0.35).toFixed(3)})`);
+    g.addColorStop(1, `rgba(${rim.col},${rim.a.toFixed(3)})`);
+    c.fillStyle = g; c.fillRect(x - rx - 2, y - ry - 2, rx * 2 + 4, ry * 2 + 4);
+    c.strokeStyle = `rgba(${rim.col},${Math.min(0.75, rim.a * 1.55).toFixed(3)})`;
+    c.lineWidth = 2.4;
+    const a0 = rim.dir > 0 ? -0.95 : rim.dir < 0 ? 2.2 : -2.6;
+    const a1 = rim.dir > 0 ? 0.95 : rim.dir < 0 ? 4.1 : -0.55;
+    c.beginPath(); c.ellipse(x, y, rx - 1, ry - 1, 0, a0, a1); c.stroke();
+    c.restore();
+  };
+  const drawVecPart = (p, t) => {
+    const s = p.sz * 0.52 * (p.life > 0.82 ? (1 - p.life) / 0.18 : Math.min(1, p.life * 1.6));
+    if (s <= 0.5) return true;
+    const e = p.e;
+    if (e === "✨" || e === "⭐" || e === "🌟") {
+      const col = e === "✨" ? "#fff6c2" : "#ffd76a";
+      c.save(); c.translate(p.x, p.y); c.rotate(p.rot);
+      const gl = c.createRadialGradient(0, 0, 0, 0, 0, s * 1.8);
+      gl.addColorStop(0, "rgba(255,235,145,0.45)"); gl.addColorStop(1, "rgba(255,235,145,0)");
+      c.fillStyle = gl; c.beginPath(); c.arc(0, 0, s * 1.8, 0, 6.283); c.fill();
+      c.fillStyle = col; c.beginPath();
+      c.moveTo(0, -s); c.quadraticCurveTo(0, 0, s, 0); c.quadraticCurveTo(0, 0, 0, s); c.quadraticCurveTo(0, 0, -s, 0); c.quadraticCurveTo(0, 0, 0, -s);
+      c.fill(); c.restore(); return true;
+    }
+    if (e === "💗" || e === "💖" || e === "💛") {
+      const col = e === "💛" ? "#ffd76a" : "#ff6b9d";
+      c.save(); c.translate(p.x + Math.sin(t * 5 + p.ph) * 3, p.y); c.rotate(Math.sin(t * 4 + p.ph) * 0.18);
+      c.fillStyle = col; c.beginPath();
+      c.moveTo(0, s * 0.72);
+      c.bezierCurveTo(-s * 1.25, -s * 0.05, -s * 0.95, -s * 1.05, 0, -s * 0.35);
+      c.bezierCurveTo(s * 0.95, -s * 1.05, s * 1.25, -s * 0.05, 0, s * 0.72);
+      c.fill();
+      c.fillStyle = "rgba(255,255,255,0.45)"; c.beginPath(); c.ellipse(-s * 0.36, -s * 0.25, s * 0.2, s * 0.12, -0.5, 0, 6.283); c.fill();
+      c.restore(); return true;
+    }
+    if (e === "🫧") {
+      const r = s * 0.92;
+      c.save(); c.translate(p.x + Math.sin(t * 4 + p.ph) * 4, p.y);
+      const bg = c.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+      bg.addColorStop(0, "rgba(255,255,255,0.65)"); bg.addColorStop(0.55, "rgba(180,232,255,0.22)"); bg.addColorStop(1, "rgba(140,210,255,0.55)");
+      c.fillStyle = bg; c.beginPath(); c.arc(0, 0, r, 0, 6.283); c.fill();
+      c.strokeStyle = "rgba(255,255,255,0.65)"; c.lineWidth = 1; c.stroke();
+      c.fillStyle = "#ffffff"; c.beginPath(); c.ellipse(-r * 0.32, -r * 0.34, r * 0.26, r * 0.14, -0.65, 0, 6.283); c.fill();
+      c.restore(); return true;
+    }
+    if (e === "💤") {
+      c.save(); c.translate(p.x + Math.sin(t * 2.5 + p.ph) * 5, p.y);
+      c.font = `800 ${Math.round(s * 1.45)}px system-ui,sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillStyle = "#c7d9ff"; c.fillText("Z", 0, 0); c.restore(); return true;
+    }
+    if (e === "💧") {
+      c.save(); c.translate(p.x, p.y); c.fillStyle = "#7dd3fc"; c.beginPath();
+      c.moveTo(0, -s * 0.9); c.quadraticCurveTo(s * 0.85, s * 0.25, 0, s * 0.85); c.quadraticCurveTo(-s * 0.85, s * 0.25, 0, -s * 0.9); c.fill();
+      c.fillStyle = "rgba(255,255,255,0.6)"; c.beginPath(); c.arc(-s * 0.16, s * 0.12, s * 0.16, 0, 6.283); c.fill();
+      c.restore(); return true;
+    }
+    return false;
+  };
   const spawn = (emoji, x, y, n = 5, spread = 46) => {
     for (let i = 0; i < n; i++) {
       parts.push({
         e: emoji, x: x + (Math.random() - 0.5) * spread, y: y + (Math.random() - 0.5) * 18,
         vx: (Math.random() - 0.5) * 36, vy: -36 - Math.random() * 48,
         life: 1, dec: 0.72 + Math.random() * 0.5, sz: 14 + Math.random() * 10,
+        rot: Math.random() * 6.283, vrot: (Math.random() - 0.5) * 3.2, ph: Math.random() * 6.283,
       });
     }
   };
@@ -1905,6 +1987,10 @@ export function createPetStage(container, initial, onInteract) {
     const activeAnim = now < anim.until ? anim.kind : null;
     const ap = activeAnim ? (now - anim.start) / (anim.until - anim.start) : 0;
 
+    const curSceneKey = sceneIdNow();
+    if (lastSceneKey && curSceneKey !== lastSceneKey) triggerSceneFx(curSceneKey === "bath" ? "#e0f2fe" : curSceneKey === "sleep" ? "#060a1a" : "#0b0d1f");
+    lastSceneKey = curSceneKey;
+    const rim = rimStyle(t);
     if (bath) drawBathroom(); else if (mini && mini.kind === "pen") drawPitch(t); else if (ball || game || mini) drawArena(ball ? "ball" : game ? "stars" : mini.kind, t); else if (st.sleeping) drawBedroom(t); else { drawRoom(t); if (roomKey() === "room_cozy") drawPhotoIn(W * 0.74 + 3, H * 0.17 + 3, 38, 28, 0); drawDecor(t, "back"); }
 
     const breathe = Math.sin(t * (st.sleeping ? 1.5 : 2.8));
@@ -2045,6 +2131,7 @@ export function createPetStage(container, initial, onInteract) {
 
     const by = -spc.bodyRy + 2 - breathe * 1.6;
     sphere(0, by, spc.bodyRx + breathe * 1.1, spc.bodyRy - breathe * 0.7, pal.hi, pal.body, pal.sh);
+    drawRimOn(0, by, spc.bodyRx + breathe * 1.1, spc.bodyRy - breathe * 0.7, rim);
     sphere(0, by + 5, spc.bodyRx * 0.62, spc.bodyRy * 0.62, "#ffffff", pal.belly, pal.hi);
     if (st.kind === "dog" && (stage === "grown" || stage === "legend")) {
       sphere(0, by - 10, 14, 10, "#ffffff", pal.belly, pal.hi);
@@ -2121,6 +2208,7 @@ export function createPetStage(container, initial, onInteract) {
     }
 
     sphere(0, 0, headR, headR * 0.92, pal.hi, pal.body, pal.sh);
+    drawRimOn(0, 0, headR, headR * 0.92, rim);
     if (!bath) {
       const dpf = getDirtProfile(st.hygiene);
       if (dpf.face > 0) {
@@ -2520,11 +2608,15 @@ export function createPetStage(container, initial, onInteract) {
     if (!bath && st.hygiene < 25 && !st.sleeping && Math.random() < 0.03) spawn("💨", cx + (Math.random() - 0.5) * 60, baseY - 50 * sc, 1, 10);
 
     for (let i = parts.length - 1; i >= 0; i--) {
-      const p = parts[i]; p.x += p.vx * 0.016; p.y += p.vy * 0.016; p.life -= p.dec * 0.016;
+      const p = parts[i]; p.x += p.vx * dtSim; p.y += p.vy * dtSim; p.rot = (p.rot || 0) + (p.vrot || 0) * dtSim; p.life -= p.dec * dtSim;
       if (p.life <= 0) { parts.splice(i, 1); continue; }
-      c.save(); c.globalAlpha = Math.max(0, p.life); c.font = `${p.sz}px sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
-      c.globalAlpha = 1; c.fillStyle = "#ffffff";
-      c.fillText(p.e, p.x, p.y); c.restore();
+      c.save(); c.globalAlpha = Math.max(0, Math.min(1, p.life * 1.25));
+      if (!drawVecPart(p, t)) {
+        const scP = p.life > 0.85 ? (1 - p.life) / 0.15 : 1;
+        c.translate(p.x, p.y); c.scale(scP, scP); c.font = `${p.sz}px sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillStyle = "#ffffff"; c.fillText(p.e, 0, 0);
+      }
+      c.restore();
     }
 
     if (toy) {
@@ -2592,6 +2684,19 @@ export function createPetStage(container, initial, onInteract) {
       c.fillStyle = "#ffd76a"; c.font = "700 13px Vazirmatn,sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
       c.fillText(hud, 12 + hw / 2, 27);
       if (left <= 0) { const scVal = game.score, cb = game.onDone; game = null; cb?.(scVal); }
+    }
+    if (sceneFx) {
+      const k = (now - sceneFx.t0) / sceneFx.dur;
+      if (k >= 1) { sceneFx = null; }
+      else {
+        const ease = 1 - Math.pow(1 - k, 3), al = (1 - ease) * 0.72;
+        const rad = Math.hypot(W, H) * (0.18 + ease * 0.95);
+        c.save(); c.globalAlpha = al;
+        const g = c.createRadialGradient(W / 2, H / 2, rad * 0.35, W / 2, H / 2, rad);
+        g.addColorStop(0, "transparent"); g.addColorStop(1, sceneFx.tint);
+        c.fillStyle = g; c.fillRect(0, 0, W, H);
+        c.restore();
+      }
     }
   }
 
