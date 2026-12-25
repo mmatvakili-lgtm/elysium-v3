@@ -196,3 +196,47 @@ export async function shrinkImage(file, max = 2000) {
     return blob ? new File([blob], "photo.jpg", { type: "image/jpeg" }) : file;
   } catch { return file; }
 }
+// ---------- کپسول لغزنده روی تمام نوارهای تب (.seg) ----------
+function placeSegPill(seg) {
+  if (!seg || !seg.isConnected) return;
+  const active = seg.querySelector('button[aria-selected="true"], button[aria-pressed="true"]');
+  let pill = seg.querySelector(":scope > .seg-pill");
+  if (!active) { if (pill) pill.style.opacity = "0"; return; }
+  if (!pill) {
+    pill = document.createElement("span");
+    pill.className = "seg-pill";
+    pill.setAttribute("aria-hidden", "true");
+    seg.prepend(pill);
+  }
+  const w = active.offsetWidth, h0 = active.offsetHeight;
+  if (!w || !h0) return;
+  pill.style.width = w + "px";
+  pill.style.height = h0 + "px";
+  pill.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
+  pill.style.opacity = "1";
+}
+
+let segObs = null;
+export function initSegPills(rootEl = document.body) {
+  const scan = (node) => {
+    if (!node || node.nodeType !== 1) return;
+    if (node.classList?.contains("seg")) placeSegPill(node);
+    node.querySelectorAll?.(".seg").forEach(placeSegPill);
+  };
+  scan(rootEl);
+  if (segObs) return;
+  const rafScan = () => requestAnimationFrame(() => document.querySelectorAll(".seg").forEach(placeSegPill));
+  segObs = new MutationObserver((muts) => {
+    for (const m of muts) {
+      if (m.type === "attributes") {
+        const seg = m.target.closest?.(".seg");
+        if (seg) requestAnimationFrame(() => placeSegPill(seg));
+      } else if (m.addedNodes.length) {
+        rafScan();
+        break;
+      }
+    }
+  });
+  segObs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-selected", "aria-pressed"] });
+  window.addEventListener("resize", rafScan, { passive: true });
+}

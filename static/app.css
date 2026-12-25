@@ -9855,3 +9855,97 @@ body.on-pet .aic-fab svg { inline-size: 18px; block-size: 18px; }
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
+/* === V4 PHASE 3: MOTION, SLIDING PILLS & TACTILE UI === */
+.seg {
+  position: relative;
+}
+.seg .seg-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  opacity: 0;
+  background: rgba(var(--accent-rgb), 0.24);
+  box-shadow:
+    inset 0 0 0 1px rgba(var(--accent-rgb), 0.52),
+    0 6px 18px -8px rgba(var(--accent-rgb), 0.7);
+  transition:
+    transform 0.42s var(--spring),
+    width 0.36s var(--ease),
+    height 0.36s var(--ease),
+    opacity 0.2s ease;
+  will-change: transform, width;
+}
+.seg:has(> .seg-pill) button[aria-selected="true"],
+.seg:has(> .seg-pill) button[aria-pressed="true"] {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* View Transitions نرم برای جابه‌جایی صفحات */
+::view-transition-old(root) {
+  animation: vtOut 0.18s var(--ease) both;
+}
+::view-transition-new(root) {
+  animation: vtIn 0.28s var(--ease) both;
+}
+@keyframes vtOut {
+  to { opacity: 0; transform: translateY(-6px); }
+}
+@keyframes vtIn {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+/* واکنش لمسی فنری روی دکمه‌ها و کارت‌ها */
+.btn:active,
+.item:active,
+.keep:active,
+.lt-row:active,
+.pet-act:active:not(:disabled),
+.pet-card:active:not(:disabled),
+.chip:active,
+.fl-chip:active {
+  transform: scale(0.96) !important;
+  transition: transform 0.12s var(--ease) !important;
+}
+
+/* درخشش متحرک (Shimmer) روی نوارهای پیشرفت */
+.pet-bar i,
+.kn-bar i,
+.tl-bar i,
+.pg-rail i {
+  position: relative;
+  overflow: hidden;
+}
+.pet-bar i::after,
+.kn-bar i::after,
+.tl-bar i::after,
+.pg-rail i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 25%, rgba(255, 255, 255, 0.32) 50%, transparent 75%);
+  transform: translateX(-100%);
+  animation: barShimmer 2.8s ease-in-out infinite;
+}
+@keyframes barShimmer {
+  0% { transform: translateX(-100%); }
+  60%, 100% { transform: translateX(140%); }
+}
+:root.lite .pet-bar i::after,
+:root.lite .kn-bar i::after,
+:root.lite .tl-bar i::after,
+:root.lite .pg-rail i::after {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .seg .seg-pill { transition: none; }
+  .pet-bar i::after,
+  .kn-bar i::after,
+  .tl-bar i::after,
+  .pg-rail i::after { animation: none; display: none; }
+  ::view-transition-old(root),
+  ::view-transition-new(root) { animation: none; }
+}

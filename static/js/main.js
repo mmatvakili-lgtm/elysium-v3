@@ -1,4 +1,4 @@
-import { h, toast, setCalendar, spinner, skeleton, confirmBox } from "./ui.js";
+import { h, toast, setCalendar, spinner, skeleton, confirmBox, initSegPills } from "./ui.js";
 import { t, setLang, lang, errMsg } from "./i18n.js";
 import { api, S, refreshMe, setUnauthHandler, ApiError } from "./api.js";
 import { renderAuth, stopAuthArt } from "./auth.js";
@@ -99,13 +99,22 @@ async function route() {
   document.getElementById("layer").replaceChildren();
   const main = shell.main, label = t(labelFor(key, arg));
   shell.setActive(key, arg); shell.setTitle(label); document.title = `${label} · ${S.space.name}`;
-  const cur = main.firstElementChild; if (cur && !cur.classList.contains("spinner") && !cur.classList.contains("skel")) { cur.classList.add("view-out"); await sleep(170); }
-  main.replaceChildren(skeleton());
+  const useVT = typeof document.startViewTransition === "function" && !window.ELY?.still && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const cur = main.firstElementChild;
+  if (!useVT && cur && !cur.classList.contains("spinner") && !cur.classList.contains("skel")) { cur.classList.add("view-out"); await sleep(150); }
+  if (!useVT) main.replaceChildren(skeleton());
   try {
     const mod = await VIEWS[key]();
-    const target = h("div"); main.replaceChildren(target);
-    cleanup = (await mod.render(target, arg, { go: (p) => { location.hash = "#/" + p; }, reload: start, shell })) || null;
-    reveal(main); if (!main.contains(document.activeElement)) main.focus({ preventScroll: true }); window.scrollTo(0, 0);   // فوکوس کاربر را نمی‌دزدیم
+    const target = h("div");
+    const mountView = async () => {
+      main.replaceChildren(target);
+      cleanup = (await mod.render(target, arg, { go: (p) => { location.hash = "#/" + p; }, reload: start, shell })) || null;
+      reveal(main); initSegPills(main);
+      if (!main.contains(document.activeElement)) main.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    };
+    if (useVT) { await document.startViewTransition(mountView).updateCallbackDone; }
+    else { await mountView(); }
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return;
     if (e.code !== "network") console.error(e);
