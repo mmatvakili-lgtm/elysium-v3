@@ -55,7 +55,9 @@ async function renderFeel(el, arg) {
     const cid = "fljar-" + (++jarSeq) + "-" + Math.random().toString(36).slice(2, 6);
     const bodyPath = "M28 50 Q14 56 14 76 L14 126 Q14 142 30 142 L70 142 Q86 142 86 126 L86 76 Q86 56 72 50 Z";
     const liqRect = s("rect", { x: 10, y: 142, width: 80, height: 0, fill: color, opacity: "0.86" });
-    const wave = s("ellipse", { cx: 50, cy: 142, rx: 38, ry: 4.5, fill: "#ffffff", opacity: "0" });
+    const waveA = s("path", { d: "M-60 0 Q-40 -5 -20 0 T20 0 T60 0 T100 0 T140 0 T180 0 L180 18 L-60 18 Z", fill: color, class: "fl-jar-wave a", opacity: "0.92" });
+    const waveB = s("path", { d: "M-60 0 Q-40 4 -20 0 T20 0 T60 0 T100 0 T140 0 T180 0 L180 18 L-60 18 Z", fill: "#ffffff", class: "fl-jar-wave b", opacity: "0.28" });
+    const wave = s("g", { transform: "translate(0, 142)", opacity: "0" }, waveA, waveB);
     const stream = s("rect", { x: 46.5, y: 20, width: 7, height: 0, rx: 3.5, fill: color, class: "fl-jar-stream", opacity: "0" });
     const splash = s("ellipse", { cx: 50, cy: 142, rx: 12, ry: 3, fill: "#ffffff", class: "fl-jar-splash", opacity: "0" });
     const cork = s("g", { class: "fl-jar-cork" },
@@ -97,8 +99,8 @@ async function renderFeel(el, arg) {
       curY = 142 - hh;
       liqRect.setAttribute("y", curY.toFixed(1));
       liqRect.setAttribute("height", (hh + 2).toFixed(1));
-      wave.setAttribute("cy", curY.toFixed(1));
-      wave.setAttribute("opacity", p > 2 ? "0.38" : "0");
+      wave.setAttribute("transform", `translate(0, ${curY.toFixed(1)})`);
+      wave.setAttribute("opacity", p > 2 ? "1" : "0");
       splash.setAttribute("cy", curY.toFixed(1));
       stream.setAttribute("height", Math.max(0, curY - 19).toFixed(1));
       orbs.forEach((o, i) => {
