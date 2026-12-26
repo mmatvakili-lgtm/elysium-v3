@@ -412,6 +412,50 @@ def pet_get():
     return jsonify(_view())
 
 
+@bp.post("/pet/presence")
+@sec.in_space
+def pet_presence():
+    """حضور هم‌زمان زنده: لمس هم‌زمان (Heartbeat Touch) و رد نوازش زنده روی پت (بدون نیاز به جدول جدید)"""
+    sid, me = g.user["space_id"], g.user["id"]
+    d = body()
+    mode = str(d.get("mode") or "idle")
+    if mode not in ("idle", "beat", "pet"):
+        mode = "idle"
+    now_s = int(time.time())
+    now_ms = int(time.time() * 1000)
+    run("INSERT OR REPLACE INTO app_flags(k,v) VALUES(?,?)", (f"pet_here:{sid}:{me}", str(now_s)))
+    if mode in ("beat", "pet"):
+        try:
+            x = max(0.05, min(0.95, float(d.get("x", 0.5))))
+            y = max(0.05, min(0.95, float(d.get("y", 0.5))))
+        except (TypeError, ValueError):
+            x, y = 0.5, 0.5
+        payload = json.dumps({"m": mode, "x": round(x, 3), "y": round(y, 3), "ts": now_ms})
+        run("INSERT OR REPLACE INTO app_flags(k,v) VALUES(?,?)", (f"pet_touch:{sid}:{me}", payload))
+    elif d.get("clear"):
+        run("DELETE FROM app_flags WHERE k=?", (f"pet_touch:{sid}:{me}",))
+    partner = sec.partner_of()
+    p_here = False
+    p_touch = None
+    if partner:
+        pf = one("SELECT v FROM app_flags WHERE k=?", (f"pet_here:{sid}:{partner['id']}",))
+        try:
+            p_here = bool(pf and (now_s - int(pf["v"])) <= 35)
+        except (TypeError, ValueError):
+            p_here = False
+        tf = one("SELECT v FROM app_flags WHERE k=?", (f"pet_touch:{sid}:{partner['id']}",))
+        if tf and tf["v"]:
+            try:
+                pt = json.loads(tf["v"])
+                age = now_ms - int(pt.get("ts", 0))
+                if 0 <= age <= 3600:
+                    p_touch = {"mode": pt.get("m"), "x": pt.get("x", 0.5), "y": pt.get("y", 0.5), "age_ms": age}
+            except (TypeError, ValueError, KeyError):
+                p_touch = None
+    synced = bool(mode == "beat" and p_touch and p_touch.get("mode") == "beat")
+    return jsonify({"partner_here": p_here, "partner_touch": p_touch, "synced": synced})
+
+
 @bp.post("/pet")
 @sec.in_space
 def pet_set():

@@ -390,6 +390,7 @@ export function createPetStage(container, initial, onInteract) {
       if (rubbing) {
         touch.stroke = true;
         if (Math.random() < 0.22) spawn("💖", p.x, p.y, 1, 14);
+        onInteract?.("stroke", { x: p.x / W, y: p.y / H });
         petProgress(dist);
       }
     }
@@ -2796,6 +2797,13 @@ export function createPetStage(container, initial, onInteract) {
       game = null; bath = null; ball = null;
       const pool = FOODS.slice().sort(() => Math.random() - 0.5).slice(0, 6);
       mini = { kind: "cook", pool, need: pool.slice().sort(() => Math.random() - 0.5).slice(0, 3), got: new Set(), fly: [], lives: 3, wrong: {}, done: false, fail: false, doneAt: 0, onDone };
+    },
+    partnerTouch(nx = 0.5, ny = 0.5) {
+      const px = Math.max(20, Math.min(W - 20, nx * W)), py = Math.max(20, Math.min(H - 20, ny * H));
+      ripples.push({ x: px, y: py, t0: performance.now() });
+      if (ripples.length > 5) ripples.shift();
+      spawn("💗", px, py, 2, 24);
+      if (!stillMotion()) { spSqY.kick(-0.9); spTilt.kick((nx < 0.5 ? 1 : -1) * 0.8); }
     },
     exitModes() { bath = null; ball = null; game = null; mini = null; },
     stop() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); },

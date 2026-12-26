@@ -47,7 +47,7 @@ export async function render(el) {
   document.body.classList.add("on-pet");
   el.replaceChildren(h("div", { class: "center" }, spinner()));
   let D, picked = "dog", tab = "care", shopRoom = "", editing = false, prevSick = null, pathAsked = "", stageCtrl = null, sleepTimer = 0, fetchedAt = Date.now(), pollTimer = 0, seenLog = null, lastSig = "", welcomed = false;
-  let preview = null, partnerHereGreeted = false;
+  let preview = null, partnerHereGreeted = false, duoTimer = 0, lastStrokeSent = 0;
   const stageState = (p) => {
     let worn = [...(p.worn || [])];
     let decor = [...(p.decor.placed || [])];
@@ -71,7 +71,7 @@ export async function render(el) {
   const markSeen = () => { try { localStorage.setItem("elysium_pet_seen", String(Date.now())); } catch {} };
   const sigOf = (d) => { const p = d.pet; return p ? JSON.stringify([p.logs[0]?.id, p.fullness, p.happiness, p.energy, p.hygiene, p.sleeping, p.level, p.missions.map((m) => m.done + "" + m.claimed), p.duel?.open?.score, p.duel?.last?.as, p.coupons?.map((c) => c.id + c.status).join(), p.stars_today, p.weekly?.days, p.weekly?.claimed, d.balance]) : ""; };
 
-  const stopAll = () => { markSeen(); stageCtrl?.stop?.(); stageCtrl = null; clearInterval(sleepTimer); sleepTimer = 0; clearInterval(pollTimer); pollTimer = 0; };
+  const stopAll = () => { markSeen(); stageCtrl?.stop?.(); stageCtrl = null; clearInterval(sleepTimer); sleepTimer = 0; clearInterval(pollTimer); pollTimer = 0; clearInterval(duoTimer); duoTimer = 0; };
 
   // هر ۲۰ ثانیه چک می‌کند شریک کاری برای پت کرده یا نه و پت واکنش نشان می‌دهد
   const poll = async () => {
@@ -104,6 +104,46 @@ export async function render(el) {
             : h("button", { type: "button", class: "btn small", onclick: () => { try { localStorage.setItem("elysium_pet_tut", "1"); } catch {} s.close(); } }, t("pet_tut_done"))));
     };
     draw();
+  }
+
+  function openHeartbeat() {
+    let holding = false, hbTimer = 0, syncedNow = false;
+    const pName = S.partner?.display_name || "";
+    const statusEl = h("p", { class: "muted center hb-status" }, t("pet_hb_hint", { name: pName }));
+    const pad = h("button", { type: "button", class: "hb-pad", "aria-label": t("pet_hb_title") },
+      h("span", { class: "hb-ring r1" }), h("span", { class: "hb-ring r2" }), h("span", { class: "hb-ico" }, "💓"));
+    const sendBeat = async (clear = false) => {
+      try {
+        const r = await api.post("/api/pet/presence", { mode: holding ? "beat" : "idle", clear });
+        const wasSync = syncedNow;
+        syncedNow = !!r.synced;
+        pad.classList.toggle("synced", syncedNow);
+        if (syncedNow) {
+          statusEl.textContent = t("pet_hb_sync", { name: pName });
+          try { vibrate([60, 120, 60, 380]); if (!wasSync) sfx.chime?.(); else sfx.pop?.(); } catch {}
+          const rect = pad.getBoundingClientRect();
+          try { burst(rect.left + rect.width / 2, rect.top + rect.height / 2, { n: 10, items: ["💓", "✨", "💛"] }); } catch {}
+        } else if (holding) {
+          statusEl.textContent = t("pet_hb_wait", { name: pName });
+          try { vibrate(25); } catch {}
+        } else if (r.partner_touch?.mode === "beat") {
+          statusEl.textContent = t("pet_hb_partner_wait", { name: pName });
+        } else {
+          statusEl.textContent = t("pet_hb_hint", { name: pName });
+        }
+      } catch {}
+    };
+    const startHold = (e) => { e.preventDefault(); if (holding) return; holding = true; pad.classList.add("holding"); sendBeat(); };
+    const stopHold = () => { if (!holding) return; holding = false; syncedNow = false; pad.classList.remove("holding", "synced"); sendBeat(true); };
+    pad.addEventListener("pointerdown", startHold);
+    pad.addEventListener("pointerup", stopHold);
+    pad.addEventListener("pointercancel", stopHold);
+    pad.addEventListener("pointerleave", stopHold);
+    hbTimer = setInterval(() => { if (!document.hidden) sendBeat(); }, 1350);
+    sendBeat();
+    sheet(t("pet_hb_title"), h("div", { class: "stack hb-stage" }, pad, statusEl), {
+      onclose: () => { clearInterval(hbTimer); if (holding) api.post("/api/pet/presence", { mode: "idle", clear: true }).catch(() => {}); },
+    });
   }
 
   function openPath() {
@@ -218,8 +258,9 @@ export async function render(el) {
     if (!stageBox || !stageCtrl) {
       stageCtrl?.stop?.();
       stageBox = h("div", { class: "pet-canvas-wrap" });
-      stageCtrl = createPetStage(stageBox, stageState(p), (kind) => {
+      stageCtrl = createPetStage(stageBox, stageState(p), (kind, meta) => {
         if (kind === "pet" && !p.sleeping && p.cooldowns.pet === 0) { sfx.petVoice?.("purr", p.kind); call("/api/pet/act", { action: "pet" }, null, null, "pet"); }
+        else if (kind === "stroke" && D?.pet?.partner_here && Date.now() - lastStrokeSent > 1100) { lastStrokeSent = Date.now(); api.post("/api/pet/presence", { mode: "pet", x: meta?.x ?? 0.5, y: meta?.y ?? 0.5 }).catch(() => {}); }
         else if (kind?.startsWith?.("idle:")) { if (fxOn()) sfx.petVoice?.(kind.slice(5), p.kind); }
         else if (kind?.startsWith?.("sport:")) { if (fxOn()) { sfx.sport?.(kind.slice(6)); vibrate(kind === "sport:goal" ? [30, 40, 30] : kind === "sport:save" ? 40 : 15); } }
         else if (kind === "tap") sfx.pop?.();
@@ -238,6 +279,15 @@ export async function render(el) {
     if (prevSick && !p.sick) { setTimeout(() => stageCtrl?.say(t("pet_cured"), 3000), 500); try { sfx.success?.(); } catch {} }
     prevSick = p.sick;
     if (p.partner_here && !partnerHereGreeted) { partnerHereGreeted = true; stageCtrl?.say?.(t("pet_partner_here", { name: S.partner?.display_name || "" }), 2600); }
+    if (p.partner_here && !duoTimer) {
+      duoTimer = setInterval(async () => {
+        if (document.hidden || stageCtrl?.busy?.()) return;
+        try {
+          const r = await api.post("/api/pet/presence", { mode: "idle" });
+          if (r.partner_touch?.mode === "pet") stageCtrl?.partnerTouch?.(r.partner_touch.x, r.partner_touch.y);
+        } catch {}
+      }, 2200);
+    } else if (!p.partner_here && duoTimer) { clearInterval(duoTimer); duoTimer = 0; }
     if (p.path.open && pathAsked !== p.stage) { pathAsked = p.stage; setTimeout(openPath, 900); }
 
     const head = h("div", { class: "pet-head" },
@@ -246,6 +296,7 @@ export async function render(el) {
         h("p", { class: "pet-say" }, t("pet_say_" + p.mood, { name: S.partner?.display_name || "" }))),
       h("div", { class: "pet-toolbar" },
         h("button", { type: "button", class: "chip pet-tut-btn", onclick: openTutorial }, "❓ " + t("pet_tut_btn")),
+        h("button", { type: "button", class: "chip pet-tut-btn" + (p.partner_here ? " pet-hb-live" : ""), onclick: openHeartbeat }, "💓 " + t("pet_hb_btn")),
         p.partner_here ? h("span", { class: "chip pet-here-chip" }, "💞 " + t("pet_partner_here", { name: S.partner?.display_name || "" })) : null,
         p.sick ? h("span", { class: "chip warn" }, "🤒 " + t("pet_sick")) : null,
         p.path.open ? h("button", { type: "button", class: "chip pet-tut-btn", onclick: openPath }, "🌱 " + t("pet_path_btn")) : null,
