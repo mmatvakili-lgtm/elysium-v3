@@ -94,7 +94,7 @@ DECOR_DEF = {
     "b_towel": (3, "room_beach", "surface", ("rose", "blue", "red", "teal", "gold")), "b_bucket": (3, "room_beach", "floor", ()),
     # کهکشان
     "s_rocket": (8, "room_space", "air", ()), "s_ufo": (7, "room_space", "air", ()), "s_sat": (6, "room_space", "air", ()),
-    "s_planet": (5, "room_space", "air", ("rose", "blue", "green", "orange")), "s_comet": (4, "room_space", "air", ()),
+    "s_comet": (4, "room_space", "air", ()),
     "s_moon": (5, "room_space", "air", ()), "s_earth": (6, "room_space", "air", ()),
     "s_flag": (3, "room_space", "floor", ("red", "blue", "green")),
     # کلبه‌ی زمستانی

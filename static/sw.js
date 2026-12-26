@@ -1,6 +1,6 @@
 // Elysium — Service Worker: اعلان گوشی (Web Push) + پوسته‌ی آفلاین. فقط فایل‌های ثابت سایت (صفحه و /static/) کش می‌شوند، «network-first»؛
 // هیچ پاسخ API، نامه، عکس یا داده‌ی کاربر کش نمی‌شود، پس بعد از خروج چیز خصوصی‌ای در کش نمی‌ماند.
-const CACHE = "elysium-shell-v1";
+const CACHE = "elysium-shell-v5-1";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== CACHE && k.startsWith("elysium-shell-")) await caches.delete(k);

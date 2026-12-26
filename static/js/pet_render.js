@@ -142,31 +142,38 @@ export function createPetStage(container, initial, onInteract) {
     sceneFx = { t0: performance.now(), dur: 340, tint };
   };
   const sceneIdNow = () => (bath ? "bath" : mini ? "mini:" + mini.kind : ball ? "ball" : game ? "game" : st.sleeping ? "sleep" : roomKey());
-  const rimStyle = (t) => {
-    if (bath) return { col: "180,235,255", a: 0.34, dir: -1 };
-    if (st.sleeping) return bedLampOn ? { col: "255,214,130", a: 0.28, dir: 1 } : { col: "120,160,255", a: 0.22, dir: -1 };
+  const hexLum = (hex) => {
+    if (!hex || hex.length < 7) return 0.5;
+    const r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
+    return 0.299 * r + 0.587 * g + 0.114 * b;
+  };
+  const rimStyle = (t, bodyHex) => {
+    const lum = hexLum(bodyHex), lumK = lum > 0.82 ? 0.42 : lum > 0.65 ? 0.72 : 1;
+    const mk = (col, a, dir) => ({ col, a: a * lumK, dir });
+    if (bath) return mk("180,235,255", 0.22, -1);
+    if (st.sleeping) return bedLampOn ? mk("255,214,130", 0.18, 1) : mk("120,160,255", 0.16, -1);
     const rk = roomKey(), dNow = new Date(), lt = daylight(dNow.getHours() + dNow.getMinutes() / 60);
-    if (rk === "room_winter") return { col: "255,152,68", a: 0.38 + Math.sin(t * 9) * 0.06, dir: 1 };
-    if (rk === "room_space") return { col: "155,180,255", a: 0.42 + Math.sin(t * 2.2) * 0.05, dir: 0 };
-    if (rk === "room_library") return { col: "255,210,120", a: 0.28, dir: 0 };
-    if (rk === "room_beach" || rk === "room_garden") return lt > 0.35 ? { col: "255,238,175", a: 0.28 * lt, dir: 1 } : { col: "155,195,255", a: 0.26, dir: -1 };
-    return !lampOff ? { col: "255,214,135", a: 0.26 + 0.14 * (1 - lt), dir: 1 } : { col: "145,175,255", a: 0.2, dir: -1 };
+    if (rk === "room_winter") return mk("255,152,68", 0.16 + Math.sin(t * 8) * 0.025, 1);
+    if (rk === "room_space") return mk("155,180,255", 0.24 + Math.sin(t * 2.2) * 0.03, 0);
+    if (rk === "room_library") return mk("255,210,120", 0.16, 0);
+    if (rk === "room_beach" || rk === "room_garden") return lt > 0.35 ? mk("255,238,175", 0.16 * lt, 1) : mk("155,195,255", 0.16, -1);
+    return !lampOff ? mk("255,214,135", 0.15 + 0.08 * (1 - lt), 1) : mk("145,175,255", 0.14, -1);
   };
   const drawRimOn = (x, y, rx, ry, rim) => {
-    if (!rim || rim.a <= 0.02 || LOW_END) return;
+    if (!rim || rim.a <= 0.015 || LOW_END) return;
     c.save();
     c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 6.283); c.clip();
-    const ox = rim.dir === 0 ? 0 : rim.dir * rx * 0.52, oy = rim.dir === 0 ? -ry * 0.25 : -ry * 0.12;
-    const g = c.createRadialGradient(x + ox, y + oy, rx * 0.15, x + ox, y + oy, rx * 1.15);
+    const ox = rim.dir === 0 ? 0 : -rim.dir * rx * 0.24, oy = rim.dir === 0 ? ry * 0.18 : ry * 0.08;
+    const g = c.createRadialGradient(x + ox, y + oy, rx * 0.62, x + ox, y + oy, rx * 1.12);
     g.addColorStop(0, `rgba(${rim.col},0)`);
-    g.addColorStop(0.62, `rgba(${rim.col},${(rim.a * 0.35).toFixed(3)})`);
+    g.addColorStop(0.76, `rgba(${rim.col},0)`);
     g.addColorStop(1, `rgba(${rim.col},${rim.a.toFixed(3)})`);
     c.fillStyle = g; c.fillRect(x - rx - 2, y - ry - 2, rx * 2 + 4, ry * 2 + 4);
-    c.strokeStyle = `rgba(${rim.col},${Math.min(0.75, rim.a * 1.55).toFixed(3)})`;
-    c.lineWidth = 2.4;
-    const a0 = rim.dir > 0 ? -0.95 : rim.dir < 0 ? 2.2 : -2.6;
-    const a1 = rim.dir > 0 ? 0.95 : rim.dir < 0 ? 4.1 : -0.55;
-    c.beginPath(); c.ellipse(x, y, rx - 1, ry - 1, 0, a0, a1); c.stroke();
+    c.strokeStyle = `rgba(${rim.col},${Math.min(0.42, rim.a * 1.45).toFixed(3)})`;
+    c.lineWidth = 1.7;
+    const a0 = rim.dir > 0 ? -0.85 : rim.dir < 0 ? 2.25 : -2.45;
+    const a1 = rim.dir > 0 ? 0.85 : rim.dir < 0 ? 4.0 : -0.7;
+    c.beginPath(); c.ellipse(x, y, rx - 0.8, ry - 0.8, 0, a0, a1); c.stroke();
     c.restore();
   };
   const drawVecPart = (p, t) => {
@@ -556,24 +563,13 @@ export function createPetStage(container, initial, onInteract) {
     s_earth: (x, y, t, u) => {
       const bob = Math.sin(t * 0.8 + x) * 4 * u, r = 20 * u;
       c.save(); c.translate(x, y + bob);
-      const atm = c.createRadialGradient(0, 0, r * 0.8, 0, 0, r * 1.45);
-      atm.addColorStop(0, "rgba(96, 165, 250, 0.35)"); atm.addColorStop(1, "rgba(96, 165, 250, 0)");
+      const atm = c.createRadialGradient(0, 0, r * 0.55, 0, 0, r * 1.45);
+      atm.addColorStop(0, "rgba(96, 165, 250, 0.34)"); atm.addColorStop(1, "rgba(96, 165, 250, 0)");
       c.fillStyle = atm; c.beginPath(); c.arc(0, 0, r * 1.45, 0, 6.283); c.fill();
-      sphere(0, 0, r, r, "#7dd3fc", "#2563eb", "#1e3a8a");
-      c.save(); c.beginPath(); c.arc(0, 0, r, 0, 6.283); c.clip();
-      c.fillStyle = "#4ade80";
-      c.beginPath(); c.ellipse(-6 * u, -4 * u, 8 * u, 6 * u, 0.4, 0, 6.283); c.fill();
-      c.beginPath(); c.ellipse(8 * u, 4 * u, 7 * u, 8 * u, -0.3, 0, 6.283); c.fill();
-      c.beginPath(); c.ellipse(-2 * u, 11 * u, 6 * u, 4 * u, 0.2, 0, 6.283); c.fill();
-      // ابرهای نرم متحرک
-      const drift = Math.sin(t * 0.4) * 4 * u;
-      c.fillStyle = "rgba(255, 255, 255, 0.45)";
-      c.beginPath(); c.ellipse(-5 * u + drift, -10 * u, 8 * u, 2.5 * u, 0, 0, 6.283); c.fill();
-      c.beginPath(); c.ellipse(5 * u - drift, 1 * u, 7 * u, 2.2 * u, 0, 0, 6.283); c.fill();
-      c.restore();
+      emo("🌍", 0, 1, 38 * u, Math.sin(t * 0.35) * 0.06);
       c.restore();
     },
-    s_planet: (x, y, t, u, col) => { const bob = Math.sin(t * 0.9 + x) * 4 * u, py = y + bob; c.save(); c.translate(x, py); const g = c.createRadialGradient(-6 * u, -6 * u, 2, 0, 0, 20 * u); g.addColorStop(0, "#fff"); g.addColorStop(0.25, col[0]); g.addColorStop(1, col[1]); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 18 * u, 0, 6.283); c.fill(); c.strokeStyle = "rgba(255,240,210,.7)"; c.lineWidth = 2.6 * u; c.beginPath(); c.ellipse(0, 0, 30 * u, 7 * u, -0.35, 0.15, Math.PI - 0.15); c.stroke(); c.restore(); },
+    s_planet: null,
     s_flag: (x, y, t, u, col) => { shadowAt(x, y, 10 * u); c.strokeStyle = "#dfe3ee"; c.lineWidth = 2.4 * u; c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - 48 * u); c.stroke(); c.fillStyle = col[0]; c.beginPath(); c.moveTo(x, y - 48 * u); for (let i = 0; i <= 6; i++) c.lineTo(x + i * 4.2 * u, y - 48 * u + Math.sin(t * 4 + i * 0.9) * 2 * u); for (let i = 6; i >= 0; i--) c.lineTo(x + i * 4.2 * u, y - 34 * u + Math.sin(t * 4 + i * 0.9) * 2 * u); c.closePath(); c.fill(); c.fillStyle = col[1]; c.beginPath(); c.arc(x + 8 * u, y - 41 * u, 3 * u, 0, 6.283); c.fill(); },
     b_ball: (x, y, t, u, col) => { shadowAt(x, y, 12 * u); c.save(); c.translate(x, y - 12 * u); c.rotate(x * 0.01); c.fillStyle = col[0]; c.beginPath(); c.arc(0, 0, 12 * u, 0, 6.283); c.fill(); c.save(); c.beginPath(); c.arc(0, 0, 12 * u, 0, 6.283); c.clip(); c.fillStyle = col[1]; c.fillRect(-3 * u, -13 * u, 6 * u, 26 * u); c.fillStyle = "#fff"; c.fillRect(-13 * u, -3 * u, 26 * u, 6 * u); c.restore(); c.fillStyle = "rgba(255,255,255,.35)"; c.beginPath(); c.ellipse(-4 * u, -5 * u, 3.4 * u, 2 * u, -0.6, 0, 6.283); c.fill(); c.restore(); },
     b_umbrella: (x, y, t, u, col) => { shadowAt(x, y, 24 * u); c.save(); c.translate(x, y); c.rotate(-0.08); c.strokeStyle = "#8a5a2b"; c.lineWidth = 3 * u; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -58 * u); c.stroke(); for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? col[1] : col[0]; c.beginPath(); c.moveTo(0, -58 * u); const a0 = Math.PI + (i * Math.PI) / 6, a1 = Math.PI + ((i + 1) * Math.PI) / 6; c.lineTo(Math.cos(a0) * 36 * u, -58 * u + Math.sin(a0) * 22 * u); c.quadraticCurveTo(Math.cos((a0 + a1) / 2) * 38 * u, -58 * u + Math.sin((a0 + a1) / 2) * 17 * u, Math.cos(a1) * 36 * u, -58 * u + Math.sin(a1) * 22 * u); c.closePath(); c.fill(); } c.fillStyle = "#8a5a2b"; c.beginPath(); c.arc(0, -80 * u, 2.4 * u, 0, 6.283); c.fill(); c.restore(); },
@@ -638,8 +634,13 @@ export function createPetStage(container, initial, onInteract) {
       else {
         const fn = DECOR_DRAW[d.id];
         if (fn) {
-          if (d.flip) { c.save(); c.translate(d.x * W, d.y * H); c.scale(-1, 1); fn(0, 0, t, u, decCol(d.id)); c.restore(); }
-          else fn(d.x * W, d.y * H, t, u, decCol(d.id));
+          let rx = d.x, ry = d.y;
+          if (!decorEdit && d.zone === "air" && rx > 0.32 && rx < 0.68 && ry > 0.24 && ry < 0.72) {
+            if (d.id === "s_moon") { rx = 0.16; ry = 0.18; }
+            else { rx = rx < 0.5 ? 0.20 : 0.80; ry = Math.min(ry, 0.24); }
+          }
+          if (d.flip) { c.save(); c.translate(rx * W, ry * H); c.scale(-1, 1); fn(0, 0, t, u, decCol(d.id)); c.restore(); }
+          else fn(rx * W, ry * H, t, u, decCol(d.id));
         }
       }
       c.restore();
@@ -1166,7 +1167,7 @@ export function createPetStage(container, initial, onInteract) {
     if (lines[kind] && !st.sleeping) say(lines[kind][Math.floor(Math.random() * lines[kind].length)]);
   }
 
-  const VOICE = { dog: "هاپ هاپ~", cat: "میو~", rabbit: "فیت‌فیت~", bird: "جیک‌جیک~", fox: "یپ‌یپ~", panda: "بع‌بع~" };
+  const VOICE = { dog: "هاپ هاپ~", cat: "میو~", rabbit: "فیت‌فیت~", bird: "جیک‌جیک~", fox: "یپ‌یپ~", panda: "هوم‌هوم~" };
   const sphere = (x, y, rx, ry, hi, base, sh) => {
     c.save(); c.translate(x, y); c.scale(1, ry / rx);
     const g = c.createRadialGradient(-rx * 0.32, -rx * 0.36, rx * 0.08, 0, 0, rx);
@@ -1990,7 +1991,7 @@ export function createPetStage(container, initial, onInteract) {
     const curSceneKey = sceneIdNow();
     if (lastSceneKey && curSceneKey !== lastSceneKey) triggerSceneFx(curSceneKey === "bath" ? "#e0f2fe" : curSceneKey === "sleep" ? "#060a1a" : "#0b0d1f");
     lastSceneKey = curSceneKey;
-    const rim = rimStyle(t);
+    const rim = rimStyle(t, pal.body);
     if (bath) drawBathroom(); else if (mini && mini.kind === "pen") drawPitch(t); else if (ball || game || mini) drawArena(ball ? "ball" : game ? "stars" : mini.kind, t); else if (st.sleeping) drawBedroom(t); else { drawRoom(t); if (roomKey() === "room_cozy") drawPhotoIn(W * 0.74 + 3, H * 0.17 + 3, 38, 28, 0); drawDecor(t, "back"); }
 
     const breathe = Math.sin(t * (st.sleeping ? 1.5 : 2.8));
@@ -2178,7 +2179,6 @@ export function createPetStage(container, initial, onInteract) {
     const headR = spc.headR;
     if (!bath && worn.includes("scarf")) drawScarf(spc);   // شال دور گردن: به بدن وصل، پشتِ چانه و پیش از سر (چانه لبه‌ی بالایش را می‌پوشاند)
     c.save(); c.translate(0, spc.headY - breathe * 2.3 + headDrop + headLagY); c.rotate(tilt);
-    c.fillStyle = "rgba(0,0,0,.14)"; c.beginPath(); c.ellipse(0, headR - 4, 28, 7, 0, 0, 6.283); c.fill();
 
     const earTwitch = earDyn + (Math.sin(t * 3.1) > 0.96 ? 0.16 : 0) + ((idle.kind === "scratch" || idle.kind === "wiggle") ? Math.sin(t * 28) * 0.2 * ie : 0);
     const es = spc.earSc;
