@@ -273,6 +273,54 @@ def _wall(sid):
     return [file_url(sid, r["thumb"] or r["file"]) for r in q("SELECT file, thumb FROM memories WHERE space_id=? AND kind='photo' ORDER BY favorite DESC, id DESC LIMIT 5", (sid,))]
 
 
+def _world_context(sid, me, partner):
+    """اتصال زنده‌ی اتاق پت به بخش‌های دیگر اپ (نامه‌ها، کبوتر، احساس پارتنر، مناسبت و روزشمار)"""
+    world = {"days_together": 0, "unread_letters": 0, "pigeon_flying": False, "partner_low_mood": False, "next_event": None, "reason_waiting": False}
+    now_iso = util.iso()
+    try:
+        sp = one("SELECT started_on, tz, calendar FROM spaces WHERE id=?", (sid,))
+        if sp and sp["started_on"]:
+            today = util.local_today(sp["tz"])
+            d0 = datetime.date.fromisoformat(str(sp["started_on"])[:10])
+            world["days_together"] = max(1, (today - d0).days + 1)
+        if sp:
+            today = util.local_today(sp["tz"])
+            best_ev = None
+            for row in q("SELECT * FROM events WHERE space_id=?", (sid,)):
+                ev = util.event_view(row, today, sp["calendar"])
+                dl = ev.get("days_left")
+                if dl is not None and 0 < dl <= 14:
+                    if not best_ev or dl < best_ev["days"]:
+                        best_ev = {"title": row["title"], "days": int(dl), "emoji": row["emoji"] or "📅"}
+            world["next_event"] = best_ev
+    except Exception:
+        pass
+    try:
+        r = one("SELECT COUNT(*) c FROM letters WHERE space_id=? AND author_id!=? AND read_at IS NULL AND (unlock_at IS NULL OR unlock_at<=?) AND (deliver_at IS NULL OR deliver_at<=?)", (sid, me, now_iso, now_iso))
+        world["unread_letters"] = int(r["c"]) if r else 0
+    except Exception:
+        pass
+    try:
+        pg = one("SELECT 1 FROM pigeons WHERE space_id=? AND status='flying' LIMIT 1", (sid,))
+        world["pigeon_flying"] = bool(pg)
+    except Exception:
+        pass
+    try:
+        if partner:
+            fl = one("SELECT emoji, created_at FROM feelings WHERE space_id=? AND user_id=? ORDER BY id DESC LIMIT 1", (sid, partner["id"]))
+            if fl and _hours_since(fl["created_at"]) <= 24 and (fl["emoji"] or "") in ("😢", "🥺", "😔", "😞", "💔", "🌧️", "😩", "😭", "🫂", "😰"):
+                world["partner_low_mood"] = True
+    except Exception:
+        pass
+    try:
+        if partner:
+            rs = one("SELECT 1 FROM reasons WHERE space_id=? AND author_id=? AND revealed_at IS NULL LIMIT 1", (sid, partner["id"]))
+            world["reason_waiting"] = bool(rs)
+    except Exception:
+        pass
+    return world
+
+
 def _occasion(sid):
     """اگر امروز یکی از مناسبت‌های فضای شما باشد (تولد، سالگرد…)، پت جشن می‌گیرد"""
     sp = one("SELECT tz, calendar FROM spaces WHERE id=?", (sid,))
@@ -348,6 +396,7 @@ def _view():
             except (TypeError, ValueError):
                 p_here = False
         out["pet"]["partner_here"] = p_here
+        out["pet"]["world"] = _world_context(sid, me, partner)
     return out
 
 

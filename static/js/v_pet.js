@@ -66,7 +66,7 @@ export async function render(el) {
         decor.push({ id: preview.id, x: 0.25, y: yDef, zone: preview.zone, room: preview.room, color: "default", flip: false });
       }
     }
-    return { ...p, lvl: p.level, worn, decor, weather: skyKind(), trait: traitOf(p), colors: p.colors.sel, float: floatPref(), wall: p.wall, aura: p.path.aura, sick: p.sick, season: seasonNow(), headWorn: worn.some((w) => D.items.find((i) => i.id === w)?.slot === "head") };
+    return { ...p, lvl: p.level, worn, decor, weather: skyKind(), trait: traitOf(p), colors: p.colors.sel, float: floatPref(), wall: p.wall, aura: p.path.aura, sick: p.sick, season: seasonNow(), world: p.world, headWorn: worn.some((w) => D.items.find((i) => i.id === w)?.slot === "head") };
   };
   const markSeen = () => { try { localStorage.setItem("elysium_pet_seen", String(Date.now())); } catch {} };
   const sigOf = (d) => { const p = d.pet; return p ? JSON.stringify([p.logs[0]?.id, p.fullness, p.happiness, p.energy, p.hygiene, p.sleeping, p.level, p.missions.map((m) => m.done + "" + m.claimed), p.duel?.open?.score, p.duel?.last?.as, p.coupons?.map((c) => c.id + c.status).join(), p.stars_today, p.weekly?.days, p.weekly?.claimed, d.balance]) : ""; };
@@ -376,7 +376,15 @@ export async function render(el) {
       ? h("button", { type: "button", class: "pet-float-btn", onclick: () => { try { localStorage.setItem("elysium_pet_float", floatPref() ? "0" : "1"); } catch {} stageCtrl?.update({ float: floatPref() }); paint(); } }, floatPref() ? t("pet_float_off") : t("pet_float_on"))
       : null;
     const stageShell = h("div", { class: "pet-stage-shell" }, stageBox, floatBtn);
-    const hero = h("section", { class: "panel glass stack pet-hero" }, head, stageShell, previewBar,
+    const w = p.world || {};
+    const wChips = [];
+    if (w.unread_letters > 0) wChips.push(h("a", { href: "#/letters", class: "pet-world-chip accent" }, "💌 " + t("pet_w_letters", { n: num(w.unread_letters) })));
+    if (w.pigeon_flying) wChips.push(h("a", { href: "#/pigeon", class: "pet-world-chip" }, "🕊️ " + t("pet_w_pigeon")));
+    if (w.partner_low_mood) wChips.push(h("a", { href: "#/feelings/echo", class: "pet-world-chip warm" }, "🫂 " + t("pet_w_care", { name: S.partner?.display_name || "" })));
+    if (w.next_event) wChips.push(h("a", { href: "#/timeline/upcoming", class: "pet-world-chip" }, (w.next_event.emoji || "📅") + " " + t("pet_w_event", { n: num(w.next_event.days), title: w.next_event.title })));
+    if (!w.unread_letters && w.reason_waiting) wChips.push(h("a", { href: "#/keepsakes/reasons", class: "pet-world-chip" }, "✨ " + t("pet_w_reason")));
+    const worldStrip = wChips.length ? h("div", { class: "pet-world-strip" }, ...wChips) : null;
+    const hero = h("section", { class: "panel glass stack pet-hero" }, head, stageShell, worldStrip, previewBar,
       sleepBanner, h("small", { class: "muted center" }, t("pet_touch_hint")), xpRow, vitals, actions);
 
     const tabs = h("div", { class: "seg" }, ["care", "fun", "arena", "shop", "diary"].map((k) =>
@@ -564,6 +572,7 @@ export async function render(el) {
         h("div", { class: "list" }, SPORT_IDS.flatMap((g) => (stt.records?.[g] || []).map((x) =>
           h("div", { class: "item" }, h("span", { class: "grow" }, t("pet_rec_" + g) + " · " + (x.who || "—")), h("b", null, "🏆 " + num(x.best)))))));
       const mem = p.memory, memLines = [];
+      if (p.world?.days_together) memLines.push("💞 " + t("pet_w_days", { n: num(p.world.days_together) }));
       if (mem.fav_food) memLines.push("🍽 " + t("pet_mem_food", { f: t("pet_food_" + mem.fav_food) }));
       if (mem.peak_hour != null) { const d = new Date(); d.setUTCHours(mem.peak_hour, 0, 0, 0); memLines.push("🕒 " + t("pet_mem_hour", { h: num(d.getHours()) })); }
       if (mem.last) memLines.push("💭 " + t("pet_mem_last", { who: mem.last.who, act: t("pet_mem_act_" + mem.last.act) }));

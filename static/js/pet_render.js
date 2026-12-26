@@ -302,7 +302,7 @@ export function createPetStage(container, initial, onInteract) {
   function useObject(id, p) {
     const hr = new Date().getHours();
     if (id === "clock") { say("ساعت الان " + new Date().toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" }) + " ⏰", 2600); }
-    else if (id === "window") { say((hr >= 20 || hr < 6) && (!st.weather || st.weather === "clear") ? "شبه و آسمون پر از ستاره‌ست 🌙" : WX_LINE[st.weather] || WX_LINE.clear, 2800); }
+    else if (id === "window") { if (st.world?.pigeon_flying) { spawn("🕊️", p.x, p.y, 2, 18); say("نگاه کن! یه کبوتر نامه‌بر داره تو آسمون پرواز می‌کنه 🕊️", 3000); } else say((hr >= 20 || hr < 6) && (!st.weather || st.weather === "clear") ? "شبه و آسمون پر از ستاره‌ست 🌙" : WX_LINE[st.weather] || WX_LINE.clear, 2800); }
     else if (id === "lamp") { lampOff = !lampOff; say(lampOff ? "ااای تاریک شد! 🌑" : "آخیش، روشن شد 💡", 2200); onInteract?.("idle:hop"); }
     else if (id === "picture") { spawn("💗", p.x, p.y, 5, 26); say("عکس ماست… عاشقتم 💗", 2600); }
     else if (id === "fire") { spawn("🔥", p.x, p.y, 2, 16); say("چقدر گرمه اینجا 🔥", 2400); }
@@ -1360,8 +1360,24 @@ export function createPetStage(container, initial, onInteract) {
     c.fillStyle = "#93c5fd"; c.fillRect(0, H * 0.72 - 3, W, 5);
   }
 
+  function drawSkyPigeon(x0, y0, w, h, tt) {
+    if (!st.world?.pigeon_flying || stillMotion()) return;
+    const prog = (tt * 0.14) % 1.4;
+    if (prog > 1.15) return;
+    const px = x0 + prog * w, py = y0 + h * 0.34 + Math.sin(tt * 3.2) * 3.5;
+    const flap = Math.sin(tt * 14) * 4;
+    c.save(); c.beginPath(); c.rect(x0, y0, w, h); c.clip();
+    c.translate(px, py);
+    c.fillStyle = "#ffffff";
+    c.beginPath(); c.ellipse(0, 0, 5.5, 2.8, -0.1, 0, 6.283); c.fill();
+    c.strokeStyle = "#f8fafc"; c.lineWidth = 1.8; c.lineCap = "round";
+    c.beginPath(); c.moveTo(-1, -1); c.quadraticCurveTo(-5, -5 - flap, -9, -2 - flap * 0.7); c.stroke();
+    c.beginPath(); c.moveTo(1, -1); c.quadraticCurveTo(4, -5 + flap * 0.6, 8, -2 + flap * 0.4); c.stroke();
+    c.restore();
+  }
   // آب‌وهوای واقعی شهر (ابر، باران، برف، مه) داخل یک ناحیه
   function drawWeather(x0, y0, w, h, tt, light) {
+    drawSkyPigeon(x0, y0, w, h, tt);
     const k = st.weather || "clear";
     if (k === "clear") return;
     c.save(); c.beginPath(); c.rect(x0, y0, w, h); c.clip();

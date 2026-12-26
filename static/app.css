@@ -10077,3 +10077,45 @@ body.on-pet .aic-fab svg { inline-size: 18px; block-size: 18px; }
     opacity: 0.56;
   }
 }
+/* === V5 PHASE 2: PET LIVING WORLD STRIP === */
+.pet-world-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+.pet-world-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--line2);
+  text-decoration: none;
+  transition: transform 0.2s var(--spring), border-color 0.2s, background 0.2s;
+}
+.pet-world-chip:hover {
+  transform: translateY(-1px);
+  border-color: rgba(var(--accent-rgb), 0.55);
+  background: rgba(var(--accent-rgb), 0.14);
+}
+.pet-world-chip.accent {
+  background: rgba(var(--accent-rgb), 0.18);
+  border-color: rgba(var(--accent-rgb), 0.5);
+}
+.pet-world-chip.warm {
+  background: rgba(255, 107, 157, 0.16);
+  border-color: rgba(255, 107, 157, 0.45);
+}
+:root[data-theme="dawn"] .pet-world-chip {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(60, 40, 15, 0.16);
+}
+:root[data-theme="dawn"] .pet-world-chip.accent {
+  background: rgba(226, 98, 12, 0.14);
+  border-color: rgba(226, 98, 12, 0.42);
+}
