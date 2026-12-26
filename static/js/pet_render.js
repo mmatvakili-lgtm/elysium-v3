@@ -244,6 +244,9 @@ export function createPetStage(container, initial, onInteract) {
   };
   resize();
   const ro = new ResizeObserver(resize); ro.observe(container);
+  let inView = true;
+  const io = typeof IntersectionObserver === "function" ? new IntersectionObserver((es) => { inView = es[0]?.isIntersecting !== false; }, { threshold: 0.02 }) : null;
+  io?.observe(container);
 
   const rel = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 
@@ -1973,7 +1976,7 @@ export function createPetStage(container, initial, onInteract) {
   function frame(now) {
     if (!alive) return;
     raf = requestAnimationFrame(frame);
-    if (document.hidden || !W || !H) return;
+    if (document.hidden || !inView || !W || !H) return;
     const t = now / 1000;
     const fdt = lastFrameT ? now - lastFrameT : 16; lastFrameT = now;           // گوشی ضعیف: اگر چند ثانیه کند بود، جلوه‌ها خودکار سبک می‌شوند
     if (fdt < 250) { dtEma = dtEma * 0.95 + fdt * 0.05; if (!LOW_END) { if (dtEma > 36) { if (++slowN > 120) LOW_END = true; } else slowN = 0; } }
@@ -2806,6 +2809,6 @@ export function createPetStage(container, initial, onInteract) {
       if (!stillMotion()) { spSqY.kick(-0.9); spTilt.kick((nx < 0.5 ? 1 : -1) * 0.8); }
     },
     exitModes() { bath = null; ball = null; game = null; mini = null; },
-    stop() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); },
+    stop() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); io?.disconnect(); },
   };
 }

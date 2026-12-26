@@ -33,6 +33,15 @@ const seasonNow = () => { const m = new Date().getMonth(); return m === 11 || m 
 const SPORT_IDS = ["ball", "pen", "jump", "memo", "fish"], SPORT_EM = { ball: "🏀", pen: "⚽", jump: "🏃", memo: "🧠", fish: "🎣" };
 const COUPON_EM = { dinner: "🍽️", movie: "🎬", massage: "💆", hug: "🤗", dishes: "🧽", breakfast: "🥞", walk: "🚶", surprise: "🎁", custom: "✍️" };
 const fxOn = () => { try { return localStorage.getItem("elysium_pet_fx") !== "0"; } catch { return true; } };
+const ambOn = () => { try { return localStorage.getItem("elysium_pet_amb") === "1"; } catch { return false; } };
+const ambModeFor = (p) => {
+  const rk = (p.worn || []).find((w) => w.startsWith("room_")) || "room_cozy";
+  if (["rain", "drizzle", "storm"].includes(skyKind()) && rk !== "room_space") return "rain";
+  if (rk === "room_winter") return "fire";
+  if (rk === "room_beach") return "beach";
+  if (rk === "room_space") return "space";
+  return "cozy";
+};
 const PATH_EMOJI = { sun: "☀️", moon: "🌙", leaf: "🍃", star: "✨" };
 const DECOR_EMOJI = {
   plant: "🪴", rug: "🟫", frame: "🖼️", lamp: "🏮", toybox: "🧸", aquarium: "🐠", beanbag: "🛋️", g_basket: "🧺", g_flowers: "🌷", g_bench: "🪑", g_bird: "🐦", g_blanket: "🟥",
@@ -71,7 +80,7 @@ export async function render(el) {
   const markSeen = () => { try { localStorage.setItem("elysium_pet_seen", String(Date.now())); } catch {} };
   const sigOf = (d) => { const p = d.pet; return p ? JSON.stringify([p.logs[0]?.id, p.fullness, p.happiness, p.energy, p.hygiene, p.sleeping, p.level, p.missions.map((m) => m.done + "" + m.claimed), p.duel?.open?.score, p.duel?.last?.as, p.coupons?.map((c) => c.id + c.status).join(), p.stars_today, p.weekly?.days, p.weekly?.claimed, d.balance]) : ""; };
 
-  const stopAll = () => { markSeen(); stageCtrl?.stop?.(); stageCtrl = null; clearInterval(sleepTimer); sleepTimer = 0; clearInterval(pollTimer); pollTimer = 0; clearInterval(duoTimer); duoTimer = 0; };
+  const stopAll = () => { markSeen(); sfx.roomAmbient?.(null); stageCtrl?.stop?.(); stageCtrl = null; clearInterval(sleepTimer); sleepTimer = 0; clearInterval(pollTimer); pollTimer = 0; clearInterval(duoTimer); duoTimer = 0; };
 
   // هر ۲۰ ثانیه چک می‌کند شریک کاری برای پت کرده یا نه و پت واکنش نشان می‌دهد
   const poll = async () => {
@@ -288,6 +297,7 @@ export async function render(el) {
         } catch {}
       }, 2200);
     } else if (!p.partner_here && duoTimer) { clearInterval(duoTimer); duoTimer = 0; }
+    if (ambOn()) sfx.roomAmbient?.(ambModeFor(p)); else sfx.roomAmbient?.(null);
     if (p.path.open && pathAsked !== p.stage) { pathAsked = p.stage; setTimeout(openPath, 900); }
 
     const head = h("div", { class: "pet-head" },
@@ -300,6 +310,7 @@ export async function render(el) {
         p.partner_here ? h("span", { class: "chip pet-here-chip" }, "💞 " + t("pet_partner_here", { name: S.partner?.display_name || "" })) : null,
         p.sick ? h("span", { class: "chip warn" }, "🤒 " + t("pet_sick")) : null,
         p.path.open ? h("button", { type: "button", class: "chip pet-tut-btn", onclick: openPath }, "🌱 " + t("pet_path_btn")) : null,
+        h("button", { type: "button", class: "chip pet-tut-btn" + (ambOn() ? " on" : ""), "aria-label": t("pet_amb"), onclick: () => { const nxt = !ambOn(); try { localStorage.setItem("elysium_pet_amb", nxt ? "1" : "0"); } catch {} sfx.roomAmbient?.(nxt ? ambModeFor(p) : null); paint(); } }, ambOn() ? "🎧" : "🎵"),
         h("button", { type: "button", class: "chip pet-tut-btn", "aria-label": t("pet_fx"), onclick: () => { try { localStorage.setItem("elysium_pet_fx", fxOn() ? "0" : "1"); } catch {} paint(); } }, fxOn() ? "🔊" : "🔇"),
         h("button", { type: "button", class: "chip pet-tut-btn", onclick: () => { editing = !editing; stageCtrl?.setEdit(editing, (id, x, y) => call("/api/pet/decor", { id, action: "place", x, y }), (id) => call("/api/pet/decor", { id, action: "flip" })); if (editing) toast(t("pet_decor_hint")); paint(); } }, editing ? "✅ " + t("pet_decor_done") : "🛠 " + t("pet_decor_edit")),
         h("span", { class: "chip" }, "⭐ " + t("pet_balance", { n: num(D.balance) }))));

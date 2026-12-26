@@ -1,5 +1,5 @@
 // افکت‌های صوتی ساخته‌شده با WebAudio (بدون فایل صوتی). نیاز به تعامل کاربر دارد؛ با دکمه‌ی صدا قابل خاموش‌کردن است.
-let ctx = null, master = null, pad = null, assets = {}, relaxEl = null;
+let ctx = null, master = null, pad = null, roomAmb = null, assets = {}, relaxEl = null;
 export const setAssets = (a) => { assets = a || {}; };          // فایل‌های صوتی اختیاری static/audio/*.mp3
 function file(name, vol = 0.7) {
   if (!assets[name]) return false;
@@ -44,7 +44,7 @@ export const sfx = {
   toggle() {
     enabled = !enabled;
     try { localStorage.setItem("elysium_sfx", enabled ? "1" : "0"); } catch {}
-    if (!enabled) this.ambient(false); else play(() => tone(660, 0, 0.25, { gain: 0.12 }));
+    if (!enabled) { this.ambient(false); this.roomAmbient(null); } else play(() => tone(660, 0, 0.25, { gain: 0.12 }));
     return enabled;
   },
   chime() { if (enabled && file("magic")) return; play(() => [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => { tone(f, i * 0.09, 1.4, { type: "triangle", gain: 0.12 }); tone(f * 2, i * 0.09, 0.9, { gain: 0.04 }); })); },
@@ -124,6 +124,59 @@ export const sfx = {
     const os = [110, 164.81, 220.5].map((fr, i) => { const o = c.createOscillator(); o.type = i === 2 ? "sine" : "sawtooth"; o.frequency.value = fr; o.detune.value = (i - 1) * 7; o.connect(f); o.start(); return o; });
     const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 0.12; lg.gain.value = 180; lfo.connect(lg); lg.connect(f.frequency); lfo.start(); os.push(lfo);
     pad = { g, os };
+  },
+  // اتمسفر صوتی ملایم مخصوص هر اتاق پت (شومینه، موج دریا، کهکشان، باران، شب آرام)
+  roomAmbient(mode) {
+    const stopCur = () => {
+      if (!roomAmb) return;
+      const cur = roomAmb; roomAmb = null;
+      if (cur.tmr) clearInterval(cur.tmr);
+      try {
+        const now = ctx.currentTime;
+        cur.g.gain.cancelScheduledValues(now);
+        cur.g.gain.linearRampToValueAtTime(0.0001, now + 0.6);
+        setTimeout(() => cur.nodes.forEach((n) => { try { n.stop?.(); n.disconnect?.(); } catch {} }), 700);
+      } catch {}
+    };
+    if (!mode || !enabled) { stopCur(); return; }
+    if (roomAmb && roomAmb.mode === mode) return;
+    stopCur();
+    const c = ac(); if (!c) return;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, c.currentTime); g.connect(master);
+    const nodes = []; let tmr = 0;
+    const mkNoise = (sec = 2) => {
+      const buf = c.createBuffer(1, Math.floor(c.sampleRate * sec), c.sampleRate), d = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < d.length; i++) { last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.04; d[i] = last * 3.2; }
+      const s = c.createBufferSource(); s.buffer = buf; s.loop = true; return s;
+    };
+    if (mode === "fire") {
+      const n = mkNoise(2.5), f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 340;
+      n.connect(f); f.connect(g); n.start(); nodes.push(n, f);
+      g.gain.linearRampToValueAtTime(0.11, c.currentTime + 1.2);
+      tmr = setInterval(() => { if (enabled && !document.hidden && Math.random() < 0.65) noise(0.045, { freq: 2400 + Math.random() * 1800, q: 2.2, gain: 0.028 }); }, 420);
+    } else if (mode === "beach") {
+      const n = mkNoise(3), f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 520;
+      const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 0.14; lg.gain.value = 260;
+      lfo.connect(lg); lg.connect(f.frequency); n.connect(f); f.connect(g); n.start(); lfo.start(); nodes.push(n, f, lfo, lg);
+      g.gain.linearRampToValueAtTime(0.09, c.currentTime + 1.4);
+    } else if (mode === "space") {
+      const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 420; f.connect(g); nodes.push(f);
+      [98, 146.83, 196].forEach((fr, i) => {
+        const o = c.createOscillator(); o.type = i === 1 ? "triangle" : "sine"; o.frequency.value = fr; o.detune.value = (i - 1) * 5;
+        o.connect(f); o.start(); nodes.push(o);
+      });
+      g.gain.linearRampToValueAtTime(0.036, c.currentTime + 1.6);
+    } else if (mode === "rain") {
+      const n = mkNoise(2), f = c.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 1150; f.Q.value = 0.5;
+      n.connect(f); f.connect(g); n.start(); nodes.push(n, f);
+      g.gain.linearRampToValueAtTime(0.075, c.currentTime + 1.2);
+    } else {
+      const n = mkNoise(3), f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 280;
+      n.connect(f); f.connect(g); n.start(); nodes.push(n, f);
+      g.gain.linearRampToValueAtTime(0.055, c.currentTime + 1.4);
+    }
+    roomAmb = { mode, g, nodes, tmr };
   },
 };
 export function vibrate(p) { try { navigator.vibrate?.(p); } catch {} }
