@@ -334,6 +334,7 @@ export async function render(el) {
             }); });
             return;
           }
+          if (id === "pet" && fxOn()) sfx.petVoice?.("purr", p.kind);
           if (id === "sleep") {
             stageCtrl?.exitModes?.();
           }

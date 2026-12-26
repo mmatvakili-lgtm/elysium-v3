@@ -56,7 +56,7 @@ export const sfx = {
   shrine() { if (enabled && file("shrine")) return; play(() => { tone(196, 0, 3, { gain: 0.16 }); tone(392.7, 0, 2.4, { gain: 0.07 }); tone(588, 0.02, 1.8, { gain: 0.04 }); }); },
   // صدای حالت‌های پت (خیلی ملایم؛ فقط بعد از اولین تعامل کاربر پخش می‌شود)
   petVoice(kind, species) {
-    if (!ctx) return;
+    if (kind !== "purr" && !ctx) return;
     play(() => {
       if (kind === "yawn") tone(320, 0, 0.9, { gain: 0.05, to: 150 });
       else if (kind === "rumble") tone(72, 0, 0.7, { type: "triangle", gain: 0.1, to: 52 });
@@ -66,31 +66,31 @@ export const sfx = {
       else if (kind === "purr") {                 // ۶ پروفایل صوتی لطیف و اختصاصی برای هر گونه (بدون ویبراتوی خشن)
         const V = {
           dog: () => {
-            tone(390, 0, 0.075, { type: "triangle", gain: 0.042, attack: 0.012, to: 520 });
-            tone(460, 0.07, 0.085, { type: "sine", gain: 0.036, attack: 0.01, to: 290 });
-            tone(430, 0.21, 0.08, { type: "triangle", gain: 0.038, attack: 0.012, to: 560 });
-            tone(490, 0.28, 0.09, { type: "sine", gain: 0.03, attack: 0.01, to: 310 });
+            tone(390, 0, 0.08, { type: "triangle", gain: 0.16, attack: 0.012, to: 520 });
+            tone(460, 0.07, 0.09, { type: "sine", gain: 0.14, attack: 0.01, to: 290 });
+            tone(430, 0.21, 0.085, { type: "triangle", gain: 0.15, attack: 0.012, to: 560 });
+            tone(490, 0.28, 0.095, { type: "sine", gain: 0.12, attack: 0.01, to: 310 });
           },
           cat: () => {
             const k = Math.random() < 0.5;
-            tone(k ? 540 : 610, 0, 0.15, { type: "sine", gain: 0.04, attack: 0.025, to: k ? 740 : 810 });
-            tone(k ? 740 : 810, 0.14, 0.22, { type: "sine", gain: 0.034, attack: 0.015, to: k ? 510 : 570 });
-            tone(k ? 1080 : 1220, 0.08, 0.18, { type: "triangle", gain: 0.01, attack: 0.02, to: k ? 940 : 1060 });
+            tone(k ? 540 : 610, 0, 0.16, { type: "sine", gain: 0.16, attack: 0.025, to: k ? 740 : 810 });
+            tone(k ? 740 : 810, 0.14, 0.24, { type: "sine", gain: 0.14, attack: 0.015, to: k ? 510 : 570 });
+            tone(k ? 1080 : 1220, 0.08, 0.18, { type: "triangle", gain: 0.04, attack: 0.02, to: k ? 940 : 1060 });
           },
           rabbit: () => {
-            tone(1120, 0, 0.055, { type: "sine", gain: 0.026, attack: 0.01, to: 1380 });
-            tone(1260, 0.09, 0.06, { type: "sine", gain: 0.024, attack: 0.01, to: 1520 });
+            tone(1120, 0, 0.06, { type: "sine", gain: 0.12, attack: 0.01, to: 1380 });
+            tone(1260, 0.095, 0.065, { type: "sine", gain: 0.11, attack: 0.01, to: 1520 });
           },
           bird: () => {
-            [0, 0.11, 0.23].forEach((d, i) => tone(1720 + i * 210, d, 0.075, { type: "sine", gain: 0.024, attack: 0.01, to: 2180 + i * 180 }));
+            [0, 0.11, 0.23].forEach((d, i) => tone(1720 + i * 210, d, 0.08, { type: "sine", gain: 0.11, attack: 0.01, to: 2180 + i * 180 }));
           },
           fox: () => {
-            tone(580, 0, 0.09, { type: "sine", gain: 0.036, attack: 0.012, to: 920 });
-            tone(740, 0.13, 0.14, { type: "sine", gain: 0.032, attack: 0.015, to: 620 });
+            tone(580, 0, 0.095, { type: "sine", gain: 0.15, attack: 0.012, to: 920 });
+            tone(740, 0.13, 0.15, { type: "sine", gain: 0.13, attack: 0.015, to: 620 });
           },
           panda: () => {
-            tone(349.23, 0, 0.2, { type: "sine", gain: 0.038, attack: 0.04, to: 392.0 });
-            tone(440.0, 0.18, 0.26, { type: "sine", gain: 0.034, attack: 0.04, to: 466.16 });
+            tone(349.23, 0, 0.22, { type: "sine", gain: 0.18, attack: 0.035, to: 392.0 });
+            tone(440.0, 0.19, 0.28, { type: "sine", gain: 0.16, attack: 0.035, to: 466.16 });
           },
         };
         (V[species] || V.cat)();

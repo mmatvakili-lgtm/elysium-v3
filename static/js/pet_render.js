@@ -1540,12 +1540,26 @@ export function createPetStage(container, initial, onInteract) {
       const ox = fx + fwid * 0.16, oy = fy + fh * 0.34, ow = fwid * 0.68, oh = fh * 0.66;
       c.fillStyle = "#1a1114"; c.beginPath(); c.roundRect(ox, oy, ow, oh, [14, 14, 0, 0]); c.fill();
       const fl = stillMotion() ? 0 : t;
-      for (let k = 0; k < 3; k++) {
-        const fxk = ox + ow * (0.3 + k * 0.2), hgt = (22 + Math.sin(fl * 7 + k * 2) * 6) * (k === 1 ? 1.25 : 1);
-        c.fillStyle = k === 1 ? "#ffb347" : "#ff7a2f"; c.beginPath(); c.moveTo(fxk - 8, oy + oh - 4); c.quadraticCurveTo(fxk - 6, oy + oh - hgt * 0.6, fxk + Math.sin(fl * 5 + k) * 3, oy + oh - hgt); c.quadraticCurveTo(fxk + 7, oy + oh - hgt * 0.5, fxk + 8, oy + oh - 4); c.closePath(); c.fill();
+      const fcx = ox + ow / 2, fbase = oy + oh - 5, fsp = Math.min(ow * 0.28, 34), fscale = Math.min(ow * 0.22, oh * 0.52, 34);
+      const flLayers = [
+        { dx: -fsp * 0.65, w: fscale * 0.42, h: fscale * 0.92, col: "#f97316", ph: 0.4 },
+        { dx: fsp * 0.65, w: fscale * 0.42, h: fscale * 0.88, col: "#f97316", ph: 2.1 },
+        { dx: -fsp * 0.22, w: fscale * 0.48, h: fscale * 1.18, col: "#fb923c", ph: 1.2 },
+        { dx: fsp * 0.24, w: fscale * 0.46, h: fscale * 1.12, col: "#fbbf24", ph: 3.3 },
+        { dx: 0, w: fscale * 0.52, h: fscale * 1.32, col: "#fde047", ph: 0.0 },
+      ];
+      for (const L of flLayers) {
+        const hgt = L.h + Math.sin(fl * 6.5 + L.ph) * 4.5, sway = Math.sin(fl * 5 + L.ph) * 2.5;
+        const lx = fcx + L.dx;
+        c.fillStyle = L.col; c.beginPath();
+        c.moveTo(lx - L.w, fbase);
+        c.quadraticCurveTo(lx - L.w * 0.7, fbase - hgt * 0.55, lx + sway, fbase - hgt);
+        c.quadraticCurveTo(lx + L.w * 0.7, fbase - hgt * 0.55, lx + L.w, fbase);
+        c.closePath(); c.fill();
       }
-      c.fillStyle = "#fff0b0"; c.beginPath(); c.ellipse(ox + ow / 2, oy + oh - 6, 7, 9 + Math.sin(fl * 9) * 1.5, 0, 0, 6.283); c.fill();
-      c.fillStyle = "#4a2f1c"; c.beginPath(); c.roundRect(ox + 6, oy + oh - 5, ow - 12, 6, 3); c.fill();
+      c.fillStyle = "#fff7cc"; c.beginPath(); c.ellipse(fcx, fbase - 4, fscale * 0.34, fscale * 0.38 + Math.sin(fl * 8) * 1.5, 0, 0, 6.283); c.fill();
+      c.fillStyle = "#4a2f1c"; c.beginPath(); c.roundRect(fcx - fsp * 1.15, oy + oh - 6, fsp * 2.3, 6.5, 3); c.fill();
+      c.fillStyle = "#6b4226"; c.beginPath(); c.roundRect(fcx - fsp * 0.85, oy + oh - 9, fsp * 1.7, 4.5, 2.2); c.fill();
       const fg = c.createRadialGradient(ox + ow / 2, oy + oh, 6, ox + ow / 2, oy + oh, 160);
       fg.addColorStop(0, `rgba(255,140,50,${0.3 + (stillMotion() ? 0 : Math.sin(t * 8) * 0.04)})`); fg.addColorStop(1, "transparent");
       c.fillStyle = fg; c.fillRect(0, 0, W, H);
@@ -1956,12 +1970,13 @@ export function createPetStage(container, initial, onInteract) {
     }
     lookX += (tx - lookX) * 0.12; lookY += (ty - lookY) * 0.12;
 
+    const dtSim = Math.min(0.035, Math.max(0.008, fdt / 1000));
+    const dt60 = dtSim * 60;
     if (!st.sleeping) {
-      if (t > nextBlink) { blink = 1; nextBlink = t + 2.4 + Math.random() * 3.2; }
-      if (blink > 0) blink = Math.max(0, blink - 0.15);
+      if (t > nextBlink) { blink = 1; nextBlink = t + 2.8 + Math.random() * 3.4; }
+      if (blink > 0) blink = Math.max(0, blink - dtSim * 4.2);
     } else { blink = 0; }
 
-    const dtSim = Math.min(0.035, Math.max(0.008, fdt / 1000));
     let walkBob = 0, waddle = 0, stepSwing = 0, stepLift = 0, walkVelX = 0;
     if (!st.sleeping && !bath && !game && !mini) {
       if (t > nextWalk && !idle.kind) {
@@ -1972,16 +1987,15 @@ export function createPetStage(container, initial, onInteract) {
       }
       const dx = targetX - posX;
       if (Math.abs(dx) > 1.8) {
-        const spd = (stage === "baby" ? 0.011 : stage === "young" ? 0.025 : 0.018) * (st.trait === "energetic" ? 1.4 : st.trait === "sleepy" ? 0.8 : 1);
-        posX += dx * spd;
-        walkPhase += stage === "baby" ? 0.12 : stage === "young" ? 0.22 : 0.16;
-        if (stage === "baby") { walkBob = Math.abs(Math.sin(walkPhase)) * 2.4; waddle = Math.sin(walkPhase) * 0.11; stepLift = Math.sin(walkPhase) * 2.5; }
-        else if (stage === "young") { walkBob = Math.abs(Math.sin(walkPhase)) * 8.5; waddle = Math.sin(walkPhase) * 0.05; stepSwing = Math.sin(walkPhase) * 4.5; stepLift = Math.cos(walkPhase) * 4; }
-        else { walkBob = Math.abs(Math.sin(walkPhase)) * 3.2; stepSwing = Math.sin(walkPhase) * 5.5; stepLift = Math.cos(walkPhase) * 3.5; }
-        if (!touch && !holdLook && !ball) tx = Math.max(-0.55, Math.min(0.55, dx * 0.012));
-        if (now > dustCd && Math.abs(dx) > 10) { dustCd = now + 260; spawnDust(W / 2 + posX - Math.sign(dx) * 14, H * 0.78 + 5, 1); }
+        const spd = (stage === "baby" ? 0.011 : stage === "young" ? 0.022 : 0.017) * (st.trait === "energetic" ? 1.35 : st.trait === "sleepy" ? 0.8 : 1);
+        posX += dx * Math.min(0.25, spd * dt60);
+        walkPhase += (stage === "baby" ? 0.11 : stage === "young" ? 0.18 : 0.14) * dt60;
+        if (stage === "baby") { walkBob = Math.abs(Math.sin(walkPhase)) * 2.2; waddle = Math.sin(walkPhase) * 0.08; stepLift = Math.sin(walkPhase) * 2.4; }
+        else if (stage === "young") { walkBob = Math.abs(Math.sin(walkPhase)) * 6.5; waddle = Math.sin(walkPhase) * 0.04; stepLift = Math.sin(walkPhase) * 4.0; }
+        else { walkBob = Math.abs(Math.sin(walkPhase)) * 3.0; stepLift = Math.sin(walkPhase) * 3.6; }
+        if (!touch && !holdLook && !ball) tx = Math.max(-0.5, Math.min(0.5, dx * 0.01));
       }
-    } else { posX *= 0.9; }
+    } else { posX *= Math.pow(0.9, dt60); }
     walkVelX = (posX - prevPosX) / dtSim; prevPosX = posX;
 
     const pal = stagePalette(st.kind, stage), worn = st.worn || [];
@@ -2066,7 +2080,7 @@ export function createPetStage(container, initial, onInteract) {
     const sc = spc.sc * Math.min(W / 320, H / 250, 1.15);
     const cx = W / 2 + posX, baseY = H * 0.78;
     const jumpVel = (jumpY - prevJumpY) / dtSim;
-    if (prevJumpY < -9 && jumpY >= -1.5 && !floating) { spSqY.kick(-2.2); spEar.kick(2.4); spawnDust(cx, baseY + 6 * sc, 3); }
+    if (prevJumpY < -9 && jumpY >= -1.5 && !floating) { spSqY.kick(-2.2); spEar.kick(2.4); }
     prevJumpY = jumpY;
     const dynSqY = stillMotion() ? sqY : spSqY.step(sqY, dtSim);
     sqY = Math.max(0.76, Math.min(1.28, dynSqY));
@@ -2150,8 +2164,8 @@ export function createPetStage(container, initial, onInteract) {
     const pawCol = st.kind === "panda" ? (stage === "baby" ? pal.ear : "#262830") : pal.body;
     const pawSh = st.kind === "panda" ? (stage === "baby" ? "#7a6670" : "#111216") : pal.sh;
     const drawFeet = (dy = 0) => {
-      sphere(-20 + stepSwing * 0.35, -4 + dy + Math.min(0, stepLift), spc.paw, spc.paw * 0.78, pal.hi, pawCol, pawSh);
-      sphere(20 - stepSwing * 0.35, -4 + dy + Math.min(0, -stepLift), spc.paw, spc.paw * 0.78, pal.hi, pawCol, pawSh);
+      sphere(-20, -4 + dy + Math.min(0, stepLift), spc.paw, spc.paw * 0.78, pal.hi, pawCol, pawSh);
+      sphere(20, -4 + dy + Math.min(0, -stepLift), spc.paw, spc.paw * 0.78, pal.hi, pawCol, pawSh);
     };
     if (outfit === "overalls" || outfit === "dress") drawFeet(outfit === "dress" ? 7 : 0);     // پاها زیر لبه‌ی شلوار؛ نصفشان پیدا و نصف دیگر زیر پارچه
     if (outfit) drawClothes(outfit, by, spc.bodyRx, spc.bodyRy);
@@ -2279,11 +2293,6 @@ export function createPetStage(container, initial, onInteract) {
           c.fillStyle = "#ffe89e"; c.beginPath(); c.arc(2.6, -2.6, 1.5, 0, 6.283); c.fill();
         }
         c.restore();
-        if (eyeOpen < 0.85) {
-          const lidH = (1 - eyeOpen) * eyeR * 1.45;
-          c.fillStyle = st.kind === "panda" ? pal.ear : pal.body;
-          c.fillRect(ex - eyeR - 2, ey - eyeR - 3, eyeR * 2 + 4, lidH);
-        }
         const mo = st.mood;
         if (s === -1 && mo === "sad" && st.happiness < 40) {              // اشک
           const tp = (t * 0.8) % 1;
